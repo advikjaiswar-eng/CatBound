@@ -1,7 +1,12 @@
 import type { SimEvent } from '../core/events';
 import type { SpellId } from '../data/spells';
 import type { Settings } from '../save/save';
-import { clamp } from '../core/math';
+import { clamp, type V3 } from '../core/math';
+import type { Sim } from '../core/sim';
+import { HEARTH, roomAt } from '../data/room';
+import { MAGIC } from '../data/spells';
+import { gust } from '../world/terrain';
+import { Recordings } from './recordings';
 
 type Wave = OscillatorType;
 /** A-minor pentatonic across the board, so effects and music always agree. */
@@ -9,7 +14,10 @@ const NOTE = (n: number) => 220 * 2 ** (n / 12);
 const SCALE = [0, 3, 5, 7, 10];
 const degree = (d: number) => NOTE(SCALE[((d % 5) + 5) % 5]! + 12 * Math.floor(d / 5));
 
-/** Every sound is synthesised, so there is nothing to download. */
+/**
+ * The hero, the Fluffmite and Kettle Rise are recordings (see SOUND-CREDITS.md).
+ * Everything else still uses the old generated sounds until its own area is redone.
+ */
 export class Audio {
   private ctx: AudioContext | null = null;
   private master!: GainNode; private sfx!: GainNode; private music!: GainNode;
@@ -17,8 +25,10 @@ export class Audio {
   private nextBeat = 0; private beat = 0;
   private intensity = 0;
   private combo = 0; private comboAt = 0;
+  rec: Recordings | null = null;
+  private voiceAt = -9; private stepN = 0; private room = 0; private crowAt = 14; private sheepAt = 31; private emberAt = 1; private hush = 0;
 
-  constructor(private settings: () => Settings) {}
+  constructor(private settings: () => Settings, private readonly sim: Sim) {}
 
   /** Call from a user gesture; safe to call repeatedly. */
   unlock() {
@@ -26,10 +36,11 @@ export class Audio {
       try { this.ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
       const c = this.ctx;
       const comp = c.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.12;
+      comp.threshold.value = -9; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.12;
       this.master = c.createGain(); this.sfx = c.createGain(); this.music = c.createGain();
       this.sfx.connect(this.master); this.music.connect(this.master);
       this.master.connect(comp).connect(c.destination);
+      this.rec = new Recordings(c, this.sfx); this.rec.blocked = (p) => !this.sim.physics.clearView({ x: p.x, y: p.y + 0.6, z: p.z }, this.ear);
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -74,8 +85,84 @@ export class Audio {
     src.start(t0, Math.random() * 0.5, o.t + 0.05);
   }
 
+  private ear: V3 = { x: 0, y: 0, z: 0 };
+  /** Where the camera is and which way it faces. */
+  listen(p: V3, f: V3) { this.ear = p; this.rec?.listen(p, f); }
+
+  /** Lids jump when something heavy lands beside the hearth. */
+  rattle(at: V3, force: number) { if (this.rec?.ready) for (let i = 0; i < (force > 0.5 ? 3 : 1); i++) this.rec.play('lid', { rank: 'hit', gain: 0.55 * force / (1 + i), in: 0.05 + i * (0.13 + Math.random() * 0.09), at, size: 5 }); }
+  /** The sword tip comes to rest on the ground. */
+  settle() { if (!this.rec?.ready) return; this.rec.play(this.ground(), { rank: 'step', gain: 0.28, rate: 0.85 }); this.rec.play('strap', { rank: 'step', gain: 0.14, in: 0.03 }); }
+  private ground(): 'soil' | 'grass' { const p = this.sim.player.pos; return this.sim.terrain.pathAt(p.x, p.z) > 0.4 ? 'soil' : 'grass'; }
+
+  private readonly mites = new Set<number>();
+  private isMite(i: number) { return this.sim.enemies[i]?.def.id === 'fluffmite'; }
+
+  /** Returns true when a recording has taken care of the event. */
+  private recorded(e: SimEvent): boolean {
+    const r = this.rec;
+    if (!r?.ready) return false;
+    const p = this.sim.player;
+    switch (e.type) {
+      case 'swing': {
+        // The rush of air peaks as the blade passes in front, not when the button goes down.
+        const mv = p.move, wait = Math.max(0, mv.hitStart - 0.03 - p.stateT);
+        if (e.heavy) { r.play('heave', { rank: 'step', gain: 0.85, in: Math.max(0, wait - 0.03) }); r.play('strap', { rank: 'step', gain: 0.3, in: 0.02 }); }
+        else r.play('swing', { rank: 'step', gain: 0.5 + 0.08 * e.index, in: wait });
+        r.play('cloth', { rank: 'step', gain: 0.22 });
+        return true;
+      }
+      case 'hit': {
+        if (!this.isMite(e.enemy) || e.element) return false;
+        const big = e.crit || e.heavy, at = e.pos;
+        r.play('cut', { rank: 'hit', gain: big ? 0.8 : 0.55, at, size: 6 });
+        r.play('thud', { rank: 'hit', gain: big ? 1.25 : 0.8, rate: big ? 0.88 : 1, at, size: 6 });
+        r.play('lint', { rank: 'hit', gain: big ? 0.42 : 0.24, in: 0.035, at, size: 5 });
+        if (big) r.play('land', { rank: 'hit', gain: 0.7, rate: 0.9, in: 0.008, at, size: 6 });
+        return true;
+      }
+      case 'jump': r.play('cloth', { rank: 'step', gain: 0.4 }); r.play(this.ground(), { rank: 'step', gain: 0.4 }); return true;
+      case 'land': { const k = clamp(e.speed / 22, 0.25, 1); r.play('land', { rank: 'step', gain: 0.75 * k }); r.play(this.ground(), { rank: 'step', gain: 0.5 }); r.play('strap', { rank: 'step', gain: 0.35 * k, in: 0.025 }); return true; }
+      case 'dodge': r.play('roll', { rank: 'step', gain: 0.6 }); r.play('cloth', { rank: 'step', gain: 0.5, in: 0.05 }); r.play('strap', { rank: 'step', gain: 0.3, in: 0.21 }); return true;
+      case 'slamLand': r.play('land', { rank: 'hit', gain: 1.2, rate: 0.82 }); r.play('thud', { rank: 'hit', gain: 1, rate: 0.85 }); r.play('roll', { rank: 'step', gain: 0.3, in: 0.05 }); r.play('strap', { rank: 'step', gain: 0.5, in: 0.02 }); return true;
+      case 'hurt': r.play('thud', { rank: 'hit', gain: 1 }); r.play('strap', { rank: 'hit', gain: 0.5 }); this.voice(0.6, 2.2); return true;
+      case 'death': r.play('land', { rank: 'hit', gain: 0.8, in: 0.32 }); r.play('cloth', { rank: 'step', gain: 0.6, in: 0.3 }); r.play('strap', { rank: 'step', gain: 0.5, in: 0.36 }); this.hush = 3.5; return true;
+      case 'chargeStart': r.play('strap', { rank: 'step', gain: 0.35 }); r.play('cloth', { rank: 'step', gain: 0.3, in: 0.12 }); return true;
+      case 'chargeReady': r.play('steel', { rank: 'voice', gain: 0.4 }); return true;
+      case 'alert': if (!this.isMite(e.enemy)) return false; r.play('rustle', { rank: 'voice', gain: 0.55, at: e.pos }); return true;
+      case 'telegraph': if (!this.isMite(e.enemy)) return false; this.mites.add(e.enemy); r.play('twist', { rank: 'danger', gain: 0.95, at: e.pos, size: 8, wet: 0.2 }); return true;
+      case 'impact': {
+        for (const i of this.mites) { const m = this.sim.enemies[i]!; if (m.active && Math.hypot(m.pos.x - e.pos.x, m.pos.z - e.pos.z) < 3 && !e.lob) { this.mites.delete(i); r.play('thud', { rank: 'hit', gain: 0.6, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.25, in: 0.02, at: e.pos }); return true; } }
+        return false;
+      }
+      case 'enemyDeath': if (e.kind !== 'fluffmite') return false; this.mites.delete(e.enemy); r.play('lint', { rank: 'voice', gain: 0.6, in: 0.1, at: e.pos }); r.play('cloth', { rank: 'voice', gain: 0.4, in: 0.18, at: e.pos }); return true;
+      case 'stagger': if (!this.isMite(e.enemy)) return false; r.play('rustle', { rank: 'voice', gain: 0.4, at: e.pos }); return true;
+      case 'spell': if (e.spell !== 'purr') return false; r.purr(true, MAGIC.purr.time); return true;
+      case 'purrStop': r.purr(false); return !e.broken;
+    }
+    return false;
+  }
+
+  /** One small cat noise, and not again until it would mean something. */
+  private voice(gain: number, gap: number) {
+    const t = this.ctx!.currentTime; if (t - this.voiceAt < gap) return;
+    this.voiceAt = t; this.rec!.play('yowl', { rank: 'voice', gain });
+  }
+
+  /** Wind that follows the same gusts as the grass, a kettle, embers, and now and then something alive. */
+  private ambience(dt: number, time: number, room: number) {
+    const r = this.rec; if (!r?.ready) return;
+    this.hush = Math.max(0, this.hush - dt); r.space(room);
+    const w = room * (this.hush > 0 ? 0.15 : 1), hearth = { x: HEARTH.x, y: this.sim.terrain.heightAt(HEARTH.x, HEARTH.z) + 1, z: HEARTH.z };
+    r.bed('wind', w * (0.16 + 0.5 * gust(time))); r.bed('boil', w * 0.4, hearth);
+    if (w < 0.5) return;
+    if ((this.emberAt -= dt) < 0) { this.emberAt = Math.random() < 0.4 ? 0.06 + Math.random() * 0.2 : 0.7 + Math.random() * 3.6; r.play('ember', { rank: 'ambience', gain: 0.1 + Math.random() * 0.22, at: hearth, size: 2.5 }); }
+    if ((this.crowAt -= dt) < 0) { this.crowAt = 28 + Math.random() * 60; const a = -0.4 + Math.random() * 1.1; r.play('crow', { rank: 'ambience', gain: 0.45, at: { x: Math.sin(a) * 88, y: 26, z: Math.cos(a) * 88 }, size: 14, wet: 1 }); }
+    if ((this.sheepAt -= dt) < 0) { this.sheepAt = 50 + Math.random() * 90; r.play('sheep', { rank: 'ambience', gain: 0.4, at: { x: -70, y: 22, z: 96 }, size: 12, wet: 1 }); }
+  }
+
   handle(e: SimEvent) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.recorded(e)) return;
     const r = 0.94 + Math.random() * 0.12;
     switch (e.type) {
       case 'swing':
@@ -148,7 +235,17 @@ export class Audio {
     }
   }
 
-  step(gallop: boolean) { this.hiss({ f: gallop ? 260 : 380, to: 130, t: 0.06, g: gallop ? 0.2 : 0.09, type: 'lowpass' }); }
+  step(gallop: boolean) {
+    const r = this.rec, n = this.stepN++;
+    if (r?.ready) {
+      const g = this.ground();
+      r.play(g, { rank: 'step', gain: gallop ? 0.42 : 0.3 }); if (gallop) r.play(g, { rank: 'step', gain: 0.34, in: 0.055 + Math.random() * 0.02 });
+      r.play('cloth', { rank: 'step', gain: gallop ? 0.17 : 0.1, in: 0.03 }); if (n % 2) r.play('strap', { rank: 'step', gain: gallop ? 0.15 : 0.08, in: 0.02 });
+      return;
+    }
+    this.oldStep(gallop);
+  }
+  private oldStep(gallop: boolean) { this.hiss({ f: gallop ? 260 : 380, to: 130, t: 0.06, g: gallop ? 0.2 : 0.09, type: 'lowpass' }); }
   ui() { this.tone({ f: degree(10), t: 0.09, g: 0.1, wave: 'triangle' }); }
 
   /** Two formant-ish partials with a pitch arc: small, silly, clearly a cat. */
@@ -159,8 +256,12 @@ export class Audio {
   }
 
   /** Small generative score: plucked melody at rest, drums and bass when fighting. */
-  update(inCombat: boolean, dt: number) {
+  update(inCombat: boolean, dt: number, time: number, playing: boolean) {
     const c = this.ctx; if (!c || c.state !== 'running') return;
+    // Kettle Rise has no score. The wind is enough.
+    this.room = roomAt(this.sim.player.pos.x, this.sim.player.pos.z);
+    this.music.gain.setTargetAtTime(this.settings().music * 0.5 * (1 - this.room), c.currentTime, 0.4);
+    if (playing) this.ambience(dt, time, this.room);
     this.intensity += ((inCombat ? 1 : 0) - this.intensity) * Math.min(1, dt * 2);
     const len = 60 / 112 / 2;
     if (this.nextBeat < c.currentTime - 0.5) this.nextBeat = c.currentTime;

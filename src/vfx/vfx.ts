@@ -1,3 +1,4 @@
+import { roomAt } from '../data/room';
 import * as THREE from 'three';
 import { shared } from '../assets/materials';
 import { ENEMIES } from '../data/enemies';
@@ -30,11 +31,13 @@ class Particles {
         void main(){ vU = position.xy; vC = iCol; vS = iVel.w;
           vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0); vec2 d = (viewMatrix * vec4(iVel.xyz, 0.0)).xy; float l = length(d);
           vec2 ax = iVel.w > 0.0 && l > 0.01 ? d / l : vec2(1.0, 0.0), ay = vec2(-ax.y, ax.x);
-          mv.xy += (ax * position.x * (1.0 + iVel.w * l) + ay * position.y) * iPos.w; mv.z += 0.12; gl_Position = projectionMatrix * mv; }`,
+          mv.xy += (ax * position.x * (1.0 + max(iVel.w, 0.0) * l) + ay * position.y) * iPos.w; mv.z += 0.12; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec2 vU; varying vec4 vC; varying float vS;
         void main(){ float r = length(vU); if (r > 1.0) discard;
-          vec3 c = vC.rgb; if (vS <= 0.0) c *= 0.86 + 0.2 * smoothstep(-0.5, 0.6, vU.y - vU.x * 0.3); else c = mix(c, vec3(1.0) * max(1.0, max(c.r, c.g)), 1.0 - smoothstep(0.0, 0.5, r));
-          gl_FragColor = vec4(c, vC.a);
+          vec3 c = vC.rgb;
+          if (vS < 0.0) { float q = 1.0 - r; gl_FragColor = vec4(c, vC.a * q * q * (3.0 - 2.0 * q) * 0.45); } else {
+          if (vS <= 0.0) c *= 0.86 + 0.2 * smoothstep(-0.5, 0.6, vU.y - vU.x * 0.3); else c = mix(c, vec3(1.0) * max(1.0, max(c.r, c.g)), 1.0 - smoothstep(0.0, 0.5, r));
+          gl_FragColor = vec4(c, vC.a); }
           #include <colorspace_fragment>
         }`,
     });
@@ -101,7 +104,7 @@ class Trail {
     g.setAttribute('position', this.pos); g.setAttribute('aK', this.al); g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color() } },
       vertexShader: 'attribute vec2 aK; varying vec2 vK; void main(){ vK = aK; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec2 vK; uniform vec3 uC; void main(){ float a = vK.x * smoothstep(0.0, 0.75, vK.y); a = smoothstep(0.12, 0.42, a) * 0.72; gl_FragColor = vec4(mix(uC, vec3(1.08), smoothstep(0.72, 1.0, vK.y) * vK.x), a); }' }));
+      fragmentShader: 'varying vec2 vK; uniform vec3 uC; void main(){ float a = vK.x * smoothstep(0.0, 0.75, vK.y); a = smoothstep(0.12, 0.42, a) * 0.72; gl_FragColor = vec4(mix(uC, uC * 1.7, smoothstep(0.72, 1.0, vK.y) * vK.x), a); }' }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh);
   }
   update(dt: number, active: boolean, tip: THREE.Vector3, base: THREE.Vector3, color: number, glow: number) {
@@ -232,6 +235,9 @@ class SpellFx {
   }
 }
 
+const LINT = [0xaba293, 0x837a6e, 0xcbbe9f];
+const MEADOW_DUST = [0xf5e6c8, 0xe6d3ac, 0xfff6e0], ROOM_DUST = [0x7a6a54, 0x6b5b47, 0x8b7c66];
+
 export class Vfx {
   readonly parts: Particles; private readonly rings: Rings; private readonly trail: Trail; private readonly markers: Markers; private ambient = 0; private readonly spells: SpellFx; private emitT = 0;
   constructor(scene: THREE.Scene, private readonly sim: Sim) {
@@ -245,12 +251,18 @@ export class Vfx {
         life: o.life * (0.6 + Math.random() * 0.6), size: o.size * (0.6 + Math.random() * 0.7), end: o.end, color: typeof o.color === 'number' ? o.color : o.color[i % o.color.length]!, stretch: o.stretch, grav: o.grav, drag: o.drag, glow: o.glow });
     }
   }
-  private dust(n: number, p: { x: number; y: number; z: number }, speed: number, size = 0.2) { this.burst(n, p.x, p.y + 0.1, p.z, { speed, size, life: 0.45, color: [0xf5e6c8, 0xe6d3ac, 0xfff6e0], drag: 5, up: 1.2, ring: true, end: 0.02 }); }
+  private dust(n: number, p: { x: number; y: number; z: number }, speed: number, size = 0.2) { this.burst(n, p.x, p.y + 0.1, p.z, roomAt(p.x, p.z) > 0.5 ? { speed: speed * 0.8, size: size * 1.1, end: size * 3, stretch: -1, life: 0.7, color: ROOM_DUST, drag: 5, grav: 2, up: 1.1, ring: true } : { speed, size, life: 0.45, color: MEADOW_DUST, drag: 5, up: 1.2, ring: true, end: 0.02 }); }
 
   handle(e: SimEvent) {
     switch (e.type) {
       case 'hit': {
         const { x, y, z } = e.pos, big = e.crit || e.heavy;
+        if (!e.element && this.sim.enemies[e.enemy]?.def.id === 'fluffmite') {
+          // Lint comes out of lint: a few tufts along the cut, more and slower when the blow was heavy.
+          this.burst(big ? 11 : 5, x, y, z, { speed: big ? 5.5 : 4, size: 0.1, life: big ? 0.9 : 0.6, color: LINT, grav: 1.6, drag: 3.2, up: 1.6, dx: e.dx, dz: e.dz, spread: 0.5, end: 0.05 });
+          this.burst(big ? 6 : 2, x, y, z, { speed: 6, size: 0.012, life: 0.7, color: LINT, grav: 3, drag: 2.4, up: 2.5, dx: e.dx, dz: e.dz, spread: 0.6, stretch: 1.2, end: 0.01 });
+          break;
+        }
         this.burst(big ? 26 : 13, x, y, z, { speed: big ? 13 : 9, size: 0.055, life: 0.28, color: e.element ? ELEMENT[e.element] : e.crit ? [0xffe14d, 0xffffff, 0xff9a3d] : [0xfff3b0, 0xffffff, 0xffc861], stretch: 0.45, drag: 4, glow: e.element ? 1.15 : 1.5, dx: e.dx * 1.1, dz: e.dz * 1.1, spread: 0.65, end: 0.01, up: 2 });
         this.parts.add({ x, y, z, life: 0.09, size: big ? 0.85 : 0.5, end: 0.1, color: e.element ? ELEMENT[e.element][1]! : e.crit ? 0xffe98a : 0xffffff, glow: e.element ? 1.05 : 1.6 });
         const k = this.sim.enemies[e.enemy]; if (k) this.burst(big ? 9 : 4, x, y, z, { speed: 4, size: 0.11, life: 0.5, color: k.def.color, grav: 9, drag: 1, up: 3, dx: e.dx * 0.6, dz: e.dz * 0.6 });
@@ -266,7 +278,7 @@ export class Vfx {
       case 'chargeReady': { const p = this.sim.player.pos; this.burst(12, p.x, p.y + 1.1, p.z, { speed: 4, size: 0.06, life: 0.3, color: 0xffe98a, stretch: 0.4, glow: 1.6 }); break; }
       case 'hurt': this.burst(14, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 7, size: 0.08, life: 0.3, color: [0xff6a5e, 0xffffff], stretch: 0.3, dx: e.dx, dz: e.dz, glow: 1.3 }); break;
       case 'impact': this.dust(e.lob ? 16 : 9, e.pos, 4.5, 0.24); if (e.lob) { this.rings.add(e.pos.x, e.pos.y, e.pos.z, e.radius, 0.3, 0xffa050, 1.05); this.burst(14, e.pos.x, e.pos.y + 0.2, e.pos.z, { speed: 6, size: 0.12, life: 0.45, color: [0xf0925a, 0xffc87a], grav: 12, up: 5 }); } break;
-      case 'enemyDeath': { const d = ENEMIES[e.kind]; this.burst(20, e.pos.x, e.pos.y + d.height * 0.5 + 0.6, e.pos.z, { speed: 4.6, size: 0.25, life: 0.6, color: [d.color, 0xffffff, d.color], drag: 4, up: 1.5, end: 0.02 }); this.burst(9, e.pos.x, e.pos.y + 1, e.pos.z, { speed: 6, size: 0.07, life: 0.7, color: 0xffe98a, glow: 1.6, up: 4 }); break; }
+      case 'enemyDeath': { const d = ENEMIES[e.kind]; if (e.kind === 'fluffmite') { this.burst(16, e.pos.x, e.pos.y + 0.4, e.pos.z, { speed: 2.6, size: 0.16, life: 1.3, color: LINT, grav: 0.9, drag: 2.6, up: 1.4, end: 0.08 }); break; } this.burst(20, e.pos.x, e.pos.y + d.height * 0.5 + 0.6, e.pos.z, { speed: 4.6, size: 0.25, life: 0.6, color: [d.color, 0xffffff, d.color], drag: 4, up: 1.5, end: 0.02 }); this.burst(9, e.pos.x, e.pos.y + 1, e.pos.z, { speed: 6, size: 0.07, life: 0.7, color: 0xffe98a, glow: 1.6, up: 4 }); break; }
       case 'weapon': { const p = this.sim.player.pos; this.burst(10, p.x, p.y + 0.8, p.z, { speed: 3, size: 0.05, life: 0.3, color: 0xffe98a, glow: 1.5, stretch: 0.3 }); break; }
       case 'areaHit': this.rings.add(e.pos.x, e.pos.y, e.pos.z, e.radius + 0.25, 0.34, e.heavy ? 0xffb347 : 0xffe3a0); this.dust(e.heavy ? 28 : 16, e.pos, e.heavy ? 9 : 6.5, 0.28); this.burst(e.heavy ? 14 : 7, e.pos.x, e.pos.y + 0.2, e.pos.z, { speed: 5, size: 0.13, life: 0.6, color: [0x8a6244, 0xa87c58], grav: 14, up: 7 }); break;
       case 'shoot': this.burst(e.heavy ? 12 : 6, e.pos.x, e.pos.y, e.pos.z, { speed: 4, size: 0.05, life: 0.2, color: ELEMENT.wind, glow: 1.6, stretch: 0.3 }); break;
@@ -334,13 +346,14 @@ export class Vfx {
 
   update(dt: number, hero: { tip: THREE.Vector3; base: THREE.Vector3; trail: number; heavyTrail: boolean }, crit: boolean, lit: boolean) {
     // Drifting pollen, or lantern motes once it is lit.
-    this.ambient += dt * 16;
+    // Kettle Rise has none: its air is clear and damp.
+    this.ambient += dt * 16 * (1 - roomAt(this.sim.player.pos.x, this.sim.player.pos.z));
     while (this.ambient > 1) {
       this.ambient--;
       const a = Math.random() * TAU, r = 3 + Math.random() * 17, p = this.sim.player.pos, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
       this.parts.add({ x, y: this.sim.terrain.heightAt(x, z) + 0.3 + Math.random() * 3, z, vx: 0.5, vy: 0.15, vz: 0.2, life: 3.4, size: 0.028, end: 0.028, color: lit ? 0xffe9a0 : 0xe8d9ff, glow: 1.3, drag: 0 });
     }
-    this.trail.update(dt, hero.trail > 0, hero.tip, hero.base, crit ? 0x7fe9ff : hero.heavyTrail ? 0xffb347 : 0xa9deff, 0.95);
+    this.trail.update(dt, hero.trail > 0, hero.tip, hero.base, crit ? 0xd8dcd8 : hero.heavyTrail ? 0xc4bfb2 : 0xa8a69e, hero.heavyTrail || crit ? 0.5 : 0.3);
     this.statuses(dt); this.spells.update(dt); this.markers.update(dt); this.parts.update(dt); this.rings.update(dt);
   }
 }

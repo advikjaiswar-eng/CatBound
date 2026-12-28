@@ -1,16 +1,32 @@
 import * as THREE from 'three';
 import { assets, node } from '../assets/registry';
-import { personalise, toon } from '../assets/materials';
+import { personalise } from '../assets/materials';
+import { craft, fur, furMesh, LAYER, type CraftMaterial } from '../assets/craft';
 import { ATTACK, DODGE, MOVE } from '../data/tuning';
 import { clamp, damp, invLerp, lerp, lerpAngle, smooth } from '../core/math';
 import { SPELLS } from '../data/spells';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
+import { gust, valueNoise } from '../world/terrain';
 import { Chain, Ribbon, Tube } from './cloth';
+import { Limb } from './limb';
+import { softDisc } from '../assets/soft';
+
+/**
+ * How this cat stands. The sword is too heavy to hold up, so its tip rests on the ground behind.
+ * Weight moves from one hip to the other every few seconds: feet first, then hips, shoulders, head.
+ */
+const STANCES = [
+  { hip: 0.045, drop: 0.012, yaw: 0.1, foot: [0.17, 0.05, -0.12, -0.05], hand: [0.3, 0.36, 0.06], head: [0.02, 0.1, 0.05] },
+  { hip: -0.05, drop: 0.02, yaw: -0.08, foot: [0.13, 0.1, -0.16, -0.03], hand: [0.25, 0.4, 0.13], head: [0.05, -0.28, -0.07] },
+  { hip: 0.02, drop: 0, yaw: 0.16, foot: [0.15, -0.04, -0.13, 0.07], hand: [0.31, 0.34, -0.02], head: [-0.05, 0.36, 0.03] },
+] as const;
+/** In quickly, out slowly, then a rest. */
+const breath = (t: number) => { const k = (t % 3.7) / 3.7; return k < 0.28 ? smooth(0, 0.28, k) : 1 - smooth(0.3, 0.8, k); };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const FUR = 0x4c5688;
+const COAT = new THREE.Color(0x93887a), BAR = new THREE.Color(0x463c34), LINEN = new THREE.Color(0xaa9a7b), HEM = new THREE.Color(0x75664d), MADDER = new THREE.Color(0xb9532c), MADDER_WORN = new THREE.Color(0x9a482b);
 /** Relaxed carry: blade over the right shoulder. Gallop carry: flat across the back. */
 const REST_DIR = V(-0.28, 0.72, -0.64).normalize(), BACK_DIR = V(0.6, 0.18, -0.75).normalize();
 const CLAW_DIR = V(0, -0.25, 1).normalize(), STAFF_DIR = V(-0.1, 1, 0.12).normalize();
@@ -26,6 +42,8 @@ export class HeroView {
   trail = 0;
   heavyTrail = false;
   onStep: (gallop: boolean) => void = () => {};
+  /** The sword tip has just been put down. */
+  onSettle: () => void = () => {};
 
   private readonly squash = new THREE.Group();
   private readonly spin = new THREE.Group();
@@ -33,7 +51,10 @@ export class HeroView {
   private readonly arms: Record<WeaponId, { o: THREE.Object3D; tip: THREE.Object3D; base: THREE.Object3D }>;
   /** The claws come as a pair; this one belongs to the left paw. */
   private readonly offClaw: { o: THREE.Object3D; tip: THREE.Object3D; base: THREE.Object3D };
-  private readonly limbs: { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Object3D }[] = [];
+  private readonly limbs: { limb: Limb; from: THREE.Vector3; to: THREE.Object3D }[] = [];
+  private readonly mine: CraftMaterial[] = [];
+  private idle = 0; private stance = 0; private stanceT = 4; private hipX = 0; private hipY = 0; private shoulder = 0; private readonly look = V(); private restW = 0;
+  private readonly feet = { L: V(0.13, 0, 0), R: V(-0.13, 0, 0) }; private flick = 0; private flickT = 2.2; private flickEar = 1;
   private readonly weaponFx: ReturnType<typeof personalise>[] = [];
   private readonly fx: ReturnType<typeof personalise>[] = [];
   private readonly tail: Tube; private readonly scarf: Ribbon[];
@@ -49,33 +70,37 @@ export class HeroView {
 
   constructor(private readonly sim: Sim, scene: THREE.Scene) {
     const model = assets.create('hero');
-    const arm = (id: WeaponId) => { const o = assets.create(id); this.weaponFx.push(personalise(o, true)); return { o, tip: node(o, 'tip'), base: node(o, 'base') }; };
+    const arm = (id: WeaponId) => { const o = assets.create(id); this.weaponFx.push(personalise(o, false)); return { o, tip: node(o, 'tip'), base: node(o, 'base') }; };
     this.arms = Object.fromEntries(WEAPON_IDS.map((id) => [id, arm(id)])) as typeof this.arms;
     this.offClaw = arm('claws');
-    this.fx.push(personalise(model, true));
+    this.fx.push(personalise(model, false));
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)])) as typeof this.n;
     this.root.add(this.squash); this.squash.add(this.spin);
     // Rolls pivot around the hero's middle.
     this.spin.position.y = 0.5; model.position.y = -0.5;
     this.spin.add(model); model.add(this.offClaw.o, ...WEAPON_IDS.map((id) => this.arms[id].o));
 
-    const furMat = toon({ color: FUR });
-    for (const [from, to, r] of [[V(0.2, 0.62, 0.02), this.n.handL, 0.062], [V(-0.2, 0.62, 0.02), this.n.handR, 0.062], [V(0.12, 0.36, 0), this.n.footL, 0.078], [V(-0.12, 0.36, 0), this.n.footR, 0.078]] as const) {
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, 1, 10), furMat);
-      mesh.castShadow = true;
-      model.add(mesh);
-      this.limbs.push({ mesh, from, to });
+    const keep = (m: CraftMaterial) => { this.mine.push(m); return m; };
+    const skin = keep(craft({ rest: true })), hair = keep(fur(0.022, 0.4, true)), c = new THREE.Color();
+    const bars = (t: number, k: number) => c.copy(COAT).lerp(BAR, smooth(0.1, 0.6, Math.sin(t * k)) * 0.8);
+    const sleeve = { r0: 0.074, r1: 0.05, bend: 0.4, pole: V(0, -0.35, -0.9), layer: (t: number) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t: number) => (t < 0.62 ? c.copy(LINEN).lerp(HEM, smooth(0.4, 0.62, t) * 0.8).multiplyScalar(0.92 + 0.08 * Math.cos(t * 26)) : bars(t, 40)) };
+    const leg = { r0: 0.094, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t: number) => bars(t, 22) };
+    for (const [from, to, look] of [[V(0.17, 0.66, 0), this.n.handL, sleeve], [V(-0.17, 0.66, 0), this.n.handR, sleeve], [V(0.105, 0.36, 0), this.n.footL, leg], [V(-0.105, 0.36, 0), this.n.footR, leg]] as const) {
+      const limb = new Limb(look, skin); if (look === leg) limb.mesh.add(this.hair(limb.mesh, hair));
+      model.add(limb.mesh); this.limbs.push({ limb, from, to });
     }
-    this.tail = new Tube(new Chain(11, 0.082, 2.3), (t) => lerp(0.055, 0.068, t) * (t > 0.98 ? 0.45 : 1), toon({ vertexColors: true }), new THREE.Color(FUR), new THREE.Color(0xfff0d8));
-    const cloth = toon({ color: 0xffa424, doubleSide: true, rim: 0.05 });
-    this.scarf = [new Ribbon(new Chain(9, 0.125, 0.25), 0.15, cloth), new Ribbon(new Chain(7, 0.115, 0.25), 0.12, cloth)];
-    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.068, 8, 20), cloth);
-    wrap.rotation.x = Math.PI / 2; wrap.position.set(0, 0.73, 0.01); wrap.castShadow = true;
-    this.n.body.add(wrap);
+    const f: [number, number, number, number] = [LAYER.fur / 16, 0.95, 0, 0.9], w: [number, number, number, number] = [LAYER.knit / 16, 1, 0, 1];
+    this.tail = new Tube(new Chain(12, 0.075, 2.1), (t) => lerp(0.046, 0.05, t) * (t > 0.99 ? 0.3 : t > 0.9 ? 0.8 : 1), skin, (t) => (t > 0.86 ? c.copy(BAR) : bars(t, 34)), f);
+    this.tail.mesh.add(this.hair(this.tail.mesh, hair));
+    const cloth = keep(craft({ rest: true, doubleSide: true })), dye = (t: number) => c.copy(MADDER).lerp(MADDER_WORN, 0.35 + 0.65 * t);
+    // The two ends are not the same length. One has been caught in a door.
+    this.scarf = [new Ribbon(new Chain(10, 0.1, 0.25), 0.15, cloth, dye, w), new Ribbon(new Chain(7, 0.095, 0.25), 0.13, cloth, dye, w)];
 
-    this.shadowBlob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a1030, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    this.shadowBlob = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDisc(), color: 0x14110e, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     scene.add(this.root, this.tail.mesh, ...this.scarf.map((s) => s.mesh), this.shadowBlob);
   }
+
+  private hair(m: THREE.Mesh, mat: CraftMaterial) { const h = furMesh(m, mat); h.frustumCulled = false; return h; }
 
   private trailless(t: number, a: number, b: number) { return smooth(a - 0.08, a, t) * (1 - smooth(b + 0.05, b + 0.25, t)); }
 
@@ -115,7 +140,8 @@ export class HeroView {
       this.earV += (-180 * this.ear - 12 * this.earV) * h; this.ear = clamp(this.ear + this.earV * h, -0.8, 0.8);
     }
     const airStretch = p.grounded ? 0 : clamp(Math.abs(p.vel.y) * 0.008, 0, 0.14);
-    const sy = 1 + this.sq + airStretch;
+    // Cloth and bone, not rubber: most of the give is in the knees.
+    const give = clamp(this.sq, -0.38, 0.38), sy = 1 + give * 0.22 + airStretch * 0.5;
     this.squash.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
 
     const speed = p.speedXZ, moving = p.state === 'move' && p.grounded;
@@ -125,22 +151,48 @@ export class HeroView {
     const g = this.galW, r = this.runW * (1 - g);
 
     const last = this.phase;
-    this.phase += dt * (p.galloping ? 15 : 5 + speed * 1.55) * (moving && speed > 0.4 ? 1 : 0);
+    const pace = p.galloping ? 15 : 7 + speed * 1.75;
+    this.phase += dt * pace * (moving && speed > 0.4 ? 1 : 0);
     if (moving && speed > 1 && Math.floor(this.phase / Math.PI) !== Math.floor(last / Math.PI)) this.onStep(p.galloping);
-    const ph = this.phase, sn = Math.sin(ph), cs = Math.cos(ph);
+    const ph = this.phase;
 
     // Lock-on strafing: legs follow travel, not facing.
     const fw = speed > 0.5 ? Math.cos(Math.atan2(p.vel.x, p.vel.z) - this.yaw) : 1, sd = speed > 0.5 ? Math.sin(Math.atan2(p.vel.x, p.vel.z) - this.yaw) : 0;
 
     // --- base pose ---
-    const breathe = Math.sin(time * 2.6) * 0.012 * (1 - this.runW);
-    const bob = Math.abs(cs) * 0.07 * r + Math.abs(Math.sin(ph * 0.5)) * 0.16 * g;
-    let bodyY = breathe + bob - 0.13 * g, bodyPitch = 0.2 * r * fw + 1.12 * g + Math.sin(ph) * 0.16 * g;
-    let headPitch = -0.12 * r - 0.98 * g - Math.sin(ph) * 0.1 * g, twist = sn * 0.13 * r, crouch = 0;
-    n.footL.position.set(0.13 + sn * 0.34 * r * sd, 0.02 + Math.max(0, cs) * 0.22 * r, sn * 0.36 * r * fw);
-    n.footR.position.set(-0.13 - sn * 0.34 * r * sd, 0.02 + Math.max(0, -cs) * 0.22 * r, -sn * 0.36 * r * fw);
-    n.handL.position.set(0.31, 0.42 + breathe + 0.08 * r + bob * 0.5, 0.07 - sn * 0.3 * r);
-    this.grip.set(-0.33, 0.44 + breathe + bob * 0.5, 0.12 + sn * 0.12 * r);
+    const step = (ph / Math.PI) % 1, bob = Math.sin(Math.PI * step ** 0.8) * 0.055 * r + Math.abs(Math.sin(ph * 0.5)) * 0.16 * g;
+    let bodyY = bob - 0.02 * r - 0.13 * g, bodyPitch = 0.2 * r * fw + 1.12 * g + Math.sin(ph) * 0.16 * g;
+    let headPitch = -0.12 * r - 0.98 * g - Math.sin(ph) * 0.1 * g, twist = -Math.cos(ph + 0.5) * 0.16 * r, crouch = Math.max(0, -give) * 0.42;
+    // A planted foot moves back exactly as fast as the ground, so it never slides.
+    const hold = lerp(0.58, 0.36, clamp(speed / MOVE.runSpeed, 0, 1)), reach = Math.min(0.46, (speed * hold * Math.PI) / pace);
+    const paw = (o: THREE.Vector3, phase: number, x: number) => {
+      const k = (((phase / (Math.PI * 2)) % 1) + 1) % 1, air = clamp((k - hold) / (1 - hold), 0, 1);
+      const along = k < hold ? lerp(reach, -reach, k / hold) : lerp(-reach, reach, smooth(0, 1, air) * 0.7 + air * 0.3), lift = k < hold ? 0 : Math.sin(Math.PI * air ** 0.75) * 0.2;
+      o.set(x + along * r * sd, lift * r, along * r * fw);
+    };
+    paw(n.footL.position, ph, 0.13); paw(n.footR.position, ph + Math.PI, -0.13);
+    n.handL.position.set(0.3 - 0.04 * r, 0.4 + 0.1 * r + bob * 0.5, 0.05 - Math.cos(ph) * 0.27 * r);
+    this.grip.set(-0.32, 0.44 + bob * 0.5, 0.1 + Math.cos(ph) * 0.1 * r);
+
+    // --- standing still ---
+    const still = p.state === 'move' && p.grounded && speed < 0.4;
+    this.idle += ((still ? 1 : 0) - this.idle) * damp(still ? 7 : 22, dt);
+    if (still) { this.stanceT -= dt; if (this.stanceT < 0) { this.stance = (this.stance + 1 + Math.floor(Math.random() * 2)) % 3; this.stanceT = 4.5 + Math.random() * 7; } } else { this.stanceT = 3 + Math.random() * 3; }
+    const st = STANCES[this.stance]!, id = this.idle;
+    const place = (o: THREE.Vector3, x: number, z: number, wait: number) => {
+      const far = Math.hypot(o.x - x, o.z - z); o.x += (x - o.x) * damp(wait, dt); o.z += (z - o.z) * damp(wait, dt); o.y = Math.min(0.045, far * 0.6);
+    };
+    place(this.feet.L, st.foot[0], st.foot[1], 11); place(this.feet.R, st.foot[2], st.foot[3], this.feet.L.y > 0.02 ? 1 : 11);
+    this.hipX += (st.hip - this.hipX) * damp(6, dt); this.hipY += (st.drop - this.hipY) * damp(6, dt); this.shoulder += (st.yaw - this.shoulder) * damp(3.6, dt);
+    // Look at whatever is closest; otherwise wherever this stance happens to look.
+    let lookX: number = st.head[0], lookY: number = st.head[1], near = 9;
+    for (const e of this.sim.enemies) if (e.active && e.state !== 'dead' && !e.buried) { const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z); if (d < near) { near = d; lookY = clamp(lerpAngle(0, Math.atan2(e.pos.x - pos.x, e.pos.z - pos.z) - this.yaw, 1), -1, 1); lookX = clamp((1.1 - e.def.height) * 0.25, -0.2, 0.25); } }
+    this.look.x += (lookX - this.look.x) * damp(5, dt); this.look.y += (lookY - this.look.y) * damp(near < 9 ? 7 : 3, dt); this.look.z += (st.head[2] - this.look.z) * damp(2.6, dt);
+    if (id > 0.002) {
+      n.footL.position.lerp(this.feet.L, id); n.footR.position.lerp(this.feet.R, id);
+      n.handL.position.lerp(this.a.set(st.hand[0], st.hand[1], st.hand[2]), id); this.grip.lerp(this.a.set(-0.33 + this.hipX * 0.6, 0.5 - this.hipY, 0.03), id);
+      crouch += this.hipY * id; twist += this.shoulder * id;
+    }
 
     if (g > 0.01) {
       // Bounding gallop: front paws reach together, hind paws drive.
@@ -177,6 +229,9 @@ export class HeroView {
       else if (plane === 'flat') twist = clamp(angle, -2, 2) * 0.4;
       bodyPitch = plane === 'over' ? lerp(-0.4 * wind, 0.55, ease) : lerp(-0.05, 0.22, ease);
       crouch = ease * 0.07;
+      // Hips go first, the blade arrives last and carries on a little too far.
+      const lead = invLerp(mv.hitStart - 0.1, mv.hitEnd - 0.03, t); if (!sw.spin && plane === 'flat') twist = lerp(clamp(sw.from * wind, -2, 2), clamp(sw.to, -2, 2), 1 - (1 - lead) ** 2) * 0.42;
+      if (strike >= 1) { const o = t - mv.hitEnd; angle += (sw.to > sw.from ? 1 : -1) * 0.26 * Math.sin(Math.min(o * 13, Math.PI)) * Math.exp(-o * 7); }
       // Step into the blow.
       n.footL.position.set(0.17, 0.02, lerp(-0.05, 0.3, ease)); n.footR.position.set(-0.17, 0.02, lerp(0, -0.26, ease));
       n.handL.position.set(0.34, 0.5, lerp(0.22, -0.18, ease));
@@ -231,11 +286,16 @@ export class HeroView {
     // Pitch about the hips rather than the feet.
     n.body.rotation.set(this.pitch, this.twist, 0);
     const hip = 0.36;
-    n.body.position.set(0, bodyY - crouch + hip - hip * Math.cos(this.pitch) + 0.02 * g, -hip * Math.sin(this.pitch) - 0.05 * g);
-    n.head.rotation.set(headPitch - this.pitch * 0.35 * (1 - g), -this.twist * 0.6 + Math.sin(time * 0.7) * 0.08 * (1 - this.runW), this.lean * 0.4);
+    n.body.position.set(this.hipX * id, bodyY - crouch + hip - hip * Math.cos(this.pitch) + 0.02 * g, -hip * Math.sin(this.pitch) - 0.05 * g);
+    n.body.rotation.z = -this.hipX * 1.1 * id;
+    const air = breath(time) * (1 - this.runW); n.torso.scale.set(1 + 0.008 * air, 1 + 0.004 * air, 1 + 0.02 * air);
+    const calm = p.state === 'move' ? 1 - g : 0;
+    n.head.rotation.set(headPitch - this.pitch * 0.35 * (1 - g) + this.look.x * calm, -this.twist * 0.6 + this.look.y * calm * (0.55 + 0.45 * id), this.lean * 0.4 + this.look.z * id);
+    this.flickT -= dt; if (this.flickT < 0) { this.flickT = 1.4 + Math.random() * 6; this.flick = 1; this.flickEar = Math.random() < 0.6 ? 1 : -1; }
+    this.flick = Math.max(0, this.flick - dt * 5.5); const twitch = Math.sin(this.flick * Math.PI * 2) * this.flick * 0.45;
     const flap = this.ear + clamp(-p.vel.y * 0.03, -0.35, 0.35);
-    n.earL.rotation.set(-0.12 - g * 0.7 - r * 0.25 + flap, 0, -0.22 - Math.max(0, Math.sin(time * 1.9) - 0.96) * 6);
-    n.earR.rotation.set(-0.12 - g * 0.7 - r * 0.25 + flap, 0, 0.22);
+    n.earL.rotation.set(-0.12 - g * 0.7 - r * 0.25 + flap, 0, -0.12 - (this.flickEar > 0 ? twitch : 0));
+    n.earR.rotation.set(-0.12 - g * 0.7 - r * 0.25 + flap, 0, 0.12 + (this.flickEar < 0 ? twitch : 0));
     this.blink -= dt; if (this.blink < 0) this.blink = 1.8 + Math.random() * 2.8;
     const shut = p.state === 'hurt' || p.state === 'dead' || this.blink < 0.1;
     n.eyes.scale.y = shut ? 0.12 : p.state === 'attack' || p.state === 'charge' ? 0.78 : 1;
@@ -255,8 +315,17 @@ export class HeroView {
       this.a.set(-0.06, Math.cos(angle), Math.sin(angle)).normalize();
       this.c.set(1, 0, 0);
     }
-    const wid = p.weapon.id, paws = wid === 'claws';
+    const wid = p.weapon.id, paws = wid === 'claws', main0 = this.arms[wid];
     const idle = this.b.copy(paws ? CLAW_DIR : wid === 'staff' ? STAFF_DIR : REST_DIR).lerp(paws ? CLAW_DIR : BACK_DIR, g).normalize();
+    // Standing still, the tip goes down on the turf behind and stays there.
+    const wasUp = this.restW < 0.85;
+    this.restW += ((still && !paws && wid !== 'staff' ? 1 : 0) - this.restW) * damp(still ? 6 : 14, dt);
+    if (wasUp && this.restW >= 0.85) this.onSettle();
+    if (this.restW > 0.002) {
+      const L = main0.tip.position.y || 1.4, sx = -0.34, sz = -0.94, wx = pos.x + (sx * Math.cos(this.yaw) + sz * Math.sin(this.yaw)) * L * 0.9, wz = pos.z + (sz * Math.cos(this.yaw) - sx * Math.sin(this.yaw)) * L * 0.9;
+      const fall = clamp((pos.y + this.grip.y - this.sim.terrain.heightAt(wx, wz) - 0.02) / L, 0.05, 0.85), flat = Math.sqrt(1 - fall * fall);
+      idle.lerp(this.vL.set(sx * flat, -fall, sz * flat), this.restW).normalize();
+    }
     this.bladeDir.copy(idle).lerp(this.a, sw).normalize();
     this.bladeN.set(1, 0, 0.15).lerp(this.c, sw);
     if (sw > 0.02) {
@@ -288,43 +357,42 @@ export class HeroView {
       const from = this.a.copy(l.from);
       if (isLeg) from.y -= crouch; else from.applyMatrix4(n.body.matrix);
       if (isLeg) from.applyMatrix4(n.body.matrix).lerp(this.b.copy(l.from), 0.25);
-      const to = this.b.copy(l.to.position); if (isLeg) to.y += 0.08;
-      const d = to.sub(from), len = Math.max(0.05, d.length());
-      l.mesh.position.copy(from).addScaledVector(d, 0.5);
-      l.mesh.scale.set(1, len, 1);
-      l.mesh.quaternion.setFromUnitVectors(this.c.set(0, 1, 0), d.divideScalar(len));
+      const to = this.b.copy(l.to.position); to.y += isLeg ? 0.12 : 0.05; if (isLeg) to.z -= 0.025;
+      if (!isLeg) to.addScaledVector(this.c.copy(to).sub(from).normalize(), 0.01); l.limb.update(from, to);
     }
 
     this.root.updateMatrixWorld(true);
     main.tip.getWorldPosition(this.tip); main.base.getWorldPosition(this.base);
 
     // --- cloth, in world space ---
-    const q = Math.sin(time * 3.1), fy = this.yaw + spinYaw;
+    const wind = gust(time), sway = (valueNoise(time * 0.45, 7) - 0.5) * 2, fy = this.yaw + spinYaw;
     const back = this.vL.set(-Math.sin(fy), 0, -Math.cos(fy));
     const cd = Math.min(realDt, 0.05) * (dt > 0 ? 1 : 0.15);
-    const root = n.body.localToWorld(this.a.set(0, 0.38, -0.2));
-    const happy = 0.05 + 0.18 * q - this.runW * 0.15 - g * 0.5;
-    this.tail.update(cd, root, this.b.set(back.x + Math.cos(fy) * Math.sin(time * 2.2) * 0.4, happy, back.z - Math.sin(fy) * Math.sin(time * 2.2) * 0.4));
+    const root = n.body.localToWorld(this.a.set(0, 0.36, -0.17));
+    // The tail says what the face does not: low and slow at rest, straight out behind at a run.
+    const happy = -0.28 + 0.22 * sway - this.runW * 0.1 - g * 0.4 + (near < 9 ? 0.45 : 0), side = sway * 0.75 * (1 - this.runW * 0.6);
+    this.tail.update(cd, root, this.b.set(back.x + Math.cos(fy) * side, happy, back.z - Math.sin(fy) * side));
     this.scarf.forEach((s, i) => {
-      const at = n.body.localToWorld(this.a.set(i ? -0.1 : 0.06, 0.74, -0.2));
-      const lift = clamp(speed * 0.05, 0, 0.55) + clamp(-p.vel.y * 0.05, -0.4, 0.6);
-      const wav = Math.sin(time * 7 + i * 1.7) * (0.12 + speed * 0.02);
-      s.update(cd, at, this.b.set(back.x * 0.9 + back.z * wav, -0.55 + lift + Math.sin(time * 5 + i) * 0.08, back.z * 0.9 - back.x * wav), this.c.set(-back.z, 0.25, back.x));
+      const at = n.body.localToWorld(this.a.set(i ? -0.07 : 0.05, 0.72 - i * 0.03, -0.185));
+      const lift = clamp(speed * 0.06, 0, 0.6) + clamp(-p.vel.y * 0.05, -0.4, 0.6) + wind * 0.22;
+      const wav = (valueNoise(time * (1.6 + speed * 0.5), 11 + i * 9) - 0.5) * (0.3 + speed * 0.07 + wind * 0.5);
+      s.update(cd, at, this.b.set(back.x * (0.3 + speed * 0.12) + back.z * wav + wind * 0.3, -0.85 + lift, back.z * (0.3 + speed * 0.12) - back.x * wav + wind * 0.08), this.c.set(-back.z, 0.12, back.x));
     });
 
     // --- contact shadow keeps jumps readable ---
     const ground = this.sim.terrain.heightAt(pos.x, pos.z), hgt = clamp((pos.y - ground) / 3, 0, 1);
-    this.shadowBlob.position.set(pos.x, ground + 0.05, pos.z); this.shadowBlob.scale.setScalar(1 - hgt * 0.4);
-    (this.shadowBlob.material as THREE.MeshBasicMaterial).opacity = 0.32 * (1 - hgt * 0.4);
+    this.shadowBlob.position.set(pos.x, ground + 0.04, pos.z); this.shadowBlob.scale.setScalar(1 - hgt * 0.4);
+    (this.shadowBlob.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - hgt * 0.4);
 
     this.flash = Math.max(0, this.flash - realDt * 7);
-    const glow = p.state === 'charge' && p.charged ? 0.18 + 0.14 * Math.sin(time * 30) : 0;
-    this.fx[0]!.flash(this.flash);
-    const wf = Math.max(this.flash, glow, p.guaranteedCrit ? 0.3 + 0.2 * Math.sin(time * 14) : 0);
+    const glow = p.state === 'charge' && p.charged ? 0.45 : 0;
+    this.fx[0]!.flash(this.flash * 0.6);
+    const wf = Math.max(this.flash, glow, p.guaranteedCrit ? 0.35 : 0);
     for (const f of this.weaponFx) { f.flash(wf); f.fade(visibility); }
     for (const f of this.fx) f.fade(visibility);
-    const show = visibility > 0.25;
+    for (const m of this.mine) { m.userData.uFade.value = visibility; m.userData.uFlash.value = this.flash * 0.6; }
+    const show = visibility > 0.06;
     this.tail.mesh.visible = show; for (const s of this.scarf) s.mesh.visible = show;
-    for (const l of this.limbs) l.mesh.visible = show;
+    for (const l of this.limbs) l.limb.mesh.visible = show;
   }
 }

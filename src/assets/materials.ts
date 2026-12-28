@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { craft, type CraftMaterial } from './craft';
 
 /** Uniforms shared by every material; main.ts updates them once per frame. */
 export const shared = {
@@ -7,6 +8,8 @@ export const shared = {
   /** Ground markers that press the grass flat: x, z, radius, strength. */
   uPress: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uRim: { value: new THREE.Color(1, 0.93, 0.8) },
+  /** The old areas are lit for flat colour, far too dim for real materials. Goes back to 1 as each area is redone. */
+  uLift: { value: 1 },
 };
 
 const ramp = (() => {
@@ -83,18 +86,18 @@ export const outlineMaterial = (() => {
 
 /** Give one instance its own flash/fade uniforms, and ink outlines if asked. */
 export function personalise(root: THREE.Object3D, outline: boolean): { flash(v: number): void; fade(v: number): void; tint(r: number, g: number, b: number, a: number): void } {
-  const made = new Map<THREE.Material, ToonMaterial>();
+  const made = new Map<THREE.Material, ToonMaterial | CraftMaterial>();
   const outlines: THREE.Mesh[] = [];
   const meshes: THREE.Mesh[] = [];
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
   for (const mesh of meshes) {
-    const src = mesh.material as ToonMaterial;
-    if (!src.userData?.opts) continue;
+    const src = mesh.material as ToonMaterial, real = (mesh.material as CraftMaterial).userData;
+    if (!src.userData?.opts && !real?.craft) continue;
     let mine = made.get(src);
-    if (!mine) made.set(src, (mine = toon(src.userData.opts)));
+    if (!mine) made.set(src, (mine = real.craft ? real.again?.() ?? craft(real.craft) : toon(src.userData.opts)));
     mesh.material = mine;
-    mesh.castShadow = true;
-    if (outline) {
+    mesh.castShadow = !real.again;
+    if (outline && !real.craft) {
       const o = new THREE.Mesh(mesh.geometry, outlineMaterial);
       mesh.add(o); outlines.push(o);
     }

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { damp } from '../core/math';
-import { outlineMaterial } from '../assets/materials';
 
 /** Follow-the-leader chain. Unconditionally stable at any frame rate, unlike a stiff spring. */
 export class Chain {
@@ -31,19 +30,21 @@ export class Chain {
 export class Tube {
   readonly mesh: THREE.Mesh;
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute;
-  private readonly R = 8;
+  private readonly R = 10;
   private readonly t = new THREE.Vector3(); private readonly u = new THREE.Vector3(); private readonly v = new THREE.Vector3();
-  constructor(readonly chain: Chain, private readonly radius: (t: number) => number, mat: THREE.Material, body: THREE.Color, tip: THREE.Color) {
+  constructor(readonly chain: Chain, private readonly radius: (t: number) => number, mat: THREE.Material, color: (t: number) => THREE.Color, surf: [number, number, number, number]) {
     const n = chain.count, R = this.R, g = new THREE.BufferGeometry(), idx: number[] = [];
     this.pos = new THREE.BufferAttribute(new Float32Array(n * R * 3), 3); this.nor = new THREE.BufferAttribute(new Float32Array(n * R * 3), 3);
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < R; k++) { const a = i * R + k, b = i * R + ((k + 1) % R); idx.push(a, b, a + R, b, b + R, a + R); }
     for (let k = 1; k < R - 1; k++) { const o = (n - 1) * R; idx.push(o, o + k, o + k + 1); }
     g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor); g.setIndex(idx);
     const col = new Float32Array(n * R * 3);
-    for (let i = 0; i < n * R; i++) (i >= (n - 2) * R ? tip : body).toArray(col, i * 3);
+    for (let i = 0; i < n * R; i++) color(Math.floor(i / R) / (n - 1)).toArray(col, i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const rest = new Float32Array(n * R * 3), sf = new Float32Array(n * R * 4);
+    for (let i = 0; i < n * R; i++) { const a = ((i % R) / R) * Math.PI * 2; rest.set([Math.cos(a) * 0.06, Math.floor(i / R) * chain.seg, Math.sin(a) * 0.06], i * 3); sf.set(surf, i * 4); }
+    g.setAttribute('rest', new THREE.BufferAttribute(rest, 3)); g.setAttribute('_surf', new THREE.BufferAttribute(sf, 4));
     this.mesh = new THREE.Mesh(g, mat);
-    const ink = new THREE.Mesh(g, outlineMaterial); ink.frustumCulled = false; this.mesh.add(ink);
     this.mesh.frustumCulled = false; this.mesh.castShadow = true;
   }
   update(dt: number, root: THREE.Vector3, dir: THREE.Vector3) {
@@ -68,12 +69,15 @@ export class Ribbon {
   readonly mesh: THREE.Mesh;
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute;
   private readonly n = new THREE.Vector3(); private readonly t = new THREE.Vector3();
-  constructor(readonly chain: Chain, private readonly width: number, mat: THREE.Material) {
+  constructor(readonly chain: Chain, private readonly width: number, mat: THREE.Material, color: (t: number) => THREE.Color, surf: [number, number, number, number]) {
     const c = chain.count, g = new THREE.BufferGeometry(), idx: number[] = [];
     this.pos = new THREE.BufferAttribute(new Float32Array(c * 6), 3); this.nor = new THREE.BufferAttribute(new Float32Array(c * 6), 3);
     for (let i = 0; i < c - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
     g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor); g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, mat);
+    const rest = new Float32Array(c * 6), col = new Float32Array(c * 6), sf = new Float32Array(c * 8);
+    for (let i = 0; i < c * 2; i++) { const t = Math.floor(i / 2) / (c - 1); rest.set([(i % 2) * width, t * c * chain.seg, 0], i * 3); color(t).toArray(col, i * 3); sf.set(surf, i * 4); }
+    g.setAttribute('rest', new THREE.BufferAttribute(rest, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('_surf', new THREE.BufferAttribute(sf, 4));
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false; this.mesh.castShadow = true;
   }
   update(dt: number, root: THREE.Vector3, dir: THREE.Vector3, side: THREE.Vector3) {

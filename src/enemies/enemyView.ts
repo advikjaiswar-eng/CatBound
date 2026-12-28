@@ -7,6 +7,8 @@ import { clamp, lerp, lerpAngle, smooth } from '../core/math';
 import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
 import type { Enemy } from './enemy';
+import { softDisc } from '../assets/soft';
+import { valueNoise } from '../world/terrain';
 
 const PARTS = ['body', 'head', 'footL', 'footR', 'footBL', 'footBR', 'wingL', 'wingR', 'lid', 'bulb', 'arm'] as const;
 
@@ -17,14 +19,18 @@ class View {
   readonly fx: ReturnType<typeof personalise>;
   owner: Enemy | null = null; generation = -1;
   flash = 0; sq = 0; sqV = 0; phase = Math.random() * 9; tilt = 0; clock = 0; dirX = 0; dirZ = 0; spawnT = 0;
+  startle = 0; startleT = 1 + Math.random() * 4; startleYaw = 0;
 
   constructor(readonly type: EnemyId, scene: THREE.Scene) {
     const m = assets.create(type);
-    this.fx = personalise(m, true);
+    this.fx = personalise(m, type !== 'fluffmite');
     this.n = Object.fromEntries(PARTS.map((k) => [k, node(m, k)])) as typeof this.n;
     for (const o of Object.values(this.n)) this.rest.set(o, o.position.clone());
+    m.traverse((o) => { if (o.name === 'fur') this.hair.push(o); });
     this.root.add(m); scene.add(this.root);
   }
+  /** Loose strands are only drawn when you are close enough to see them. */
+  hair: THREE.Object3D[] = [];
   home(o: THREE.Object3D) { return this.rest.get(o)!; }
 }
 
@@ -33,7 +39,7 @@ export class EnemyViews {
   private readonly pool: View[] = [];
   private readonly byIndex: (View | null)[];
 
-  constructor(private readonly sim: Sim, private readonly scene: THREE.Scene, private readonly blobs = new Blobs(scene, sim.enemies.length), private readonly props = new Extras(scene, sim.enemies.length)) {
+  constructor(private readonly sim: Sim, private readonly scene: THREE.Scene, private readonly blobs = new Blobs(scene, sim.enemies.length), private readonly soft = new Blobs(scene, sim.enemies.length, true), private readonly props = new Extras(scene, sim.enemies.length)) {
     this.byIndex = sim.enemies.map(() => null);
   }
 
@@ -52,7 +58,7 @@ export class EnemyViews {
   }
 
   update(dt: number, realDt: number, time: number, alpha: number, frozen: boolean) {
-    this.blobs.begin(); this.props.begin();
+    this.blobs.begin(); this.soft.begin(); this.props.begin();
     for (const e of this.sim.enemies) {
       let v = this.byIndex[e.index] ?? null;
       if (v && (!e.active || v.generation !== e.generation)) { v.owner = null; v.root.visible = false; this.byIndex[e.index] = v = null; }
@@ -65,7 +71,7 @@ export class EnemyViews {
       }
       this.pose(v, e, dt, realDt, time, alpha, frozen);
     }
-    this.blobs.end(); this.props.end();
+    this.blobs.end(); this.soft.end(); this.props.end();
   }
 
   private pose(v: View, e: Enemy, dt: number, realDt: number, now: number, alpha: number, frozen: boolean) {
@@ -77,6 +83,7 @@ export class EnemyViews {
     v.flash = Math.max(0, v.flash - realDt * (frozen ? 2 : 9));
     v.tilt *= Math.exp(-8 * dt); v.spawnT += dt;
     const x = lerp(e.prev.x, e.pos.x, alpha), y = lerp(e.prev.y, e.pos.y, alpha), z = lerp(e.prev.z, e.pos.z, alpha);
+    const near = Math.hypot(x - this.sim.player.pos.x, z - this.sim.player.pos.z) < 15; for (const o of v.hair) o.visible = near;
     const speed = Math.hypot(e.vel.x, e.vel.z);
     v.phase += dt * (3 + speed * 2.2);
     const ph = v.phase, w = e.windup, run = clamp(speed / e.def.speed, 0, 1);
@@ -92,12 +99,17 @@ export class EnemyViews {
     for (const o of Object.values(n)) o.position.copy(v.home(o));
     switch (e.def.id) {
       case 'fluffmite': {
-        const hop = Math.abs(Math.sin(ph)) * 0.22 * run;
-        lift = hop + Math.sin(time * 3 + ph) * 0.015; sy *= 1 + (hop - 0.08) * 0.4 * run;
+        // It weighs nothing and moves like it: a short push, a long float, a soft stop.
+        const beat = (ph / Math.PI) % 1, float = Math.sin(Math.PI * beat ** 0.7), hop = float * 0.24 * run, land = Math.exp(-beat * 9) * run;
+        lift = hop; sy *= 1 + hop * 0.35 - 0.17 * land;
+        // At rest it lies still until some draught startles it. No two on the same draught.
+        v.startleT -= dt; if (v.startleT < 0) { v.startleT = 1.6 + Math.random() * 5.5; v.startle = 1; v.startleYaw = (Math.random() - 0.5) * 0.9; }
+        v.startle = Math.max(0, v.startle - dt * 1.7); const calm = 1 - Math.max(run, w > 0 ? 1 : 0), jump = Math.sin(Math.PI * Math.min(1, (1 - v.startle) * 3.2)) * calm * (v.startle > 0 ? 1 : 0);
+        lift += Math.max(0, jump) * 0.07; sy *= 1 + jump * 0.05; n.body.rotation.y = v.startleYaw * smooth(1, 0.7, v.startle) * smooth(0, 0.6, v.startle) * calm; roll = (valueNoise(time * 0.35, v.root.id) - 0.5) * 0.12 * calm + Math.sin(ph) * 0.06 * run;
         pitch = -0.55 * coil + 0.75 * snap; lift += 0.35 * coil + 0.1 * snap; sy *= 1 - 0.14 * coil + 0.12 * snap;
         n.body.position.z += -0.2 * coil + 0.85 * snap;
-        n.footL.position.y += lift * 0.7; n.footR.position.y += lift * 0.7;
-        n.footL.position.z += Math.sin(ph) * 0.14 * run; n.footR.position.z -= Math.sin(ph) * 0.14 * run;
+        n.footL.position.y += lift * 0.85; n.footR.position.y += lift * 0.6;
+        n.footL.position.z += Math.cos(ph) * 0.12 * run; n.footR.position.z -= Math.cos(ph) * 0.12 * run;
         break;
       }
       case 'dartmoth': {
@@ -180,7 +192,8 @@ export class EnemyViews {
     let scale = smooth(0, 0.25, v.spawnT);
     if (e.state === 'dead') {
       const k = e.stateT / AI.deathTime;
-      scale = k < 0.35 ? 1 + k * 0.9 : Math.max(0.001, 1.3 * (1 - (k - 0.35) / 0.65)); v.flash = Math.max(v.flash, 0.6 * k); pitch -= k * 1.6; lift += k * 0.9;
+      if (e.def.id === 'fluffmite') { scale = 1 - smooth(0.45, 1, k) * 0.999; sy *= 1 - 0.72 * smooth(0, 0.5, k); wide = 1 + 0.35 * smooth(0, 0.5, k); pitch = lift = 0; } else {
+      scale = k < 0.35 ? 1 + k * 0.9 : Math.max(0.001, 1.3 * (1 - (k - 0.35) / 0.65)); v.flash = Math.max(v.flash, 0.6 * k); pitch -= k * 1.6; lift += k * 0.9; }
     }
     // Lean away along the blow, in local space.
     const ry = v.root.rotation.y, lz = v.dirX * Math.sin(ry) + v.dirZ * Math.cos(ry), lx = v.dirX * Math.cos(ry) - v.dirZ * Math.sin(ry);
@@ -188,21 +201,22 @@ export class EnemyViews {
     n.body.position.y += lift;
     const f = 1 / Math.sqrt(sy);
     v.root.scale.set(f * wide * scale, sy * scale, f * wide * scale);
-    v.fx.flash(clamp(v.flash + (e.state === 'telegraph' ? 0.22 * smooth(0.8, 0.95, w) : 0), 0, 1));
+    v.fx.flash(e.def.id === 'fluffmite' ? (e.state === 'telegraph' ? 0.35 * smooth(0.8, 0.95, w) : 0) : clamp(v.flash + (e.state === 'telegraph' ? 0.22 * smooth(0.8, 0.95, w) : 0), 0, 1));
     const hot = e.burning ? 0.3 + 0.14 * Math.sin(now * 17) : 0;
     if (e.frozen) v.fx.tint(0.75, 1.15, 1.4, 0.75); else if (hot) v.fx.tint(1.5, 0.6, 0.2, hot); else v.fx.tint(0.6, 1, 1.4, e.chilled ? 0.45 : 0);
     v.root.visible = !e.buried;
     if (e.buried) { this.props.mound(x, this.sim.terrain.heightAt(x, z), z, 0.62 + 0.5 * w + Math.sin(now * 38) * 0.05 * w); return; }
     if (e.frozen) this.props.ice(x, y, z, e.def.radius * 1.3 + 0.12, e.def.height * 1.12, v.root.rotation.y);
-    this.blobs.add(x, this.sim.terrain.heightAt(x, z) + 0.05, z, e.def.radius * 1.15 * scale);
+    if (e.def.id === 'fluffmite') this.soft.add(x, this.sim.terrain.heightAt(x, z) + 0.04, z, e.def.radius * 1.9 * scale);
+    else this.blobs.add(x, this.sim.terrain.heightAt(x, z) + 0.05, z, e.def.radius * 1.15 * scale);
   }
 }
 
 /** Soft contact shadows for the whole crowd in one draw call. */
 class Blobs {
   private readonly mesh: THREE.InstancedMesh; private i = 0; private readonly m = new THREE.Matrix4();
-  constructor(scene: THREE.Scene, n: number) {
-    this.mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a1030, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), n);
+  constructor(scene: THREE.Scene, n: number, soft = false) {
+    this.mesh = new THREE.InstancedMesh((soft ? new THREE.PlaneGeometry(2, 2) : new THREE.CircleGeometry(1, 18)).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft ? softDisc() : null, color: soft ? 0x14110e : 0x1a1030, transparent: true, opacity: soft ? 0.65 : 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), n);
     this.mesh.frustumCulled = false; scene.add(this.mesh);
   }
   begin() { this.i = 0; }

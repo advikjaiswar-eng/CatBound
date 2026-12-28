@@ -1,7 +1,8 @@
 import { CAMPS, LANTERN, PROPS, START, WORLD } from '../data/world';
+import { PIECES, ROOM } from '../data/room';
 import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 
-export type PropKind = 'tree' | 'yarn' | 'post';
+export type PropKind = 'tree' | 'yarn' | 'post' | 'room';
 export interface Prop { kind: PropKind; x: number; y: number; z: number; radius: number; height: number; scale: number; yaw: number; tint: number }
 
 const hash = (x: number, z: number) => {
@@ -16,6 +17,9 @@ export function valueNoise(x: number, z: number): number {
   const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return lerp(lerp(hash(xi, zi), hash(xi + 1, zi), u), lerp(hash(xi, zi + 1), hash(xi + 1, zi + 1), u), v);
 }
+
+/** Wind strength, 0 to 1. Lulls and gusts of uneven length, shared by grass, cloth, fire and sound. */
+export const gust = (t: number) => { const a = valueNoise(t * 0.31 + 200, 3) * 0.7 + valueNoise(t * 1.1 + 400, 5) * 0.3; return smooth(0.3, 0.8, a); };
 
 const rolling = (x: number, z: number) =>
   ((valueNoise(x / 26, z / 26) - 0.5) * 2 + (valueNoise(x / 11 + 40, z / 11) - 0.5) * 0.5) * WORLD.hillHeight;
@@ -124,5 +128,19 @@ export class Terrain {
     place('post', PROPS.posts, () => { const s = rng.range(0.85, 1.25); return { radius: 0.5 * s, height: 3.2 * s, scale: s }; }, 2.6, true);
     place('yarn', PROPS.yarnBoulders, () => { const s = rng.range(0.9, 2.1); return { radius: s, height: s * 1.7, scale: s }; }, 6);
     place('tree', PROPS.trees, () => { const s = rng.range(0.85, 1.4); return { radius: 0.38 * s, height: 4.6 * s, scale: s }; }, PROPS.treeMinSpacing);
+    this.furnish();
+  }
+
+  /** Kettle Rise is arranged by hand: clear what was scattered there, then set its own pieces. */
+  private furnish() {
+    const keep = this.props.filter((p) => Math.hypot(p.x - ROOM.x, p.z - ROOM.z) > ROOM.full + 3);
+    this.props.length = 0; this.props.push(...keep);
+    for (const p of PIECES) {
+      const s = p.scale ?? 1, c = Math.cos(p.yaw), n = Math.sin(p.yaw);
+      for (const [dx, dz, r, h] of p.solids ?? []) {
+        const x = p.x + (dx * c + dz * n) * s, z = p.z + (dz * c - dx * n) * s;
+        this.props.push({ kind: 'room', x, y: this.heightAt(x, z), z, radius: r * s, height: h * s, scale: s, yaw: p.yaw, tint: 0 });
+      }
+    }
   }
 }

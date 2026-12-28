@@ -3,6 +3,8 @@ import { CAMPS, LANTERN, WORLD } from '../data/world';
 import { assets, node } from '../assets/registry';
 import { shared, toon } from '../assets/materials';
 import { clamp, damp, Rng, smooth, TAU } from '../core/math';
+import { RoomView, roomGrass } from './room';
+import { roomAt } from '../data/room';
 import { valueNoise, type PropKind, type Terrain } from './terrain';
 
 /** Two lighting moods: the dim hour before the lantern is lit, and the bright morning after. */
@@ -10,9 +12,13 @@ const MOODS = {
   dim: { top: 0x4a5fae, mid: 0xa8a4e0, low: 0xffc7a0, fog: 0xd3b3cf, sun: 0xffd2a0, sunI: 2.5, sky: 0xbcb6ff, ground: 0x8a7a70, hemi: 1.45 },
   lit: { top: 0x2f86e6, mid: 0x86cdf8, low: 0xf2f7da, fog: 0xc3e6f2, sun: 0xfff2d0, sunI: 3.1, sky: 0xcbe9ff, ground: 0x96a86a, hemi: 1.6 },
 };
+/** Kettle Rise: late March, flat cloud, one low sun getting through. The sun does the work; the sky only keeps shade from going black. */
+const ROOM_MOOD = { sky: 0xb4bcc2, ground: 0x6a6350, hemi: 2.15, sun: 0xffdfb6, sunI: 4.5, fog: 0xa3a199 };
+const ROOM_SUN = new THREE.Vector3(0.72, 0.52, -0.62).normalize();
 const SUN_DIR = new THREE.Vector3(0.55, 0.72, -0.42).normalize();
 
 const C = (h: number) => new THREE.Color(h);
+const RIM_ROCK = C(0x8b877a), RIM_TURF = C(0x676c47);
 const GRASS_A = C(0x7cc653), GRASS_B = C(0x57ab4b), GRASS_C = C(0xb6d95c), PATH = C(0xe2c48c), PATH_B = C(0xcfa873), ROCK = C(0xa493b5), ROCK_B = C(0x85769f);
 
 function groundColor(t: Terrain, x: number, z: number, out: THREE.Color) {
@@ -25,6 +31,9 @@ function groundColor(t: Terrain, x: number, z: number, out: THREE.Color) {
     const band = Math.sin(t.heightAt(x, z) * 0.95 + valueNoise(x / 14, z / 14) * 5);
     out.lerp(tmp.copy(ROCK_B).lerp(ROCK, smooth(-0.35, 0.35, band)), rock);
   }
+  // The rim behind Kettle Rise is part of its view.
+  const rim = smooth(77, 82, Math.hypot(x, z)) * smooth(-0.62, -0.5, Math.atan2(x, z)) * (1 - smooth(0.92, 1.04, Math.atan2(x, z)));
+  if (rim > 0) out.lerp(tmp.copy(RIM_ROCK).lerp(RIM_TURF, smooth(0.4, 0.6, n2)), rim);
   return out;
 }
 
@@ -35,9 +44,13 @@ export class WorldView {
   private readonly fog = new THREE.Fog(0xffffff, 46, 210);
   private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly flame: THREE.Object3D;
-  private readonly chunks: { mesh: THREE.InstancedMesh; x: number; z: number; full: number }[] = [];
+  private readonly chunks: { mesh: THREE.InstancedMesh; x: number; z: number; full: number; fine?: boolean }[] = [];
   private readonly beacons: THREE.Mesh[] = [];
   private mood = 0; private burst = 0;
+  /** 0 in the old meadow, 1 inside Kettle Rise. Follows the camera. */
+  room = 0;
+  readonly kettle: RoomView;
+  private readonly sunDir = SUN_DIR.clone();
   grassScale = 1; grassRange = 62;
 
   constructor(private readonly scene: THREE.Scene, private readonly terrain: Terrain, private readonly lit: () => boolean) {
@@ -50,6 +63,7 @@ export class WorldView {
 
     this.sky = this.makeSky(); scene.add(this.sky);
     scene.add(this.makeGround());
+    this.kettle = new RoomView(scene, terrain);
     this.makeGrass(); this.makeFlowers(); this.makeProps();
 
     const l = assets.create('lantern'), ly = terrain.heightAt(LANTERN.x, LANTERN.z);
@@ -65,9 +79,9 @@ export class WorldView {
   private makeSky() {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: SUN_DIR }, uTime: shared.uTime, uMood: { value: 0 } },
+      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: this.sunDir }, uTime: shared.uTime, uRoom: { value: 0 }, uMood: { value: 0 } },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun; uniform float uTime, uMood;
+      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun; uniform float uTime, uMood, uRoom;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
         float fbm(vec2 p){ return n(p)*0.55 + n(p*2.1+3.0)*0.28 + n(p*4.3+7.0)*0.17; }
@@ -83,6 +97,13 @@ export class WorldView {
           }
           float star = step(0.9965, h(floor(d.xz / (abs(y) + 0.3) * 90.0))) * smoothstep(0.35, 0.7, y) * (1.0 - uMood);
           c += star * 0.6 * (0.6 + 0.4 * sin(uTime * 3.0 + d.x * 90.0));
+          if (uRoom > 0.0) {
+            // Stratus: two soft layers, thinner where the sun is behind them.
+            vec2 u = d.xz / (max(y, 0.0) + 0.42); float a = fbm(u * 0.9 + uTime * 0.004), b = fbm(u * 2.3 + vec2(uTime * 0.007, 4.0));
+            vec3 o = mix(vec3(0.371, 0.356, 0.319), vec3(0.262, 0.279, 0.290), smoothstep(0.0, 0.55, y));
+            o *= 0.80 + 0.42 * smoothstep(0.25, 0.75, a * 0.7 + b * 0.3); o += vec3(0.30, 0.25, 0.17) * pow(s, 5.0) * (0.5 + 0.7 * a);
+            c = mix(c, o, uRoom);
+          }
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -148,7 +169,7 @@ export class WorldView {
       const mats: THREE.Matrix4[] = [], cols: THREE.Color[] = [];
       for (let k = 0; k < 760; k++) {
         const x = (cx + rng.next()) * size, z = (cz + rng.next()) * size;
-        if (Math.hypot(x, z) > WORLD.rimStart + 4 || t.pathAt(x, z) > 0.22 || t.slopeAt(x, z) > 0.85) continue;
+        if (Math.hypot(x, z) > WORLD.rimStart + 4 || t.pathAt(x, z) > 0.22 || t.slopeAt(x, z) > 0.85 || valueNoise(x * 9, z * 9) < roomAt(x, z)) continue;
         const s = 0.75 + valueNoise(x / 6, z / 6 + 30) * 0.8;
         mats.push(m.clone().compose(new THREE.Vector3(x, t.heightAt(x, z) - 0.02, z), q.clone().setFromAxisAngle(up, rng.next() * TAU), new THREE.Vector3(s, s, s)));
         cols.push(groundColor(t, x, z, c).clone().multiplyScalar(rng.range(0.94, 1.1)));
@@ -160,6 +181,7 @@ export class WorldView {
       this.scene.add(mesh);
       this.chunks.push({ mesh, x: (cx + 0.5) * size, z: (cz + 0.5) * size, full: mats.length });
     }
+    this.chunks.push(...roomGrass(this.scene, t, mat, (x, z) => this.kettle.long(x, z)).map((c) => ({ ...c, fine: true })));
   }
 
   private makeFlowers() {
@@ -170,7 +192,7 @@ export class WorldView {
     let i = 0;
     for (let tries = 0; i < N && tries < N * 12; tries++) {
       const x = rng.range(-76, 76), z = rng.range(-76, 76), patch = valueNoise(x / 7 + 11, z / 7);
-      if (patch < 0.6 || Math.hypot(x, z) > 76 || t.pathAt(x, z) > 0.1) continue;
+      if (patch < 0.6 || Math.hypot(x, z) > 76 || t.pathAt(x, z) > 0.1 || roomAt(x, z) > 0.05) continue;
       const s = rng.range(0.8, 1.4);
       mesh.setMatrixAt(i, m.makeRotationY(rng.next() * TAU).scale(new THREE.Vector3(s, s, s)).setPosition(x, t.heightAt(x, z), z));
       mesh.setColorAt(i++, colors[Math.floor(valueNoise(x / 12, z / 12 + 5) * 3.99)]!);
@@ -179,7 +201,7 @@ export class WorldView {
   }
 
   private makeProps() {
-    const tint: Record<PropKind, number[]> = { tree: [0x7ec850, 0x5fb55a, 0xf6a5c0, 0xffc861, 0x86cf6a, 0x6abf62], yarn: [0xff7d7d, 0x62c6d6, 0xffc552, 0xa98af0, 0xff9f5e], post: [0xffffff, 0xf3e6d8] };
+    const tint: Record<Exclude<PropKind, 'room'>, number[]> = { tree: [0x7ec850, 0x5fb55a, 0xf6a5c0, 0xffc861, 0x86cf6a, 0x6abf62], yarn: [0xff7d7d, 0x62c6d6, 0xffc552, 0xa98af0, 0xff9f5e], post: [0xffffff, 0xf3e6d8] };
     for (const kind of ['tree', 'yarn', 'post'] as const) {
       const all = this.terrain.props.filter((p) => p.kind === kind), model = assets.create(kind);
       model.updateMatrixWorld(true);
@@ -227,11 +249,19 @@ export class WorldView {
     const u = this.sky.material.uniforms;
     mix(u.uTop!.value, a.top, b.top); mix(u.uMid!.value, a.mid, b.mid); mix(u.uLow!.value, a.low, b.low); u.uMood!.value = k;
     mix(this.fog.color, a.fog, b.fog); mix(this.sun.color, a.sun, b.sun); mix(this.hemi.color, a.sky, b.sky); mix(this.hemi.groundColor, a.ground, b.ground);
+    const w = (this.room = roomAt(camera.position.x, camera.position.z));
+    u.uRoom!.value = w; shared.uLift.value = 1 + 0.75 * (1 - w);
+    this.sunDir.copy(SUN_DIR).lerp(ROOM_SUN, w).normalize();
     this.sun.intensity = a.sunI + (b.sunI - a.sunI) * k; this.hemi.intensity = a.hemi + (b.hemi - a.hemi) * k;
+    if (w > 0) {
+      this.fog.color.lerp(tmp.set(ROOM_MOOD.fog), w); this.sun.color.lerp(tmp.set(ROOM_MOOD.sun), w); this.hemi.color.lerp(tmp.set(ROOM_MOOD.sky), w); this.hemi.groundColor.lerp(tmp.set(ROOM_MOOD.ground), w);
+      this.sun.intensity += (ROOM_MOOD.sunI - this.sun.intensity) * w; this.hemi.intensity += (ROOM_MOOD.hemi - this.hemi.intensity) * w;
+    }
+    this.kettle.update(dt, time, w);
 
     // Snap the shadow frustum to texels so edges do not crawl while running.
     const texel = 60 / this.sun.shadow.mapSize.x, sx = Math.round(hero.x / texel) * texel, sz = Math.round(hero.z / texel) * texel;
-    this.sun.target.position.set(sx, 0, sz); this.sun.position.copy(SUN_DIR).multiplyScalar(70).add(this.sun.target.position);
+    this.sun.target.position.set(sx, 0, sz); this.sun.position.copy(this.sunDir).multiplyScalar(70).add(this.sun.target.position);
 
     this.flame.visible = lit;
     this.flame.scale.set(1 + Math.sin(time * 11) * 0.05, 1 + Math.sin(time * 9) * 0.09 + this.burst, 1 + Math.cos(time * 10) * 0.05);
@@ -239,10 +269,10 @@ export class WorldView {
 
     for (const c of this.chunks) {
       const d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z);
-      c.mesh.visible = d < this.grassRange + 8; c.mesh.count = Math.ceil(c.full * this.grassScale * (d < 26 ? 1 : d < 40 ? 0.6 : 0.35));
+      c.mesh.visible = d < this.grassRange + 8; c.mesh.count = Math.ceil(c.full * this.grassScale * (c.fine ? (d < 13 ? 1 : d < 22 ? 0.6 : 0.32) : d < 26 ? 1 : d < 40 ? 0.6 : 0.35));
     }
     this.beacons.forEach((m, i) => {
-      const on = i < CAMPS.length ? campActive[i]! : kindle, d = Math.hypot(m.position.x - hero.x, m.position.z - hero.z);
+      const on = i < CAMPS.length ? campActive[i]! && CAMPS[i]!.id !== 'kettle' : kindle, d = Math.hypot(m.position.x - hero.x, m.position.z - hero.z);
       const v = (m.material as THREE.ShaderMaterial).uniforms.uA!;
       v.value += ((on ? 0.5 * clamp((d - 9) / 12, i < CAMPS.length ? 0 : 0.35, 1) : 0) - v.value) * damp(3, dt); m.visible = v.value > 0.01;
     });

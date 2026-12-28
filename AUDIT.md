@@ -161,7 +161,7 @@ The attack warning is one soft triangle tone shared by every ground attack, so t
 
 ## Shopping list
 
-I cannot reach Freesound or Sonniss from here: both are blocked by this environment's network settings. Freesound originals also need your own account. Prefer CC0; CC-BY is fine if I can credit it. WAV, dry, close, no music.
+**Correction (Step 3).** I first wrote that recordings could not be fetched from here. That was wrong. freesound.org itself is blocked, but the FSD50K mirror of Freesound clips on Hugging Face is reachable, with author and licence for every clip. The recordings now in the game come from there and are all CC0; see `SOUND-CREDITS.md`. The list below still applies to anything that mirror does not cover well.
 
 | Need | Files | Search terms |
 | --- | --- | --- |

@@ -30,6 +30,19 @@ const SHOTS = {
   '08-hud': { prep: at(0, -15, 0), steps: 60 },
   '09-menu': { prep: `${at(0, -15, 0)}`, steps: 20, menu: 'pause' },
   '10-death': { prep: `${at(0, -15, 0)}${foe('fluffmite', 0, -13)}`, steps: 80, kill: true },
+  // Kettle Rise, the room being brought to final quality.
+  'k1-room-from-path': { prep: `${hideHud};${at(3, 38, 0)}`, steps: 20, cam: [1, 3.2, 33, 6, 1.6, 58, 50] },
+  'k2-room-hero': { prep: `${hideHud};${at(6, 48, Math.PI)}`, steps: 40, cam: [7.1, 1.0, 45.9, 6, 0.72, 48, 40] },
+  'k3-room-enemy': { prep: `${hideHud};${at(6, 40, 0)};${foe('fluffmite', 6, 54)}.cooldown = 1e9`, steps: 25, follow: [0.7, 1.25, -2.1, 0.55] },
+  'k4-room-combat': { prep: `${at(6, 47, 0)}${foe('fluffmite', 6.4, 48.8)};${foe('fluffmite', 3.8, 49.6)}`, steps: 30, attack: 13 },
+  'k5-room-low': { prep: `${hideHud};${at(-3, 52, 1)}`, steps: 20, cam: [-7, 1.3, 50, 8, 1.8, 62, 50] },
+  // Poses, for checking movement. `move` runs forward; `attack` counts steps after the button.
+  'p1-face': { prep: `${hideHud};${at(6, 48, Math.PI)}`, steps: 70, cam: [5.5, 0.95, 46.2, 6, 0.8, 48, 36] },
+  'p2-run': { prep: `${hideHud};${at(6, 46, 0)}`, steps: 44, move: true, chase: [-2.6, 0.9, 0.6, 0.6] },
+  'p3-run': { prep: `${hideHud};${at(6, 46, 0)}`, steps: 50, move: true, chase: [-2.6, 0.9, 0.6, 0.6] },
+  'p4-swing-early': { prep: `${hideHud};${at(6, 48, 0)}`, steps: 40, attack: 5, chase: [-2.2, 1.1, 2, 0.6] },
+  'p5-swing-late': { prep: `${hideHud};${at(6, 48, 0)}`, steps: 40, attack: 14, chase: [-2.2, 1.1, 2, 0.6] },
+  'p6-hearth': { prep: `${hideHud};${at(3, 60, 0)}`, steps: 30, cam: [3.6, 1.7, 61.2, -1.4, 0.75, 67, 50] },
   '11-loadout-extra': { prep: at(0, -15, 0), steps: 20, menu: 'loadout' },
   '12-title-extra': { title: true },
 };
@@ -37,10 +50,10 @@ const SHOTS = {
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const url = `http://localhost:${server.address().port}/#debug`;
-  const names = Object.keys(SHOTS).filter((n) => !only || only.some((o) => n.includes(o)));
+  const names = Object.keys(SHOTS).filter((n) => !only || only.some((o) => n.startsWith(o)));
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const one = async (name) => {
-    const s = SHOTS[name], p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+    const s = SHOTS[name], p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: Number(process.env.DSF ?? 1.5) });
     p.on('pageerror', (e) => console.log(name, 'PAGE ERROR', e.message));
     p.on('console', (m) => { if (m.type() === 'error') console.log(name, 'console', m.text().slice(0, 300)); });
     await p.addInitScript(() => { let s = 7; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; Date.now = () => 1700000000000; });
@@ -51,6 +64,7 @@ const SHOTS = {
       const draw = wb.renderer.render; wb.renderer.render = () => {};
       wb.step(16.7); wb.play(); const pause = wb.input.onPause; wb.input.onPause = () => {};
       (0, eval)(s.prep);
+      if (s.move) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w', bubbles: true }));
       for (let i = 0; i < s.steps; i++) wb.step(16.7);
       if (s.kill) { wb.sim.player.hp = 9; wb.sim.player.takeHit(9, { x: 0, y: 0, z: -13 }); for (let i = 0; i < 34; i++) wb.step(16.7); }
       if (s.attack) { wb.input.intent.attackPressed = true; for (let i = 0; i < s.attack; i++) wb.step(16.7); }
@@ -60,7 +74,7 @@ const SHOTS = {
     if (!s.title) await p.evaluate(([s]) => {
       const g = (x, z) => wb.sim.terrain.heightAt(x, z);
       const e = s.follow && window.__foe;
-      const c = s.cam ?? (e && [e.pos.x + s.follow[0], s.follow[1], e.pos.z + s.follow[2], e.pos.x, s.follow[3], e.pos.z, 40]);
+      const h = wb.sim.player.pos, c = s.cam ?? (s.chase && [h.x + s.chase[0], s.chase[1], h.z + s.chase[2], h.x, s.chase[3], h.z, 45]) ?? (e && [e.pos.x + s.follow[0], s.follow[1], e.pos.z + s.follow[2], e.pos.x, s.follow[3], e.pos.z, 40]);
       wb.step(0.01, c && ((cam) => { cam.clearViewOffset(); cam.fov = c[6]; cam.position.set(c[0], g(c[0], c[2]) + c[1], c[2]); cam.lookAt(c[3], g(c[3], c[5]) + c[4], c[5]); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }));
     }, [s]);
     await p.screenshot({ path: path.join(out, `${name}.png`), timeout: 90000 });

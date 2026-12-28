@@ -42,7 +42,7 @@ async function boot() {
   const scene = new THREE.Scene();
   const rig = new CameraRig(sim);
   const input = new Input(canvas, () => save.bindings, () => save.settings);
-  const audio = new Audio(() => save.settings);
+  const audio = new Audio(() => save.settings, sim);
   const world = new WorldView(scene, sim.terrain, () => sim.objective === 'lit');
   const hero = new HeroView(sim, scene);
   const enemies = new EnemyViews(sim, scene);
@@ -89,16 +89,17 @@ async function boot() {
   menu.onReset = () => { save.progress = freshSave().progress; writeSave(save); location.reload(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
+  hero.onSettle = () => audio.settle(); world.kettle.onRattle = (at, f) => audio.rattle(at, f);
   hero.onStep = (g) => { audio.step(g); vfx.footstep(g); };
   const handle = (e: SimEvent) => {
     audio.handle(e); vfx.handle(e); hero.handle(e); enemies.handle(e); hud.handle(e);
     switch (e.type) {
       case 'hit': rig.shake(e.crit ? HIT.shakeCrit : e.heavy ? HIT.shakeHeavy : HIT.shakeLight); rig.kick(e.dx, e.dz, e.crit || e.heavy ? 0.22 : 0.09); break;
       case 'blocked': rig.shake(0.2); break;
-      case 'slamLand': rig.shake(0.5); break;
+      case 'slamLand': rig.shake(0.5); world.kettle.shock(e.pos.x, e.pos.z, 0.9); break;
       case 'hurt': rig.shake(HIT.shakeHurt); rig.kick(e.dx, e.dz, 0.3); break;
-      case 'impact': rig.shake(0.12); break;
-      case 'areaHit': rig.shake(e.heavy ? 0.55 : 0.3); break;
+      case 'impact': rig.shake(0.12); world.kettle.shock(e.pos.x, e.pos.z, 0.4); break;
+      case 'areaHit': rig.shake(e.heavy ? 0.55 : 0.3); world.kettle.shock(e.pos.x, e.pos.z, e.heavy ? 1 : 0.6); break;
       case 'shatter': rig.shake(0.5); break;
       case 'blast': rig.shake(0.5); break;
       case 'starLand': rig.shake(1); break;
@@ -112,7 +113,7 @@ async function boot() {
 
   // Debug builds can step frames by hand and place the camera; see README.
   let manual = false, debugView: ((c: THREE.Camera) => void) | null = null;
-  const pos = new THREE.Vector3(), lockPos = new THREE.Vector3(), camp: boolean[] = CAMPS.map(() => true);
+  const face = new THREE.Vector3(), pos = new THREE.Vector3(), lockPos = new THREE.Vector3(), camp: boolean[] = CAMPS.map(() => true);
   let last = performance.now(), time = 0, fps = 60, slow = 0, quick = 0;
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
@@ -149,11 +150,13 @@ async function boot() {
     hero.update(animDt, playing || intro ? dt : 0, time, pos, intro ? 1 : rig.heroVisibility);
     enemies.update(animDt * sim.enemyScale, live, time, a, frozen);
     CAMPS.forEach((_, i) => { camp[i] = sim.objective === 'camps' && !sim.campDone[i]; });
+    debugView?.(rig.camera);
     world.update(dt, time, pos, rig.camera, camp, sim.objective === 'kindle');
     vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
-    audio.update(sim.inCombat && playing, dt);
+    rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
+    audio.update(sim.inCombat && playing, dt, time, playing);
     hud.update(live, a, fps);
-    debugView?.(rig.camera);
+    bloom.strength = 0.26 * (1 - world.room);
     composer.render(dt);
 
     // Step resolution down after a sustained slow spell; creep back up only when there is headroom.
@@ -168,7 +171,7 @@ async function boot() {
   applySettings(); hud.setVisible(false); menu.title();
   // Compile shaders before the first frame, including hidden pooled models.
   await renderer.compileAsync(scene, rig.camera).catch(() => {});
-  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { wb: { sim, rig, renderer, input, hero, loop, play, world, scale: () => scale, THREE,
+  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { wb: { sim, rig, renderer, input, hero, loop, play, world, audio, scale: () => scale, THREE,
     step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } } });
   last = performance.now();
   requestAnimationFrame(frame);
