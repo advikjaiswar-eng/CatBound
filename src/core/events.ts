@@ -1,0 +1,53 @@
+import type { EnemyId } from '../data/enemies';
+import type { SpellId } from '../data/spells';
+import type { WeaponId } from '../data/weapons';
+import type { V3 } from './math';
+
+export type Element = 'fire' | 'ice' | 'bolt' | 'wind' | 'star';
+
+/** One-way messages from the simulation to audio, vfx, camera and UI. */
+export type SimEvent =
+  | { type: 'swing'; index: number; heavy: boolean }
+  | { type: 'chargeStart' }
+  | { type: 'chargeReady' }
+  | { type: 'hit'; enemy: number; pos: V3; dx: number; dz: number; damage: number; crit: boolean; heavy: boolean; kill: boolean; element?: Element }
+  | { type: 'blocked'; enemy: number; pos: V3; dx: number; dz: number }
+  | { type: 'shieldBreak'; enemy: number; pos: V3 }
+  | { type: 'stagger'; enemy: number; pos: V3 }
+  | { type: 'jump'; pos: V3 }
+  | { type: 'land'; pos: V3; speed: number }
+  | { type: 'dodge'; pos: V3; yaw: number }
+  | { type: 'perfectDodge'; pos: V3 }
+  | { type: 'slamLand'; pos: V3; radius: number }
+  | { type: 'hurt'; pos: V3; damage: number; dx: number; dz: number }
+  | { type: 'death'; pos: V3 }
+  | { type: 'respawn'; pos: V3 }
+  | { type: 'alert'; enemy: number; pos: V3 }
+  | { type: 'telegraph'; enemy: number; lob: boolean; pos: V3 }
+  | { type: 'impact'; pos: V3; lob: boolean; radius: number }
+  | { type: 'enemyDeath'; enemy: number; kind: EnemyId; pos: V3 }
+  | { type: 'enemySpawn'; pos: V3 }
+  | { type: 'campCleared'; index: number }
+  | { type: 'lanternReady' }
+  | { type: 'ambush' }
+  | { type: 'lanternLit'; pos: V3 }
+  | { type: 'weapon'; id: WeaponId }
+  | { type: 'castStart'; spell: SpellId; pos: V3 }
+  | { type: 'castFail'; reason: 'mana' | 'cooldown' }
+  | { type: 'spell'; spell: SpellId; pos: V3; yaw: number }
+  | { type: 'areaHit'; pos: V3; radius: number; heavy: boolean }
+  | { type: 'shoot'; pos: V3; heavy: boolean }
+  | { type: 'shotEnd'; pos: V3; splash: number }
+  | { type: 'arc'; from: V3; to: V3 }
+  | { type: 'dot'; enemy: number; pos: V3; damage: number; element: Element }
+  | { type: 'freeze'; enemy: number; pos: V3 }
+  | { type: 'shatter'; pos: V3; radius: number }
+  | { type: 'tornado'; pos: V3 }
+  | { type: 'starLand'; pos: V3; radius: number }
+  | { type: 'heal'; pos: V3; amount: number }
+  | { type: 'purrStop'; broken: boolean }
+  | { type: 'enemyHeal'; pos: V3; amount: number }
+  | { type: 'burrow'; pos: V3 }
+  | { type: 'emerge'; pos: V3 }
+  | { type: 'blast'; pos: V3; radius: number }
+  | { type: 'evade'; pos: V3 };
