@@ -54,7 +54,7 @@ Measured on shots 3 to 6 and 8, on a 0 to 255 brightness scale: the darkest 5% o
 - Fix: one continuous sculpted mesh. Narrower muzzle, small low eyes, one torn ear, heavier hips. One shoulder guard, not two, because the sword arm needs it. Remove the forehead gem and the skirt flare.
 
 **6. The enemies share one face.** *Me.*
-- Where: shot 2, `face()`, line 72. Ten of the eleven enemies call it; only the Hushbell does not.
+- Where: shot 2, `face()`, line 72. Nine of the eleven enemies use it. Only the Hushbell and Silkblade do not.
 - Why: the same white balls, black pupils and tilted plank eyebrows on lint, a kettle, a mole and a pumpkin.
 - Fix: delete `face()`. The Fluffmite gets two mismatched buttons caught in the lint. The Kettleback gets no face, just dark behind the lid. Others are designed one by one as their area comes up. Remove the Fluffmite's crystal spikes: lint has loops and trailing threads, not thorns.
 
@@ -72,7 +72,7 @@ Measured on shots 3 to 6 and 8, on a 0 to 255 brightness scale: the darkest 5% o
 
 **9. Props are scattered by a random number generator.** *Me.*
 - Where: shots 4 and 5, `scatter()`, `terrain.ts` line 102.
-- Why: 120 trees, 26 yarn balls and 22 posts, dropped with a minimum gap. Half the trees stand 5 to 7 m from their neighbour, so the result is an orchard of lollipops. A yarn ball sits wherever the dice fell.
+- Why: 120 trees, 26 yarn balls and 22 posts, dropped with a minimum gap. Half the trees stand within 7 m of the next one, so the result is an orchard of lollipops. A yarn ball sits wherever the dice fell.
 - Fix: delete `scatter()`. Hand-place about 45 trees in three woods with open grass between them. Keep 7 yarn balls, each with a trail showing where it rolled from. Keep 9 posts, 2 snapped and 1 with its rope half unwound.
 
 **10. One tree, cloned 120 times.** *Me.*
@@ -98,7 +98,7 @@ Measured on shots 3 to 6 and 8, on a 0 to 255 brightness scale: the darkest 5% o
 **14. Grass and flowers cover everything equally.** *Me.*
 - Where: shots 3 to 5, `makeGrass()` and `makeFlowers()`.
 - Why: every metre gets the same blades, so there is nowhere to rest the eye. The flowers are flat paper stars.
-- Fix: short cropped turf by default, with long grass only at tree roots, camp edges and the cliff foot. Remove 1,300 of the 1,500 flowers and keep two real patches.
+- Fix: short cropped turf by default, with long grass only at tree roots, camp edges and the cliff foot. Cut the flowers from as many as 1,500 to about 200, in two real patches.
 
 ### Light
 
@@ -114,7 +114,7 @@ Measured on shots 3 to 6 and 8, on a 0 to 255 brightness scale: the darkest 5% o
 
 **17. Every event bursts, rings and flashes.** *Me.*
 - Where: shot 7, `vfx.ts` lines 252 to 285.
-- Why: jumping, casting, swapping weapon, healing and dying all throw sparks from one shared pool. A normal hit gets sparks, a white pop and coloured debris, so a critical hit has nowhere to go. Being hurt also turns the hero solid white and the screen red.
+- Why: jumping, casting, swapping weapon, healing and dying all throw particles from one shared pool. A normal hit gets sparks, a white pop and coloured debris, so a critical hit has nowhere to go. Being hurt also turns the hero solid white and the screen red.
 - Fix: normal hit: a few bits of the struck material and nothing else. Heavy hit: dust and torn turf. White flash for critical hits and shield breaks only. Remove the bursts on weapon swap, charge and evade. Being hurt shows on the cat, not as a red screen.
 
 ### Screen and words
