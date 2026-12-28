@@ -6,7 +6,7 @@ import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 import { gust, valueNoise as vn, type Terrain } from './terrain';
 
 const C = (h: number) => new THREE.Color(h);
-const LIME = C(0x9a9588), LIME_DARK = C(0x6f6a5e), TURF = C(0x5e6638), TURF_DRY = C(0x857c4e), SOOT = C(0x37302a), SOIL = C(0x6b5b47);
+const MOSS = C(0x5f8a55), LIME = C(0xb09cc0), LIME_DARK = C(0x8a74a6), TURF = C(0x58a240), TURF_DRY = C(0xa4c04c), SOOT = C(0x4a3a50), SOIL = C(0xc6935c);
 const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
 
 /** Everything that exists only at Kettle Rise. */
@@ -114,7 +114,7 @@ export class RoomView {
       c.copy(LIME).lerp(LIME_DARK, smooth(0.35, 0.75, fbm(s / 6, y / 4)) * 0.4).multiplyScalar(1.38);
       // Water runs down from the turf and leaves black streaks, always vertical, always from above.
       const run = smooth(0.62, 0.78, vn(s / 1.7, 3.3)) * smooth(0.35, 0.65, vn(s / 9, 8 + y / 13)); c.lerp(SOOT, run * 0.4 * (1 - smooth(0.35, 0.7, up)));
-      c.lerp(TURF, smooth(0.42, 0.72, up + (vn(s, y) - 0.5) * 0.35) * 0.95); c.lerp(SOOT, 0.45 * (1 - smooth(-1, 2.2, low)));
+      c.lerp(MOSS, smooth(0.5, 0.85, up + (vn(s, y) - 0.5) * 0.7) * 0.7); c.lerp(SOOT, 0.45 * (1 - smooth(-1, 2.2, low)));
       c.multiplyScalar(1 - depth[k]! * 0.68); c.toArray(col, k * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -214,7 +214,7 @@ export function roomGrass(scene: THREE.Scene, t: Terrain, mat: THREE.Material, l
       if (edge > 0.42 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 2.8 || (l < 0.25 && vn(x / 2.3 + 8, z / 2.3) * 1.25 < rng.next())) continue;
       const s = lerp(0.42, 0.72, rng.next()) + l * rng.range(0.6, 1.5), y = s * lerp(0.75, 1.25, rng.next());
       ms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, t.heightAt(x, z) - 0.015, z), q.setFromAxisAngle(up, rng.range(-0.8, 0.8)), new THREE.Vector3(s, y, s)).clone());
-      cs.push(c.copy(TURF).lerp(TURF_DRY, clamp(smooth(0.3, 0.75, vn(x / 4, z / 4)) * 0.7 + l * 0.4 * rng.next(), 0, 1)).multiplyScalar(rng.range(0.52, 0.76)).clone());
+      cs.push(c.copy(TURF).lerp(TURF_DRY, clamp(smooth(0.3, 0.75, vn(x / 4, z / 4)) * 0.7 + l * 0.4 * rng.next(), 0, 1)).multiplyScalar(rng.range(0.72, 1)).clone());
     }
     if (!ms.length) continue;
     const mesh = new THREE.InstancedMesh(base, mat, ms.length); ms.forEach((m, k) => { mesh.setMatrixAt(k, m); mesh.setColorAt(k, cs[k]!); });

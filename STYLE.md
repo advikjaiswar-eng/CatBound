@@ -7,21 +7,24 @@
 2. **Herdwick wool, darned.** Grey-brown, coarse, and mended with thread that nearly matches.
 3. **Copper pans from Villedieu-les-Poêles.** Brown when used, bright only where hands touch, black underneath.
 4. **A drystone sheepfold.** No mortar. Big stones low, small stones high, one gap where a sheep got out.
-5. **Late March weather in the Dales.** Flat grey sky, wet turf, one weak low sun.
+5. **A clear May morning in the Dales.** Blue sky, blossom, wet bright turf, one warm sun.
 
 ## Palette
+Bright, like a picture book. Real materials, storybook colours.
 
 | Colour | Hex | Used for |
 | --- | --- | --- |
-| Limestone | `#9A9588` | cliffs, hearths, sky |
-| Turf | `#5E6638` | grass and leaves |
-| Soot | `#37302A` | iron, wet soil, dark fur, shadow |
-| Undyed wool | `#C6B596` | cloth, rope, cut wood, paper |
-| **Madder orange** | `#C8562A` | **accent** |
+| Lilac limestone | `#B09CC0` | cliffs, stones, hearths |
+| Meadow green | `#58A240` | grass, leaves |
+| Warm earth | `#C6935C` | paths, wood |
+| Midnight blue | `#5E6C9C` | the hero's fur, cool shade |
+| Teal | `#2F9C8C` | the hero's coat, village cloth |
+| Plum lint | `#BE80DE` | Fluffmites |
+| **Lantern orange** | `#F0822E` | **accent** |
 
-**The accent means one thing: a cat is keeping this warm.** The scarf, embers, a lit lantern, the hero's health. Nothing else is orange. Used copper is brown, not orange.
+**The accent means one thing: a cat is keeping this warm.** The scarf, embers, a lit lantern, the hero's health. Copper is warm brown-orange but never as bright as the scarf.
 
-Neighbours of these colours are fine. New colours are not.
+Blossom pink, buttercup yellow and cream are for small things: flowers, trees, buttons, patches. Big areas stay green, lilac and blue so the fighters stand out.
 
 ## History
 The Lantern Meadow cats ate together at Kettle Rise every ninth evening. When the lantern went out they left in the middle of supper.
@@ -32,7 +35,7 @@ The Lantern Meadow cats ate together at Kettle Rise every ninth evening. When th
 ## How to build a view
 - One focal point, one smaller detail, then nothing. Leave half the picture quiet.
 - Fighters are the darkest or lightest thing on mid-value ground.
-- One light does the work. Shade is allowed to be dark.
+- One light does the work. Shade is blue, and allowed to be deep.
 - Handmade, not realistic: simple shapes, real materials. Scanned surfaces are pulled towards the palette.
 - The hero is 1.4 m to the ear tips. A step is 15 cm, a table 60 cm, a door 1.7 m.
 
@@ -46,4 +49,4 @@ The Lantern Meadow cats ate together at Kettle Rise every ninth evening. When th
 - plays a synthetic sound once a recording exists
 - plays music without a reason
 - explains a control twice, or makes two jokes in one place
-- uses purple, neon, chrome or gold trim
+- uses neon, chrome, or a grey-brown wash over everything

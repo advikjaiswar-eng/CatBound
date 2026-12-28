@@ -235,8 +235,8 @@ class SpellFx {
   }
 }
 
-const LINT = [0xaba293, 0x837a6e, 0xcbbe9f];
-const MEADOW_DUST = [0xf5e6c8, 0xe6d3ac, 0xfff6e0], ROOM_DUST = [0x7a6a54, 0x6b5b47, 0x8b7c66];
+const LINT = [0xbe80de, 0x9558c0, 0xe2b0f2];
+const MEADOW_DUST = [0xf5e6c8, 0xe6d3ac, 0xfff6e0], ROOM_DUST = [0xd8b080, 0xc6935c, 0xe6c79c];
 
 export class Vfx {
   readonly parts: Particles; private readonly rings: Rings; private readonly trail: Trail; private readonly markers: Markers; private ambient = 0; private readonly spells: SpellFx; private emitT = 0;

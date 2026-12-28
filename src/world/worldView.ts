@@ -4,7 +4,7 @@ import { assets, node } from '../assets/registry';
 import { shared, toon } from '../assets/materials';
 import { clamp, damp, Rng, smooth, TAU } from '../core/math';
 import { RoomView, roomGrass } from './room';
-import { roomAt } from '../data/room';
+import { HEARTH, roomAt } from '../data/room';
 import { valueNoise, type PropKind, type Terrain } from './terrain';
 
 /** Two lighting moods: the dim hour before the lantern is lit, and the bright morning after. */
@@ -12,13 +12,13 @@ const MOODS = {
   dim: { top: 0x4a5fae, mid: 0xa8a4e0, low: 0xffc7a0, fog: 0xd3b3cf, sun: 0xffd2a0, sunI: 2.5, sky: 0xbcb6ff, ground: 0x8a7a70, hemi: 1.45 },
   lit: { top: 0x2f86e6, mid: 0x86cdf8, low: 0xf2f7da, fog: 0xc3e6f2, sun: 0xfff2d0, sunI: 3.1, sky: 0xcbe9ff, ground: 0x96a86a, hemi: 1.6 },
 };
-/** Kettle Rise: late March, flat cloud, one low sun getting through. The sun does the work; the sky only keeps shade from going black. */
-const ROOM_MOOD = { sky: 0xb4bcc2, ground: 0x6a6350, hemi: 2.15, sun: 0xffdfb6, sunI: 4.5, fog: 0xa3a199 };
+/** Kettle Rise: the meadow's own bright sky, one warm sun, and blue shade. */
+const ROOM_MOOD = { sky: 0xc6d8ff, ground: 0x9cae6a, hemi: 2.1, sun: 0xffe6b8, sunI: 4.4, fog: 0xbdb6e2 };
 const ROOM_SUN = new THREE.Vector3(0.72, 0.52, -0.62).normalize();
 const SUN_DIR = new THREE.Vector3(0.55, 0.72, -0.42).normalize();
 
 const C = (h: number) => new THREE.Color(h);
-const RIM_ROCK = C(0x8b877a), RIM_TURF = C(0x676c47);
+const RIM_ROCK = C(0xa493b5), RIM_TURF = C(0x6cb84a);
 const GRASS_A = C(0x7cc653), GRASS_B = C(0x57ab4b), GRASS_C = C(0xb6d95c), PATH = C(0xe2c48c), PATH_B = C(0xcfa873), ROCK = C(0xa493b5), ROCK_B = C(0x85769f);
 
 function groundColor(t: Terrain, x: number, z: number, out: THREE.Color) {
@@ -79,9 +79,9 @@ export class WorldView {
   private makeSky() {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: this.sunDir }, uTime: shared.uTime, uRoom: { value: 0 }, uMood: { value: 0 } },
+      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: this.sunDir }, uTime: shared.uTime, uMood: { value: 0 } },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun; uniform float uTime, uMood, uRoom;
+      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun; uniform float uTime, uMood;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
         float fbm(vec2 p){ return n(p)*0.55 + n(p*2.1+3.0)*0.28 + n(p*4.3+7.0)*0.17; }
@@ -97,13 +97,6 @@ export class WorldView {
           }
           float star = step(0.9965, h(floor(d.xz / (abs(y) + 0.3) * 90.0))) * smoothstep(0.35, 0.7, y) * (1.0 - uMood);
           c += star * 0.6 * (0.6 + 0.4 * sin(uTime * 3.0 + d.x * 90.0));
-          if (uRoom > 0.0) {
-            // Stratus: two soft layers, thinner where the sun is behind them.
-            vec2 u = d.xz / (max(y, 0.0) + 0.42); float a = fbm(u * 0.9 + uTime * 0.004), b = fbm(u * 2.3 + vec2(uTime * 0.007, 4.0));
-            vec3 o = mix(vec3(0.371, 0.356, 0.319), vec3(0.262, 0.279, 0.290), smoothstep(0.0, 0.55, y));
-            o *= 0.80 + 0.42 * smoothstep(0.25, 0.75, a * 0.7 + b * 0.3); o += vec3(0.30, 0.25, 0.17) * pow(s, 5.0) * (0.5 + 0.7 * a);
-            c = mix(c, o, uRoom);
-          }
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -192,9 +185,9 @@ export class WorldView {
     let i = 0;
     for (let tries = 0; i < N && tries < N * 12; tries++) {
       const x = rng.range(-76, 76), z = rng.range(-76, 76), patch = valueNoise(x / 7 + 11, z / 7);
-      if (patch < 0.6 || Math.hypot(x, z) > 76 || t.pathAt(x, z) > 0.1 || roomAt(x, z) > 0.05) continue;
+      if (patch < 0.6 || Math.hypot(x, z) > 76 || t.pathAt(x, z) > 0.1 || (roomAt(x, z) > 0.05 && Math.hypot(x - HEARTH.x, z - HEARTH.z) < 4)) continue;
       const s = rng.range(0.8, 1.4);
-      mesh.setMatrixAt(i, m.makeRotationY(rng.next() * TAU).scale(new THREE.Vector3(s, s, s)).setPosition(x, t.heightAt(x, z), z));
+      mesh.setMatrixAt(i, m.makeRotationY(rng.next() * TAU).scale(new THREE.Vector3(s, s, s)).setPosition(x, t.heightAt(x, z) - 0.24 * roomAt(x, z), z));
       mesh.setColorAt(i++, colors[Math.floor(valueNoise(x / 12, z / 12 + 5) * 3.99)]!);
     }
     mesh.count = i; mesh.frustumCulled = false; this.scene.add(mesh);
@@ -250,7 +243,7 @@ export class WorldView {
     mix(u.uTop!.value, a.top, b.top); mix(u.uMid!.value, a.mid, b.mid); mix(u.uLow!.value, a.low, b.low); u.uMood!.value = k;
     mix(this.fog.color, a.fog, b.fog); mix(this.sun.color, a.sun, b.sun); mix(this.hemi.color, a.sky, b.sky); mix(this.hemi.groundColor, a.ground, b.ground);
     const w = (this.room = roomAt(camera.position.x, camera.position.z));
-    u.uRoom!.value = w; shared.uLift.value = 1 + 0.75 * (1 - w);
+    shared.uLift.value = 1 + 0.75 * (1 - w);
     this.sunDir.copy(SUN_DIR).lerp(ROOM_SUN, w).normalize();
     this.sun.intensity = a.sunI + (b.sunI - a.sunI) * k; this.hemi.intensity = a.hemi + (b.hemi - a.hemi) * k;
     if (w > 0) {

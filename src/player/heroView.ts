@@ -26,7 +26,7 @@ const STANCES = [
 const breath = (t: number) => { const k = (t % 3.7) / 3.7; return k < 0.28 ? smooth(0, 0.28, k) : 1 - smooth(0.3, 0.8, k); };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const COAT = new THREE.Color(0x93887a), BAR = new THREE.Color(0x463c34), LINEN = new THREE.Color(0xaa9a7b), HEM = new THREE.Color(0x75664d), MADDER = new THREE.Color(0xb9532c), MADDER_WORN = new THREE.Color(0x9a482b);
+const COAT = new THREE.Color(0x5e6c9c), BAR = new THREE.Color(0x2c3460), LINEN = new THREE.Color(0x2f9c8c), HEM = new THREE.Color(0x1d6b6c), MADDER = new THREE.Color(0xf0822e), MADDER_WORN = new THREE.Color(0xd0601f);
 /** Relaxed carry: blade over the right shoulder. Gallop carry: flat across the back. */
 const REST_DIR = V(-0.28, 0.72, -0.64).normalize(), BACK_DIR = V(0.6, 0.18, -0.75).normalize();
 const CLAW_DIR = V(0, -0.25, 1).normalize(), STAFF_DIR = V(-0.1, 1, 0.12).normalize();
