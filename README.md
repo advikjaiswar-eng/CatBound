@@ -1,7 +1,7 @@
 # Whiskerbound
 
 A 3D action RPG about a small cat knight with a sword that is far too big.
-**This is Phase 1: movement, camera and combat**, in one playable meadow.
+**This is Phase 2: the full combat kit** (four weapons, six spells, ten enemy archetypes) in one playable meadow.
 
 ## Run it
 
@@ -17,7 +17,7 @@ npm run dev
 
 | Folder | Holds |
 | --- | --- |
-| `src/data` | Every tuning number, weapon, enemy, camp, key binding and line of text |
+| `src/data` | Every tuning number, weapon, spell, enemy, camp, key binding and line of text |
 | `src/core` | Fixed 60 Hz loop, hit-stop, the simulation, events, maths |
 | `src/player` `src/combat` `src/enemies` | Rules, plus a separate `*View` file for how each looks |
 | `src/world` | Terrain, physics, scenery and lighting |
@@ -46,10 +46,13 @@ frame, `wb.resume()` returns to normal, and `wb.sim` is the live simulation.
 - **Dodge cooldown (0.6 s)** counts from the start of the roll. Change `DODGE.cooldown` if you meant the end.
 - **Slow motion** also slows marker fills, so damage still lands exactly when a marker is full.
 - **"Within 60 degrees"** means up to 60 degrees either side of the hero's aim.
+- **"Light hits restore mana"** is per enemy hit. Outside combat mana also trickles back to 45, so nobody starts a fight empty.
+- **"Twin claws, low damage"** is per hit. Their total output is close to the sword's once critical hits build up.
+- **Staff aim and still casts** follow the camera. Everything else follows the stick, then the assist.
+- **Dodging out of a cast** before it goes off costs no mana.
+- **Healers and summoners** do not use up the 2 melee + 1 ranged attack slots, because their markers are harmless.
 
 ## Plan
 
-2. **Combat depth:** twin claws, hammer, staff; mana and six spells; shatter and fire tornado; remaining
-   archetypes (healer, burrower, splitter, bomber, summoner, elite duellist).
 3. **RPG loop:** XP, loot, equipment, inventory (I), quests (J), map (M), dialogue.
 4. **World:** more regions, dungeons and lanterns. 5. **Bosses and the Moth King.** 6. **Balance and polish.**

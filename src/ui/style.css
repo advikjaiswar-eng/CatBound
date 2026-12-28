@@ -13,7 +13,21 @@ html, body { margin: 0; height: 100%; background: #a8a4e0; overflow: hidden; fon
 .bar .ghost { background: #ffe0a3; transition: transform .5s .25s ease-out; }
 .bar .fill { background: linear-gradient(#ff8b72, #f4504f); }
 .bar b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; line-height: 1; color: #fff; text-shadow: 0 1px 2px var(--ink); }
-.goal { position: absolute; left: 32px; top: 84px; max-width: min(360px, 60vw); color: #fff; font-size: 16px; text-shadow: 0 2px 0 var(--ink), 0 0 6px rgb(43 29 66 / .7); }
+.hp { flex-wrap: wrap; } .mana { position: relative; flex: 0 0 calc(80% - 60px); height: 14px; margin: -14px 0 0 60px; border-radius: 9px; background: #3a2a57; border: 3px solid var(--ink); overflow: hidden; }
+.mana i { position: absolute; inset: 0; background: linear-gradient(#8fdcff, #4d9df0); transform-origin: left; transition: transform .12s; }
+.gear { position: absolute; right: 24px; bottom: 34px; display: grid; justify-items: end; gap: 10px; color: #fff; }
+.wpn { display: flex; align-items: center; gap: 8px; font-size: 15px; text-shadow: 0 1px 3px var(--ink), 0 0 5px rgb(43 29 66 / .6); } .wpn svg { width: 30px; height: 30px; }
+.slots { display: flex; gap: 10px; } .slot { position: relative; width: 58px; height: 58px; border-radius: 16px; border: 3px solid var(--ink); background: color-mix(in srgb, var(--c) 38%, #3a2a57); box-shadow: 0 3px 0 rgb(43 29 66 / .5); display: grid; place-items: center; }
+.slot svg { width: 36px; height: 36px; } .slot u { position: absolute; inset: 0; border-radius: 12px; } .slot kbd { position: absolute; left: 50%; bottom: -13px; translate: -50%; margin: 0; padding: 3px 6px 4px; font-size: 11px; white-space: nowrap; }
+.slot em { position: absolute; right: -5px; top: -8px; font: 800 12px/1 var(--font); padding: 3px 5px; border-radius: 8px; background: #4d9df0; border: 2px solid var(--ink); } .slot.poor svg { opacity: .35; } .slot.poor em { background: #f4504f; }
+.num.dot { font-size: 17px; -webkit-text-stroke-width: 4px; color: #ffb35c; } .num.dot.wind { color: #d5fff0; } .num.heal { color: #9dffb0; font-size: 24px; }
+.ebar.elite { width: 92px; height: 12px; margin-left: -17px; } .ebar.elite i { background: #b98cff; }
+.panel.loadout { width: min(980px, calc(100vw - 28px)); }
+.loadout .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 10px; margin-bottom: 18px; } .loadout .card { display: grid; grid-template-columns: 40px 1fr; gap: 4px 10px; text-align: left; align-items: center; min-height: 86px; padding: 10px 12px; font-size: 16px; background: #fff; align-content: center; }
+.card svg { width: 38px; height: 38px; } .card small { grid-column: 1 / -1; font: 500 13.5px/1.3 var(--font); } .card.on { background: var(--gold); } .card b { line-height: 1.15; min-width: 0; font-size: 15.5px; overflow-wrap: anywhere; } .card b i { display: block; font: 600 12.5px/1.3 var(--font); }
+.picks { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; } .picks button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 15px; } .picks button.on { background: var(--teal); color: #fff; } .picks svg { width: 26px; height: 26px; }
+@media (max-width: 700px) { .slot { width: 46px; height: 46px; } .wpn span { display: none; } }
+.goal { position: absolute; left: 32px; top: 92px; max-width: min(360px, 60vw); color: #fff; font-size: 16px; text-shadow: 0 2px 0 var(--ink), 0 0 6px rgb(43 29 66 / .7); }
 .hint { position: absolute; left: 28px; bottom: 22px; display: grid; gap: 6px; color: #fff; font-size: 14px; text-shadow: 0 1px 3px var(--ink), 0 0 5px rgb(43 29 66 / .6); transition: opacity 1s; }
 kbd { font: 700 13px/1 var(--font); display: inline-block; padding: 5px 8px 6px; margin-right: 5px; border-radius: 7px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); text-shadow: none; }
 .prompt { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); color: #fff; font-size: 19px; text-shadow: 0 2px 0 var(--ink), 0 0 8px var(--ink); opacity: 0; transition: opacity .15s; white-space: nowrap; }

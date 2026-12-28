@@ -1,5 +1,8 @@
 import { ACTION_LABELS, ACTIONS, codeName, DEFAULT_BINDINGS, type Action } from '../data/bindings';
 import { TEXT } from '../data/text';
+import { SPELL_IDS, SPELLS, type SpellId } from '../data/spells';
+import { WEAPON_IDS, WEAPONS, type WeaponId } from '../data/weapons';
+import { SPELL_ICON, WEAPON_ICON } from './icons';
 import { rebind, type Input } from '../input/input';
 import { DEFAULT_SETTINGS, type SaveData, type Settings } from '../save/save';
 
@@ -9,7 +12,9 @@ const SLIDERS: [NumKey, string, number, number][] = [
 ];
 
 export class Menu {
-  screen: 'title' | 'pause' | 'none' = 'none';
+  screen: 'title' | 'pause' | 'loadout' | 'none' = 'none';
+  private slot = 0;
+  onGear: () => void = () => {};
   onPlay: () => void = () => {}; onChange: () => void = () => {}; onReset: () => void = () => {}; onSound: () => void = () => {};
   constructor(private readonly root: HTMLElement, private readonly save: SaveData, private readonly input: Input) {}
 
@@ -17,9 +22,30 @@ export class Menu {
 
   title() {
     this.screen = 'title'; this.root.className = 'on title';
-    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
+    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
     this.on('play', () => this.onPlay()); this.on('settings', () => this.pause(true));
     this.root.querySelector<HTMLElement>('#play')!.focus({ preventScroll: true });
+  }
+
+  /** Pick a slot, then a spell. A spell already equipped elsewhere swaps places. */
+  loadout(focus = '#resume') {
+    const top = this.screen === 'loadout' ? this.root.querySelector('.panel')?.scrollTop ?? 0 : 0;
+    this.screen = 'loadout'; this.root.className = 'on pause';
+    const g = this.save.gear, key = (i: number) => codeName(this.save.bindings[`spell${i + 1}` as Action][this.input.device]);
+    this.root.innerHTML = `<div class="panel loadout" role="dialog" aria-label="Weapons and spells"><header><h2>Weapons and spells</h2><div class="row"><button class="main" id="resume">Done</button></div></header>
+      <h3>Weapon</h3><div class="cards">${WEAPON_IDS.map((w) => `<button class="card ${g.weapon === w ? 'on' : ''}" aria-pressed="${g.weapon === w}" data-w="${w}">${WEAPON_ICON[w]}<b>${WEAPONS[w].name}<i>${w[0]!.toUpperCase() + w.slice(1)}</i></b><small>${WEAPONS[w].blurb}</small></button>`).join('')}</div>
+      <h3>Spells: choose a slot, then a spell</h3><div class="picks">${g.spells.map((q, i) => `<button class="${i === this.slot ? 'on' : ''}" aria-pressed="${i === this.slot}" data-s="${i}">${key(i)} ${SPELL_ICON[q]}</button>`).join('')}</div>
+      <div class="cards">${SPELL_IDS.map((q) => `<button class="card ${g.spells[this.slot] === q ? 'on' : ''}" aria-pressed="${g.spells[this.slot] === q}" data-q="${q}">${SPELL_ICON[q]}<b>${SPELLS[q].name}<i>${SPELLS[q].mana} mana, ${SPELLS[q].cooldown} s</i></b><small>${SPELLS[q].blurb}</small></button>`).join('')}</div></div>`;
+    this.on('resume', () => this.onPlay());
+    const each = (sel: string, f: (b: HTMLButtonElement) => string) => this.root.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => { b.onclick = () => { this.onSound(); const at = f(b); this.onGear(); this.loadout(at); }; });
+    each('[data-w]', (b) => { g.weapon = b.dataset.w as WeaponId; return `[data-w="${g.weapon}"]`; });
+    each('[data-s]', (b) => { this.slot = Number(b.dataset.s); return `[data-s="${this.slot}"]`; });
+    each('[data-q]', (b) => {
+      const q = b.dataset.q as SpellId, was = g.spells.indexOf(q);
+      if (was >= 0) g.spells[was] = g.spells[this.slot]!;
+      g.spells[this.slot] = q; return `[data-q="${q}"]`;
+    });
+    this.root.querySelector('.panel')!.scrollTop = top; this.root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
   pause(fromTitle = false) {

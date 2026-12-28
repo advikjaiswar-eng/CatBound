@@ -1,3 +1,6 @@
+import { DEFAULT_LOADOUT, SPELL_IDS, type Loadout, type SpellId } from '../data/spells';
+import { WEAPON_IDS, type WeaponId } from '../data/weapons';
+import { CAMPS } from '../data/world';
 import { ACTIONS, DEFAULT_BINDINGS, type Bindings } from '../data/bindings';
 
 export interface Settings {
@@ -5,14 +8,14 @@ export interface Settings {
   master: number; sfx: number; music: number;
   quality: 'high' | 'low'; damageNumbers: boolean;
 }
-export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean } }
+export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean; camps: string[] }; gear: { weapon: WeaponId; spells: Loadout } }
 
 export const DEFAULT_SETTINGS: Settings = {
   shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: 'high', damageNumbers: true,
 };
 const KEY = 'whiskerbound.save';
 export const freshSave = (): SaveData => ({
-  version: 1, settings: { ...DEFAULT_SETTINGS }, bindings: structuredClone(DEFAULT_BINDINGS), progress: { lanternLit: false },
+  version: 1, settings: { ...DEFAULT_SETTINGS }, bindings: structuredClone(DEFAULT_BINDINGS), progress: { lanternLit: false, camps: [] }, gear: { weapon: 'sword', spells: [...DEFAULT_LOADOUT] },
 });
 
 /** Accepts anything; keeps only fields that are the right type and in range. */
@@ -21,7 +24,7 @@ export function parseSave(raw: string | null): SaveData {
   let data: unknown;
   try { data = JSON.parse(raw ?? ''); } catch { return out; }
   if (typeof data !== 'object' || data === null || (data as { version?: unknown }).version !== 1) return out;
-  const d = data as { settings?: Record<string, unknown>; bindings?: Record<string, { kb?: unknown; pad?: unknown }>; progress?: { lanternLit?: unknown } };
+  const d = data as { settings?: Record<string, unknown>; bindings?: Record<string, { kb?: unknown; pad?: unknown }>; progress?: { lanternLit?: unknown; camps?: unknown }; gear?: { weapon?: unknown; spells?: unknown } };
   const s = d.settings ?? {}, to = out.settings;
   const num = (k: 'shake' | 'sensitivity' | 'master' | 'sfx' | 'music', lo: number, hi: number) => {
     const v = s[k];
@@ -36,6 +39,15 @@ export function parseSave(raw: string | null): SaveData {
     if (typeof b?.kb === 'string' && b.kb) out.bindings[a].kb = b.kb;
     if (typeof b?.pad === 'string' && /^Pad\d+$/.test(b.pad)) out.bindings[a].pad = b.pad;
   }
+  // Actions added since this save was made must not steal a key the player already chose.
+  if (d.bindings) for (const a of ACTIONS) {
+    if (d.bindings[a]) continue;
+    for (const slot of ['kb', 'pad'] as const) if (ACTIONS.some((o) => o !== a && d.bindings![o] && out.bindings[o][slot] === out.bindings[a][slot])) out.bindings[a][slot] = '';
+  }
+  const g = d.gear;
+  if (WEAPON_IDS.includes(g?.weapon as WeaponId)) out.gear.weapon = g!.weapon as WeaponId;
+  if (Array.isArray(g?.spells) && g.spells.length === 4 && new Set(g.spells).size === 4 && g.spells.every((q) => SPELL_IDS.includes(q as SpellId))) out.gear.spells = [...g.spells] as Loadout;
+  if (Array.isArray(d.progress?.camps)) out.progress.camps = CAMPS.map((c) => c.id).filter((id) => (d.progress!.camps as unknown[]).includes(id));
   out.progress.lanternLit = d.progress?.lanternLit === true;
   return out;
 }

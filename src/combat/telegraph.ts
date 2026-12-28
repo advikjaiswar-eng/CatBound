@@ -3,6 +3,8 @@ import { angleDelta, clamp, copy, DEG, EPS, v3, yawOf, type V3 } from '../core/m
 import type { Sim } from '../core/sim';
 
 export type MarkerShape = 'cone' | 'circle' | 'line';
+/** Danger hurts the hero. The others are harmless: enemy support magic, and the hero's own Star Fall. */
+export type MarkerTone = 'danger' | 'support' | 'hero';
 
 /** A pooled ground marker. Its `t / duration` is both the fill and the damage timer. */
 export class Telegraph {
@@ -15,6 +17,7 @@ export class Telegraph {
   duration = 1; t = 0; damage = 0;
   owner = -1;
   lob = false;
+  tone: MarkerTone = 'danger';
   readonly from = v3();
   constructor(readonly index: number) {}
 
@@ -33,39 +36,48 @@ export class Telegraph {
 }
 
 export class Telegraphs {
-  readonly pool = Array.from({ length: 12 }, (_, i) => new Telegraph(i));
+  readonly pool = Array.from({ length: 16 }, (_, i) => new Telegraph(i));
   private nextId = 1;
   constructor(private readonly sim: Sim) {}
 
-  start(set: Partial<Pick<Telegraph, 'shape' | 'yaw' | 'radius' | 'arc' | 'length' | 'width' | 'lob'>> & { pos: V3; from?: V3; duration: number; damage: number; owner: number }): Telegraph | null {
+  start(set: Partial<Pick<Telegraph, 'shape' | 'yaw' | 'radius' | 'arc' | 'length' | 'width' | 'lob' | 'tone'>> & { pos: V3; from?: V3; duration: number; damage: number; owner: number }): Telegraph | null {
     const m = this.pool.find((q) => !q.active);
     if (!m) return null;
     m.active = true; m.id = this.nextId++;
     // Markers tick after enemies, so start one tick back to stay in step with the owner.
-    m.t = -SIM.step * this.sim.enemyScale;
+    m.tone = set.tone ?? 'danger'; m.owner = set.owner; m.lob = set.lob ?? false; // rate() reads these
+    m.t = -this.rate(m) * SIM.step;
     m.shape = set.shape ?? 'circle'; m.yaw = set.yaw ?? 0;
     m.radius = set.radius ?? 0; m.arc = (set.arc ?? 360) * DEG;
-    m.length = set.length ?? 0; m.width = set.width ?? 0; m.lob = set.lob ?? false;
-    m.duration = set.duration; m.damage = set.damage; m.owner = set.owner;
+    m.length = set.length ?? 0; m.width = set.width ?? 0;
+    m.duration = set.duration; m.damage = set.damage;
     copy(m.pos, set.pos); copy(m.from, set.from ?? set.pos);
     return m;
   }
 
   /** Marker fill and damage share one clock, including slow motion. */
-  tick(dt: number) {
+  tick() {
     const p = this.sim.player;
     for (const m of this.pool) {
       if (!m.active) continue;
-      m.t += dt;
+      m.t += this.rate(m) * SIM.step;
       if (m.t < m.duration - EPS) continue;
       m.active = false;
-      const above = p.pos.y - this.sim.terrain.heightAt(p.pos.x, p.pos.z);
-      if (above < AI.jumpClear && m.contains(p.pos)) {
-        const src = m.shape === 'line' ? m.from : m.pos;
-        if (p.takeHit(m.damage, src) === 'hit') this.sim.hurtStop();
+      if (m.tone === 'hero') continue;
+      if (m.tone === 'danger') {
+        const above = p.pos.y - this.sim.terrain.heightAt(p.pos.x, p.pos.z);
+        if (above < AI.jumpClear && m.contains(p.pos) && p.takeHit(m.damage, m.shape === 'line' ? m.from : m.pos) === 'hit') this.sim.hurtStop();
+        this.sim.emit({ type: 'impact', pos: { ...m.pos }, lob: m.lob, radius: m.radius || m.width });
       }
-      this.sim.emit({ type: 'impact', pos: { ...m.pos }, lob: m.lob, radius: m.radius || m.width });
+      if (!m.lob) this.sim.enemies[m.owner]?.markerFull(m);
     }
+  }
+
+  /** Markers run on their owner's clock, so chills and slow motion delay the hit as well as the pose. */
+  private rate(m: Telegraph) {
+    if (m.tone === 'hero') return 1;
+    const o = this.sim.enemies[m.owner];
+    return this.sim.enemyScale * (o && !m.lob ? o.timeScale : 1);
   }
 
   clear() { for (const m of this.pool) m.active = false; }

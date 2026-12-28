@@ -1,10 +1,12 @@
 import { ATTACK, DODGE, HERO, MOVE, SIM } from '../data/tuning';
-import { WEAPONS, type AttackMove, type WeaponDef } from '../data/weapons';
+import { DEFAULT_LOADOUT, MAGIC, MANA, SPELLS, type Loadout, type SpellId } from '../data/spells';
+import { WEAPON_IDS, WEAPONS, type AttackMove, type WeaponDef, type WeaponId } from '../data/weapons';
 import { START } from '../data/world';
 import { angleDelta, approachAngle, clamp, copy, DEG, EPS, v3, yawOf, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
+import type { Enemy } from '../enemies/enemy';
 
-export type PlayerState = 'move' | 'attack' | 'charge' | 'dodge' | 'slam' | 'slamLand' | 'hurt' | 'dead';
+export type PlayerState = 'move' | 'attack' | 'charge' | 'dodge' | 'slam' | 'slamLand' | 'cast' | 'pounce' | 'hurt' | 'dead';
 
 /** What the player wants this tick. Movement is already in world space. */
 export interface Intent {
@@ -14,11 +16,14 @@ export interface Intent {
   interactPressed: boolean; lockPressed: boolean;
   /** -1 / +1 to cycle lock-on target left / right. */
   lockSwitch: number;
+  /** Spell slot pressed this tick, or -1. */
+  castSlot: number;
+  swapPressed: boolean;
   camYaw: number;
 }
 export const idleIntent = (): Intent => ({
   moveX: 0, moveZ: 0, attackPressed: false, attackHeld: false, jumpPressed: false, dodgePressed: false,
-  gallopHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0,
+  gallopHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false,
 });
 
 const DT = SIM.step;
@@ -47,6 +52,19 @@ export class Player {
   chargeT = 0;
   guaranteedCrit = false;
   dodgeYaw = 0;
+  mana: number = MANA.start;
+  loadout: Loadout = [...DEFAULT_LOADOUT];
+  /** Extra crit chance built by the claws. */
+  critStack = 0;
+  casting: SpellId = 'flame';
+  /** True once the spell being cast has gone off. */
+  released = false;
+  purrT = 0;
+
+  private castSlot = -1;
+  private castAge = Infinity;
+  private pounceTo: Enemy | null = null;
+  private strikes = 0;
 
   private committed = true;
   private nextCombo = 0;
@@ -74,7 +92,7 @@ export class Player {
   get charged() { return this.chargeT >= ATTACK.chargeTime - EPS; }
   get speedXZ() { return Math.hypot(this.vel.x, this.vel.z); }
   get invulnerable() {
-    return this.state === 'dodge' && this.stateT >= DODGE.iframeStart - EPS && this.stateT < DODGE.iframeEnd - EPS;
+    return this.state === 'pounce' || this.state === 'dodge' && this.stateT >= DODGE.iframeStart - EPS && this.stateT < DODGE.iframeEnd - EPS;
   }
 
   spawn(x: number, z: number, yaw: number) {
@@ -92,8 +110,19 @@ export class Player {
     this.mercyT = 1;
     this.guaranteedCrit = false;
     this.nextCombo = 0;
+    this.mana = Math.max(this.mana, MANA.start);
+    this.purrT = 0; this.critStack = 0; this.castSlot = -1;
     this.sim.physics.teleport(this.pos);
   }
+
+  setWeapon(id: WeaponId) {
+    if (this.weapon.id === id) return;
+    this.weapon = WEAPONS[id];
+    this.nextCombo = 0; this.critStack = 0;
+    this.sim.emit({ type: 'weapon', id });
+  }
+  gainMana(n: number) { this.mana = Math.min(MANA.max, this.mana + n); }
+  startPurr() { this.purrT = MAGIC.purr.time; }
 
   private setState(s: PlayerState) { this.state = s; this.stateT = 0; }
 
@@ -103,6 +132,18 @@ export class Player {
     this.dodgeCd -= DT; this.mercyT -= DT; this.sinceHurt += DT;
     this.jumpAge = i.jumpPressed ? 0 : this.jumpAge + DT;
     this.dodgeAge = i.dodgePressed ? 0 : this.dodgeAge + DT;
+    this.castAge += DT;
+    if (i.castSlot >= 0) {
+      const id = this.loadout[i.castSlot]!, why = this.sim.magic.cooldown[id] > MANA.buffer ? 'cooldown' : this.mana < SPELLS[id].mana ? 'mana' : null;
+      if (why) this.sim.emit({ type: 'castFail', reason: why }); else { this.castSlot = i.castSlot; this.castAge = 0; }
+    }
+    if (i.swapPressed && this.state === 'move') this.setWeapon(WEAPON_IDS[(WEAPON_IDS.indexOf(this.weapon.id) + 1) % WEAPON_IDS.length]!);
+    if (this.purrT > 0 && this.alive) {
+      this.purrT -= DT;
+      this.hp = Math.min(HERO.maxHp, this.hp + (MAGIC.purr.heal / MAGIC.purr.time) * DT);
+      if (this.purrT <= 0) this.sim.emit({ type: 'purrStop', broken: false });
+    }
+    if (!this.sim.inCombat && this.mana < MANA.restCap) this.mana = Math.min(MANA.restCap, this.mana + MANA.restPerSec * DT);
     if (i.attackPressed) { this.attackQueued = true; this.attackAge = 0; }
     else if (this.attackQueued) {
       this.attackAge += DT;
@@ -122,6 +163,8 @@ export class Player {
       case 'charge': this.charge(i); break;
       case 'dodge': this.dodge(i); break;
       case 'slam': this.slam(); break;
+      case 'cast': this.cast(i); break;
+      case 'pounce': this.pounce(); break;
       case 'slamLand':
         this.brake();
         if (this.stateT > 0.06 && this.tryDodge(i)) break;
@@ -210,7 +253,61 @@ export class Player {
 
   // --- actions ----------------------------------------------------------
 
-  private tryActions(i: Intent) { return this.tryDodge(i) || this.tryJump() || this.tryAttack(i); }
+  private tryActions(i: Intent) { return this.tryDodge(i) || this.tryCast(i) || this.tryJump() || this.tryAttack(i); }
+
+  // --- magic ------------------------------------------------------------
+
+  private tryCast(i: Intent): boolean {
+    if (this.castSlot < 0 || this.castAge > MANA.buffer + EPS || !this.grounded) return false;
+    const id = this.loadout[this.castSlot]!;
+    if (this.mana < SPELLS[id].mana || this.sim.magic.cooldown[id] > EPS) return false;
+    this.castSlot = -1;
+    this.casting = id;
+    this.released = false;
+    this.galloping = false;
+    this.chargeT = 0;
+    this.setState('cast');
+    const reach = id === 'star' ? MAGIC.star.range : id === 'thunder' ? MAGIC.thunder.range : MAGIC.gale.radius;
+    const want = Math.hypot(i.moveX, i.moveZ) > 0.2 ? yawOf(i.moveX, i.moveZ) : i.camYaw;
+    const t = this.sim.magic.target(reach, want);
+    this.steerYaw = t ? yawOf(t.pos.x - this.pos.x, t.pos.z - this.pos.z) : want;
+    this.sim.emit({ type: 'castStart', spell: id, pos: { ...this.pos } });
+    return true;
+  }
+
+  private cast(i: Intent) {
+    const d = SPELLS[this.casting];
+    this.brake();
+    this.turnToAim();
+    if (this.tryDodge(i)) return;
+    if (!this.released && this.stateT >= d.cast - EPS) {
+      this.released = true;
+      this.yaw = this.steerYaw;
+      this.mana -= d.mana; // paid only when it goes off, so a cancelled cast is free
+      this.sim.magic.release(this.casting);
+    } else if (this.released && this.stateT >= d.cast + d.recover - EPS) {
+      this.setState('move');
+      if (!this.tryActions(i)) this.locomotion(i, 1);
+    }
+  }
+
+  startPounce(target: Enemy | null) { this.pounceTo = target; this.setState('pounce'); }
+
+  private pounce() {
+    const m = MAGIC.thunder, t = this.pounceTo?.hittable ? this.pounceTo : null;
+    const gap = t ? Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z) - t.def.radius - HERO.radius - 0.25 : Infinity;
+    if (t) this.yaw = yawOf(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
+    if (t && gap <= 0.05) { this.endPounce(t); return; }
+    if (this.stateT >= (t ? m.maxTime : m.freeDash / m.speed) - EPS) { this.endPounce(gap < 1.5 ? t : null); return; }
+    const s = Math.min(m.speed, gap / DT);
+    this.vel.x = Math.sin(this.yaw) * s; this.vel.z = Math.cos(this.yaw) * s;
+  }
+  private endPounce(t: Enemy | null) {
+    this.vel.x = this.vel.z = 0; this.pounceTo = null;
+    this.setState('move');
+    this.mercyT = Math.max(this.mercyT, 0.2);
+    if (t) this.sim.magic.thunderHit(t);
+  }
 
   private tryJump(): boolean {
     const canJump = !this.jumped && (this.grounded || this.airT < MOVE.coyote - EPS);
@@ -280,16 +377,18 @@ export class Player {
     this.committed = committed;
     this.galloping = false;
     this.hitSet.clear();
+    this.strikes = 0;
     this.lungeSpeed = -1;
     this.aim(i);
     if (committed) this.sim.emit({ type: 'swing', index: this.comboIndex, heavy: move.heavy });
   }
 
-  /** Facing for a swing: stick direction, else lock-on, else current facing - then a gentle assist. */
+  /** Facing for a swing: lock-on, else stick direction, else current facing - then a gentle assist. The staff follows the camera, so it can be fired while backing away. */
   private aim(i: Intent) {
     const lock = this.sim.lockEnemy;
     let yaw = this.yaw;
     if (lock) yaw = yawOf(lock.pos.x - this.pos.x, lock.pos.z - this.pos.z);
+    else if (this.weapon.closeRange) yaw = i.camYaw;
     else if (Math.hypot(i.moveX, i.moveZ) > 0.2) yaw = yawOf(i.moveX, i.moveZ);
     const t = this.sim.combat.steerTarget(this.pos, yaw);
     this.steerYaw = t ? yawOf(t.pos.x - this.pos.x, t.pos.z - this.pos.z) : yaw;
@@ -311,7 +410,7 @@ export class Player {
     }
     // Only the few active frames are locked in.
     const active = t >= m.hitStart - EPS && t < m.hitEnd - EPS;
-    if (!active && this.tryDodge(i)) return;
+    if (!active && (this.tryDodge(i) || this.tryCast(i))) return;
 
     if (t < m.hitStart - EPS) {
       if (t < ATTACK.holdThreshold) this.aim(i);
@@ -319,12 +418,12 @@ export class Player {
       this.brake();
     } else if (active) {
       if (this.lungeSpeed < 0) {
-        const near = this.sim.combat.steerTarget(this.pos, this.yaw);
+        const near = this.sim.combat.steerTarget(this.pos, this.yaw, ATTACK.steerRange, ATTACK.steerAngleDeg);
         const gap = near ? Math.hypot(near.pos.x - this.pos.x, near.pos.z - this.pos.z) - near.def.radius - HERO.radius - 0.35 : Infinity;
         this.lungeSpeed = clamp(gap, 0, m.lunge) / (m.hitEnd - m.hitStart);
       }
       this.vel.x = Math.sin(this.yaw) * this.lungeSpeed; this.vel.z = Math.cos(this.yaw) * this.lungeSpeed;
-      this.sim.combat.sweep(this, m, this.hitSet);
+      this.strike(m, t);
       this.stopRate = 0;
     } else {
       this.brake();
@@ -340,11 +439,28 @@ export class Player {
     }
   }
 
+  /** Deal this tick's share of the swing: a sweep, a shockwave or a shot. */
+  private strike(m: AttackMove, t: number) {
+    const c = this.sim.combat;
+    if (m.shot || m.area) {
+      if (this.strikes++ > 0) return;
+      if (m.shot) { this.yaw = this.steerYaw; c.shoot(this, m); return; }
+      const x = this.pos.x + Math.sin(this.yaw) * m.area!.ahead, z = this.pos.z + Math.cos(this.yaw) * m.area!.ahead;
+      const pos = { x, y: this.sim.terrain.heightAt(x, z), z };
+      this.sim.emit({ type: 'areaHit', pos, radius: m.area!.radius, heavy: m.heavy });
+      c.area(pos, m.area!.radius, { mult: m.mult * this.weapon.power, knockback: m.knockback, stagger: m.stagger, heavy: m.heavy, from: this.pos, mana: m.heavy ? 0 : this.weapon.manaPerHit });
+      return;
+    }
+    const hits = m.hits ?? 1;
+    if (hits > 1 && Math.floor(((t - m.hitStart) / (m.hitEnd - m.hitStart)) * hits + EPS) > this.strikes) { this.strikes++; this.hitSet.clear(); }
+    c.sweep(this, m, this.hitSet, 1 / hits);
+  }
+
   private charge(i: Intent) {
     const was = this.charged;
     this.chargeT += DT;
     if (!was && this.charged) this.sim.emit({ type: 'chargeReady' });
-    if (this.tryDodge(i)) { this.chargeT = 0; return; }
+    if (this.tryDodge(i) || this.tryCast(i)) { this.chargeT = 0; return; }
     this.locomotion(i, ATTACK.chargeMoveScale);
     if (!i.attackHeld) {
       if (this.charged) this.beginMove(this.weapon.heavy, i, 0, true);
@@ -369,7 +485,7 @@ export class Player {
   takeHit(damage: number, from: V3): 'hit' | 'dodged' | 'ignored' {
     if (!this.alive) return 'ignored';
     if (this.invulnerable) {
-      if (!this.perfectUsed && this.stateT < DODGE.iframeStart + DODGE.perfectWindow - EPS) {
+      if (this.state === 'dodge' && !this.perfectUsed && this.stateT < DODGE.iframeStart + DODGE.perfectWindow - EPS) {
         this.perfectUsed = true;
         this.guaranteedCrit = true;
         this.sim.slowEnemies(DODGE.slowScale, DODGE.slowTime);
@@ -383,6 +499,7 @@ export class Player {
     this.mercyT = HERO.mercy;
     this.sinceHurt = 0;
     this.chargeT = 0;
+    if (this.purrT > 0) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); }
     this.galloping = false;
     this.vel.x = (dx / d) * HERO.hurtKnock; this.vel.z = (dz / d) * HERO.hurtKnock;
     this.sim.emit({ type: 'hurt', pos: { ...this.pos }, damage, dx: dx / d, dz: dz / d });

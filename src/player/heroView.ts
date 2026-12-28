@@ -3,6 +3,8 @@ import { assets, node } from '../assets/registry';
 import { personalise, toon } from '../assets/materials';
 import { ATTACK, DODGE, MOVE } from '../data/tuning';
 import { clamp, damp, invLerp, lerp, lerpAngle, smooth } from '../core/math';
+import { SPELLS } from '../data/spells';
+import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
 import { Chain, Ribbon, Tube } from './cloth';
@@ -11,6 +13,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const FUR = 0x4c5688;
 /** Relaxed carry: blade over the right shoulder. Gallop carry: flat across the back. */
 const REST_DIR = V(-0.28, 0.72, -0.64).normalize(), BACK_DIR = V(0.6, 0.18, -0.75).normalize();
+const CLAW_DIR = V(0, -0.25, 1).normalize(), STAFF_DIR = V(-0.1, 1, 0.12).normalize();
 
 /**
  * Pose-driven rig: hands, feet and blade are placed directly and the limbs
@@ -27,9 +30,11 @@ export class HeroView {
   private readonly squash = new THREE.Group();
   private readonly spin = new THREE.Group();
   private readonly n: Record<'body' | 'torso' | 'head' | 'eyes' | 'earL' | 'earR' | 'handL' | 'handR' | 'footL' | 'footR', THREE.Object3D>;
-  private readonly sword: THREE.Object3D;
-  private readonly tipNode: THREE.Object3D; private readonly baseNode: THREE.Object3D;
+  private readonly arms: Record<WeaponId, { o: THREE.Object3D; tip: THREE.Object3D; base: THREE.Object3D }>;
+  /** The claws come as a pair; this one belongs to the left paw. */
+  private readonly offClaw: { o: THREE.Object3D; tip: THREE.Object3D; base: THREE.Object3D };
   private readonly limbs: { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Object3D }[] = [];
+  private readonly weaponFx: ReturnType<typeof personalise>[] = [];
   private readonly fx: ReturnType<typeof personalise>[] = [];
   private readonly tail: Tube; private readonly scarf: Ribbon[];
   private readonly shadowBlob: THREE.Mesh;
@@ -44,14 +49,15 @@ export class HeroView {
 
   constructor(private readonly sim: Sim, scene: THREE.Scene) {
     const model = assets.create('hero');
-    this.sword = assets.create('sword');
-    this.fx.push(personalise(model, true), personalise(this.sword, true));
+    const arm = (id: WeaponId) => { const o = assets.create(id); this.weaponFx.push(personalise(o, true)); return { o, tip: node(o, 'tip'), base: node(o, 'base') }; };
+    this.arms = Object.fromEntries(WEAPON_IDS.map((id) => [id, arm(id)])) as typeof this.arms;
+    this.offClaw = arm('claws');
+    this.fx.push(personalise(model, true));
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)])) as typeof this.n;
-    this.tipNode = node(this.sword, 'tip'); this.baseNode = node(this.sword, 'base');
     this.root.add(this.squash); this.squash.add(this.spin);
     // Rolls pivot around the hero's middle.
     this.spin.position.y = 0.5; model.position.y = -0.5;
-    this.spin.add(model); model.add(this.sword);
+    this.spin.add(model); model.add(this.offClaw.o, ...WEAPON_IDS.map((id) => this.arms[id].o));
 
     const furMat = toon({ color: FUR });
     for (const [from, to, r] of [[V(0.2, 0.62, 0.02), this.n.handL, 0.062], [V(-0.2, 0.62, 0.02), this.n.handR, 0.062], [V(0.12, 0.36, 0), this.n.footL, 0.078], [V(-0.12, 0.36, 0), this.n.footR, 0.078]] as const) {
@@ -71,6 +77,8 @@ export class HeroView {
     scene.add(this.root, this.tail.mesh, ...this.scarf.map((s) => s.mesh), this.shadowBlob);
   }
 
+  private trailless(t: number, a: number, b: number) { return smooth(a - 0.08, a, t) * (1 - smooth(b + 0.05, b + 0.25, t)); }
+
   /** Impulse on the squash spring: positive stretches, negative squashes. */
   private bump(v: number) { this.sqV += v; }
 
@@ -82,6 +90,8 @@ export class HeroView {
       case 'dodge': this.bump(-2); break;
       case 'hurt': this.flash = 1; this.bump(-4); this.earV += 14; break;
       case 'swing': this.bump(1.2); break;
+      case 'weapon': this.bump(1.6); break;
+      case 'spell': this.bump(e.spell === 'star' ? 5 : 3); this.earV -= 8; break;
       case 'respawn': this.reset(); break;
     }
   }
@@ -149,7 +159,7 @@ export class HeroView {
     // --- actions ---
     let want = 0, roll = 0;
     this.trail = 0;
-    let angle = 0, plane: 'flat' | 'over' = 'flat', tilt = 0, spinYaw = 0;
+    let angle = 0, plane: 'flat' | 'over' | 'thrust' = 'flat', tilt = 0, spinYaw = 0;
     const t = p.stateT;
     if (p.state === 'attack') {
       const mv = p.move, sw = mv.swing;
@@ -161,9 +171,9 @@ export class HeroView {
       if (strike <= 0) angle = lerp(sw.from * 0.7, sw.from * 1.08, wind);
       plane = sw.plane; tilt = sw.tilt;
       want = 1 - smooth(mv.hitEnd + 0.12, mv.duration, t) * 0.75;
-      this.trail = strike > 0 && t < mv.hitEnd + 0.06 ? 1 : 0;
+      this.trail = strike > 0 && t < mv.hitEnd + 0.06 && !mv.shot ? 1 : 0;
       this.heavyTrail = mv.heavy;
-      if (sw.spin) { spinYaw = lerp(-0.6 * wind, Math.PI * 2, ease); angle = lerp(-1.4 * wind, 1.1, ease); if (strike >= 1) spinYaw = 0; }
+      if (sw.spin) { const turns = Math.max(1, Math.round((sw.to - sw.from) / 6.4)); spinYaw = lerp(-0.6 * wind, Math.PI * 2 * turns, turns > 1 ? strike : ease); angle = lerp(-1.4 * wind, 1.1, ease); if (strike >= 1) spinYaw = 0; }
       else if (plane === 'flat') twist = clamp(angle, -2, 2) * 0.4;
       bodyPitch = plane === 'over' ? lerp(-0.4 * wind, 0.55, ease) : lerp(-0.05, 0.22, ease);
       crouch = ease * 0.07;
@@ -196,6 +206,20 @@ export class HeroView {
       const k = smooth(0, 0.4, t);
       roll = -k * Math.PI * 0.5; bodyY -= 0.18 * k; n.footL.position.set(0.2, 0.05, 0.2); n.footR.position.set(-0.2, 0.05, 0.2);
     }
+    if (p.state === 'cast') {
+      // Gather, then throw the paws out as the spell goes off.
+      const d = SPELLS[p.casting], k = smooth(0, d.cast * 0.8, t), out = p.released ? 1 - smooth(d.cast + d.recover * 0.5, d.cast + d.recover, t) : 0;
+      const up = p.casting === 'star' || p.casting === 'flame' || p.casting === 'gale';
+      bodyPitch = lerp(-0.3 * k, up ? -0.1 : 0.35, out); headPitch = up ? -0.35 * k : 0; crouch = 0.1 * k * (1 - out);
+      n.handL.position.lerp(up ? this.a.set(0.34, lerp(0.7, 1.28, out), 0.12) : this.a.set(0.16, 0.62, lerp(0.14, 0.52, out)), Math.max(k, out));
+      this.grip.lerp(this.a.set(-0.38, up ? lerp(0.6, 0.95, out) : 0.5, 0.06), k);
+      if (p.casting === 'purr') { crouch = 0.17 * Math.max(k, out); headPitch = 0.15; n.handL.position.set(0.12, 0.5, 0.24); }
+      if (p.casting === 'gale') spinYaw = out * lerp(0, Math.PI * 2, clamp((t - d.cast) / d.recover, 0, 1));
+      if (p.casting === 'star') bodyY += 0.35 * k * (1 - smooth(d.cast + 0.1, d.cast + d.recover, t));
+    } else if (p.state === 'pounce') {
+      bodyPitch = 1.15; headPitch = -0.9; bodyY = -0.02; this.trail = 1; this.heavyTrail = false;
+      n.handL.position.set(0.2, 0.62, 0.62); this.grip.set(-0.24, 0.6, 0.5); n.footL.position.set(0.14, 0.3, -0.5); n.footR.position.set(-0.14, 0.36, -0.56);
+    }
     if (p.state !== 'charge') this.squash.position.set(0, 0, 0);
 
     // --- apply body ---
@@ -223,24 +247,39 @@ export class HeroView {
       // Angle 0 is straight ahead; negative is the hero's right (-X).
       this.a.set(Math.sin(angle), tilt * Math.cos(angle) * 0.6 + 0.02, Math.cos(angle)).normalize();
       this.c.set(0, 1, 0);
+    } else if (plane === 'thrust') {
+      // Staff: head tips forward as the bolt leaves.
+      const jab = this.trailless(p.stateT, p.move.hitStart, p.move.hitEnd);
+      this.a.set(Math.sin(angle) * 0.6, lerp(0.95, 0.35, jab), lerp(0.15, 1, jab)).normalize(); this.c.set(1, 0, 0);
     } else {
       this.a.set(-0.06, Math.cos(angle), Math.sin(angle)).normalize();
       this.c.set(1, 0, 0);
     }
-    const idle = this.b.copy(REST_DIR).lerp(BACK_DIR, g).normalize();
+    const wid = p.weapon.id, paws = wid === 'claws';
+    const idle = this.b.copy(paws ? CLAW_DIR : wid === 'staff' ? STAFF_DIR : REST_DIR).lerp(paws ? CLAW_DIR : BACK_DIR, g).normalize();
     this.bladeDir.copy(idle).lerp(this.a, sw).normalize();
     this.bladeN.set(1, 0, 0.15).lerp(this.c, sw);
     if (sw > 0.02) {
       const gx = plane === 'flat' ? -0.1 + this.a.x * 0.42 : -0.1, gy = plane === 'flat' ? 0.56 : 0.62 + this.a.y * 0.34, gz = plane === 'flat' ? 0.06 + this.a.z * 0.42 : 0.12 + this.a.z * 0.36;
       this.grip.lerp(this.vL.set(gx, gy, gz), sw);
     }
-    if (g > 0.01) this.grip.lerp(this.vL.set(-0.3, 0.62, -0.2), g);
-    this.sword.position.copy(this.grip);
+    if (g > 0.01) this.grip.lerp(paws ? n.handR.position : this.vL.set(-0.3, 0.62, -0.2), g);
+    for (const id of WEAPON_IDS) this.arms[id].o.visible = id === wid;
+    this.offClaw.o.visible = paws;
+    // The second claw swipe comes from the left paw.
+    const left = paws && p.state === 'attack' && p.move.swing.from > 0;
+    const main = left ? this.offClaw : this.arms[wid];
+    main.o.position.copy(this.grip);
     const y = this.bladeDir, z = this.vL.copy(this.bladeN).addScaledVector(y, -this.bladeN.dot(y)).normalize(), x = this.c.crossVectors(y, z);
-    this.sword.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z));
-    if (g < 0.5) n.handR.position.copy(this.grip);
+    main.o.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z));
+    if (left) { n.handL.position.copy(this.grip); n.handR.position.set(-0.36, 0.46, 0.16); } else if (g < 0.5) n.handR.position.copy(this.grip);
+    if (paws) {
+      const o = left ? this.arms.claws.o : this.offClaw.o;
+      o.position.copy(left ? n.handR.position : n.handL.position);
+      o.quaternion.setFromUnitVectors(this.a.set(0, 1, 0), CLAW_DIR);
+    }
     // Heavy and slam use both paws.
-    if (plane === 'over' && sw > 0.3) n.handL.position.lerp(this.a.copy(this.grip).addScaledVector(y, -0.12), sw);
+    if (plane === 'over' && sw > 0.3 && !paws) n.handL.position.lerp(this.a.copy(this.grip).addScaledVector(y, -0.12), sw);
 
     // --- limbs reach their hands and feet ---
     n.body.updateMatrix();
@@ -257,7 +296,7 @@ export class HeroView {
     }
 
     this.root.updateMatrixWorld(true);
-    this.tipNode.getWorldPosition(this.tip); this.baseNode.getWorldPosition(this.base);
+    main.tip.getWorldPosition(this.tip); main.base.getWorldPosition(this.base);
 
     // --- cloth, in world space ---
     const q = Math.sin(time * 3.1), fy = this.yaw + spinYaw;
@@ -280,7 +319,9 @@ export class HeroView {
 
     this.flash = Math.max(0, this.flash - realDt * 7);
     const glow = p.state === 'charge' && p.charged ? 0.18 + 0.14 * Math.sin(time * 30) : 0;
-    this.fx[0]!.flash(this.flash); this.fx[1]!.flash(Math.max(this.flash, glow, p.guaranteedCrit ? 0.3 + 0.2 * Math.sin(time * 14) : 0));
+    this.fx[0]!.flash(this.flash);
+    const wf = Math.max(this.flash, glow, p.guaranteedCrit ? 0.3 + 0.2 * Math.sin(time * 14) : 0);
+    for (const f of this.weaponFx) { f.flash(wf); f.fade(visibility); }
     for (const f of this.fx) f.fade(visibility);
     const show = visibility > 0.25;
     this.tail.mesh.visible = show; for (const s of this.scarf) s.mesh.visible = show;

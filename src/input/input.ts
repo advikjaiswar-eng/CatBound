@@ -19,6 +19,7 @@ export class Input {
   device: 'kb' | 'pad' = 'kb';
   playing = false;
   onPause: () => void = () => {};
+  onLoadout: () => void = () => {};
   onDevice: () => void = () => {};
   onFirstGesture: () => void = () => {};
 
@@ -115,6 +116,7 @@ export class Input {
     const wasPressed = (a: Action) => this.pressed.has(b[a].kb) || padDown.has(b[a].pad);
     this.menuPressed = { any: new Set(padDown) };
     if (wasPressed('pause')) { this.pressed.clear(); this.onPause(); return; }
+    if (wasPressed('loadout')) { this.pressed.clear(); this.onLoadout(); return; }
     if (!this.playing) { this.pressed.clear(); this.mx = this.my = 0; return; }
 
     let x = lx + Number(isHeld('right')) - Number(isHeld('left'));
@@ -129,6 +131,8 @@ export class Input {
     i.attackPressed ||= wasPressed('attack'); i.jumpPressed ||= wasPressed('jump');
     i.dodgePressed ||= wasPressed('dodge'); i.interactPressed ||= wasPressed('interact');
     i.lockPressed ||= wasPressed('lock');
+    i.swapPressed ||= wasPressed('swap');
+    (['spell1', 'spell2', 'spell3', 'spell4'] as const).forEach((a, k) => { if (wasPressed(a)) i.castSlot = k; });
     this.pressed.clear();
 
     if (this.freeLook && !this.locked) {
@@ -155,7 +159,8 @@ export class Input {
   /** Call after every sim tick: an edge is seen by exactly one tick. */
   consumeEdges() {
     const i = this.intent;
-    i.attackPressed = i.jumpPressed = i.dodgePressed = i.interactPressed = i.lockPressed = false;
+    i.attackPressed = i.jumpPressed = i.dodgePressed = i.interactPressed = i.lockPressed = i.swapPressed = false;
+    i.castSlot = -1;
     i.lockSwitch = 0;
   }
 }

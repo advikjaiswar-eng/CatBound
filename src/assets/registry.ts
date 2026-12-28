@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import type { EnemyId } from '../data/enemies';
+import type { WeaponId } from '../data/weapons';
 import { toon } from './materials';
 import * as build from './models';
 
-export type ModelId = 'hero' | 'sword' | 'fluffmite' | 'dartmoth' | 'puffspitter' | 'kettleback' | 'tree' | 'yarn' | 'post' | 'lantern';
+export type ModelId = 'hero' | WeaponId | EnemyId | 'tree' | 'yarn' | 'post' | 'lantern';
 
 /**
  * To swap in a real model, put the file in /public and add its path here, e.g.

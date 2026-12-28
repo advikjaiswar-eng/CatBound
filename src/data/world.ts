@@ -21,36 +21,23 @@ export const WORLD = {
 export const START = { x: 0, z: -15, yaw: 0 } as const;
 export const LANTERN = { x: 0, z: 0, clearRadius: 11, interactRange: 3.6 } as const;
 
+const at = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z });
+
+/** Roughly in order of difficulty. Each camp introduces one or two ideas. */
 export const CAMPS: readonly CampDef[] = [
-  {
-    id: 'lint', name: 'Lint Hollow', x: 27, z: 27, radius: 9,
-    spawns: [
-      { type: 'fluffmite', x: 0, z: 2 }, { type: 'fluffmite', x: -3, z: -1 }, { type: 'fluffmite', x: 3, z: -1 },
-    ],
-  },
-  {
-    id: 'unravel', name: 'The Unravelling', x: -40, z: 22, radius: 11,
-    spawns: [
-      { type: 'fluffmite', x: 2, z: 2 }, { type: 'fluffmite', x: -2, z: 2 },
-      { type: 'dartmoth', x: 5, z: -2 }, { type: 'dartmoth', x: -5, z: -2 },
-      { type: 'puffspitter', x: 0, z: -6 },
-    ],
-  },
-  {
-    id: 'kettle', name: 'Kettle Rise', x: 6, z: 58, radius: 12,
-    spawns: [
-      { type: 'kettleback', x: 0, z: 0 },
-      { type: 'fluffmite', x: 4, z: -2 }, { type: 'fluffmite', x: -4, z: -2 },
-      { type: 'dartmoth', x: 0, z: 5 }, { type: 'puffspitter', x: 6, z: 5 },
-    ],
-  },
+  { id: 'lint', name: 'Lint Hollow', x: 27, z: 27, radius: 9, spawns: [at('fluffmite', 0, 2), at('fluffmite', -3, -1), at('fluffmite', 3, -1)] },
+  { id: 'warren', name: 'Dustbowl Warren', x: 40, z: -12, radius: 10, spawns: [at('dustbunny', 0, 1), at('dustbunny', 4, -3), at('fizzbug', -4, -3), at('fizzbug', -5, 3)] },
+  { id: 'unravel', name: 'The Unravelling', x: -40, z: 22, radius: 11, spawns: [at('fluffmite', 2, 2), at('fluffmite', -2, 2), at('dartmoth', 5, -2), at('dartmoth', -5, -2), at('puffspitter', 0, -6)] },
+  { id: 'chapel', name: 'Hushed Chapel', x: -42, z: -24, radius: 11, spawns: [at('hushbell', 0, -5), at('snagmole', 4, 2), at('snagmole', -4, 2), at('fluffmite', 2, 5), at('fluffmite', -2, 5)] },
+  { id: 'kettle', name: 'Kettle Rise', x: 6, z: 58, radius: 12, spawns: [at('kettleback', 0, 0), at('fluffmite', 4, -2), at('fluffmite', -4, -2), at('dartmoth', 0, 5), at('puffspitter', 6, 5)] },
+  { id: 'circle', name: 'The Knitting Circle', x: 14, z: -52, radius: 12, spawns: [at('silkblade', 0, 2), at('knitwitch', 0, -6), at('puffspitter', 6, -4)] },
 ];
 
 /** The Hollow Night's last word before the lantern catches. */
 export const AMBUSH: readonly Spawn[] = [
   { type: 'fluffmite', x: 8, z: 0 }, { type: 'fluffmite', x: -8, z: 0 }, { type: 'fluffmite', x: 0, z: -9 },
   { type: 'dartmoth', x: 7, z: 7 }, { type: 'dartmoth', x: -7, z: 7 },
-  { type: 'kettleback', x: 0, z: 9 }, { type: 'puffspitter', x: 10, z: -8 },
+  { type: 'kettleback', x: 0, z: 9 }, { type: 'hushbell', x: -10, z: -8 }, { type: 'puffspitter', x: 10, z: -8 },
 ];
 
 export const PROPS = {

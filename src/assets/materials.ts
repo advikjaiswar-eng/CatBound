@@ -24,7 +24,7 @@ export interface ToonOptions {
   /** Tree-canopy sway, in metres per metre of height. */
   sway?: number;
 }
-export type ToonMaterial = THREE.MeshToonMaterial & { userData: { opts: ToonOptions; uFlash: { value: number }; uFade: { value: number } } };
+export type ToonMaterial = THREE.MeshToonMaterial & { userData: { opts: ToonOptions; uFlash: { value: number }; uFade: { value: number }; uTint: { value: THREE.Vector4 } } };
 
 export function toon(opts: ToonOptions = {}): ToonMaterial {
   const m = new THREE.MeshToonMaterial({
@@ -32,10 +32,10 @@ export function toon(opts: ToonOptions = {}): ToonMaterial {
     emissive: opts.emissive ?? 0, side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   }) as unknown as ToonMaterial;
   if (opts.map) m.map = opts.map;
-  const uFlash = { value: 0 }, uFade = { value: 1 };
-  m.userData = { opts, uFlash, uFade };
+  const uFlash = { value: 0 }, uFade = { value: 1 }, uTint = { value: new THREE.Vector4(1, 1, 1, 0) };
+  m.userData = { opts, uFlash, uFade, uTint };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uFlash, uFade, uHero: shared.uHero, uRim: shared.uRim, uTime: shared.uTime });
+    Object.assign(s.uniforms, { uFlash, uFade, uTint, uHero: shared.uHero, uRim: shared.uRim, uTime: shared.uTime });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -53,7 +53,7 @@ export function toon(opts: ToonOptions = {}): ToonMaterial {
           vWPos = (modelMatrix * wp).xyz; }`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWPos; uniform float uFlash; uniform float uFade; uniform vec3 uHero; uniform vec3 uRim;
+        varying vec3 vWPos; uniform float uFlash; uniform float uFade; uniform vec4 uTint; uniform vec3 uHero; uniform vec3 uRim;
         float bayer(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))) * 0.94 + 0.03; }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         { float keep = uFade;
@@ -66,6 +66,7 @@ export function toon(opts: ToonOptions = {}): ToonMaterial {
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         { float rim = 1.0 - max(0.0, dot(normalize(normal), normalize(vViewPosition)));
           gl_FragColor.rgb += uRim * smoothstep(0.62, 0.8, rim) * ${(opts.rim ?? 0.12).toFixed(3)};
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uTint.rgb * (0.45 + 0.75 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))), uTint.a);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.5), uFlash); }`);
   };
   m.customProgramCacheKey = () => `toon|${opts.dissolve ? 1 : 0}|${opts.rim ?? 0.12}|${opts.sway ?? 0}`;
@@ -81,7 +82,7 @@ export const outlineMaterial = (() => {
 })();
 
 /** Give one instance its own flash/fade uniforms, and ink outlines if asked. */
-export function personalise(root: THREE.Object3D, outline: boolean): { flash(v: number): void; fade(v: number): void } {
+export function personalise(root: THREE.Object3D, outline: boolean): { flash(v: number): void; fade(v: number): void; tint(r: number, g: number, b: number, a: number): void } {
   const made = new Map<THREE.Material, ToonMaterial>();
   const outlines: THREE.Mesh[] = [];
   const meshes: THREE.Mesh[] = [];
@@ -101,6 +102,7 @@ export function personalise(root: THREE.Object3D, outline: boolean): { flash(v: 
   const mats = [...made.values()];
   return {
     flash: (v) => { for (const m of mats) m.userData.uFlash.value = v; },
+    tint: (r, g, b, a) => { for (const m of mats) m.userData.uTint.value.set(r, g, b, a); },
     fade: (v) => { for (const m of mats) m.userData.uFade.value = v; for (const o of outlines) o.visible = v > 0.98; },
   };
 }

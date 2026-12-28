@@ -1,6 +1,7 @@
 import { AI, CAMERA, HERO, HIT, LOCK, SIM } from '../data/tuning';
 import { AMBUSH, CAMPS, LANTERN, START, WORLD, type Spawn } from '../data/world';
 import { Combat } from '../combat/combat';
+import { Magic } from '../combat/magic';
 import { Telegraphs } from '../combat/telegraph';
 import { Director, Enemy } from '../enemies/enemy';
 import { Player, type Intent } from '../player/player';
@@ -10,7 +11,7 @@ import type { SimEvent } from './events';
 import { angleDelta, distXZ, Rng, yawOf } from './math';
 
 export type Objective = 'camps' | 'kindle' | 'ambush' | 'lit';
-const POOL = 32;
+const POOL = 56;
 
 /** The whole game minus presentation. Runs headless, which is how the tests drive it. */
 export class Sim {
@@ -18,6 +19,7 @@ export class Sim {
   readonly terrain = new Terrain();
   readonly physics = new Physics(this.terrain, CAMERA.probeRadius);
   readonly combat = new Combat(this);
+  readonly magic = new Magic(this);
   readonly telegraphs = new Telegraphs(this);
   readonly director = new Director(this);
   readonly enemies: Enemy[] = Array.from({ length: POOL }, (_, i) => new Enemy(i, this));
@@ -39,12 +41,14 @@ export class Sim {
   /** The host loop installs this; hit-stop is a real-time effect outside the fixed step. */
   onHitStop: (seconds: number) => void = () => {};
 
-  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean } = {}) {
+  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[] } = {}) {
     this.rng = new Rng(opts.seed ?? 1);
     this.player = new Player(this);
     this.player.spawn(START.x, START.z, START.yaw);
     if (opts.lit) { this.objective = 'lit'; }
-    if (!opts.empty) CAMPS.forEach((_, i) => this.spawnCamp(i));
+    if (opts.empty) return;
+    CAMPS.forEach((c, i) => { if (!opts.lit && opts.cleared?.includes(c.id)) this.campDone[i] = true; else this.spawnCamp(i); });
+    if (!opts.lit && this.campsLeft === 0) this.objective = 'kindle';
   }
 
   emit(e: SimEvent) { this.events.push(e); }
@@ -82,10 +86,12 @@ export class Sim {
 
     this.updateLock(intent);
     this.player.tick(intent);
+    this.magic.tick();
+    this.combat.tickShots();
     // Enemies first, markers second: a dash has arrived before its damage is tested.
     for (const e of this.enemies) e.tick(edt);
     this.director.tick(edt);
-    this.telegraphs.tick(edt);
+    this.telegraphs.tick();
 
     this.calmT = this.enemies.some((e) => e.engaged && distXZ(e.pos, this.player.pos) < 26) ? 0 : this.calmT + dt;
     this.inCombat = this.player.alive && this.calmT < AI.combatLinger;
@@ -100,6 +106,8 @@ export class Sim {
   private respawn() {
     this.respawnT = 0;
     this.telegraphs.clear();
+    this.magic.reset();
+    for (const q of this.combat.shots) q.active = false;
     this.lockTarget = -1;
     if (this.objective === 'ambush') {
       for (const e of this.enemies) if (e.camp < 0) e.active = false;

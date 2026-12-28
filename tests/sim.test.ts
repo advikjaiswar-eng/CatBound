@@ -254,7 +254,7 @@ describe('enemies', () => {
   it('telegraphs last 0.5-1.0 s', () => {
     for (const d of Object.values(ENEMIES)) { expect(d.attack.telegraph).toBeGreaterThanOrEqual(0.5); expect(d.attack.telegraph).toBeLessThanOrEqual(1); }
   });
-  for (const type of Object.keys(ENEMIES) as EnemyId[]) {
+  for (const type of (Object.keys(ENEMIES) as EnemyId[]).filter((t) => ENEMIES[t].role !== 'support')) {
     it(`${type} damages exactly when its marker fills`, () => {
       const { sim, run, of } = make(); run(1.2);
       sim.spawn({ type, x: 0, z: 5 }, sim.player.pos.x, sim.player.pos.z, -1, true);
@@ -282,7 +282,7 @@ describe('enemies', () => {
       m = Math.max(m, sim.director.count('melee')); r = Math.max(r, sim.director.count('ranged'));
       const lobs = sim.telegraphs.pool.filter((t) => t.active && t.lob).length;
       expect(lobs).toBeLessThanOrEqual(AI.maxRanged);
-      expect(sim.telegraphs.pool.filter((t) => t.active && !t.lob).length).toBeLessThanOrEqual(AI.maxMelee);
+      expect(sim.telegraphs.pool.filter((t) => t.active && !t.lob && t.tone === 'danger').length).toBeLessThanOrEqual(AI.maxMelee);
       expect(Number.isFinite(sim.player.pos.x + sim.player.pos.y)).toBe(true);
     });
     expect(m).toBe(2); expect(r).toBe(1);

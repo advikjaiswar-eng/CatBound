@@ -30,7 +30,9 @@ async function boot() {
   await Promise.all([initPhysics(), assets.preload()]);
 
   const save = loadSave();
-  const sim = new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit });
+  const sim = new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps });
+  const applyGear = () => { sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells]; };
+  applyGear();
   const loop = new FixedLoop(() => { sim.tick(input.intent); input.consumeEdges(); });
   sim.onHitStop = (s) => loop.hitStop(s);
 
@@ -44,7 +46,7 @@ async function boot() {
   const world = new WorldView(scene, sim.terrain, () => sim.objective === 'lit');
   const hero = new HeroView(sim, scene);
   const enemies = new EnemyViews(sim, scene);
-  enemies.warm({ fluffmite: 7, dartmoth: 4, puffspitter: 3, kettleback: 2 });
+  enemies.warm({ fluffmite: 7, dartmoth: 4, puffspitter: 3, kettleback: 2, dustbunny: 2, dustkit: 6, fizzbug: 2, snagmole: 2, hushbell: 1, knitwitch: 1, silkblade: 1 });
   const vfx = new Vfx(scene, sim);
   const hud = new Hud(document.querySelector('#hud')!, sim, rig, () => save.bindings);
   const menu = new Menu(document.querySelector('#menu')!, save, input);
@@ -78,7 +80,9 @@ async function boot() {
     if (intro) { intro = false; rig.snap(sim.player.pos, 0); hud.say(sim.objective === 'lit' ? 'Welcome back' : 'Lantern Meadow', sim.objective === 'lit' ? 'The lantern kept your spot warm.' : TEXT.intro, 5); }
   };
   const pause = () => { if (!playing) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
-  input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause') document.querySelector<HTMLElement>('#resume')?.click(); };
+  const openLoadout = () => { if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
+  input.onLoadout = openLoadout; menu.onGear = () => { applyGear(); writeSave(save); };
+  input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
   input.onDevice = () => { hud.device = input.device; hud.refreshKeys(); };
   input.onFirstGesture = () => audio.unlock();
   menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
@@ -94,6 +98,13 @@ async function boot() {
       case 'slamLand': rig.shake(0.5); break;
       case 'hurt': rig.shake(HIT.shakeHurt); rig.kick(e.dx, e.dz, 0.3); break;
       case 'impact': rig.shake(0.12); break;
+      case 'areaHit': rig.shake(e.heavy ? 0.55 : 0.3); break;
+      case 'shatter': rig.shake(0.5); break;
+      case 'blast': rig.shake(0.5); break;
+      case 'starLand': rig.shake(1); break;
+      case 'spell': rig.shake(0.15); break;
+      case 'weapon': if (save.gear.weapon !== e.id) { save.gear.weapon = e.id; writeSave(save); } break;
+      case 'campCleared': save.progress.camps.push(CAMPS[e.index]!.id); writeSave(save); break;
       case 'respawn': rig.snap(e.pos, 0); break;
       case 'lanternLit': rig.shake(0.6); world.ignite(); save.progress.lanternLit = true; writeSave(save); break;
     }

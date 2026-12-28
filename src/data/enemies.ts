@@ -1,11 +1,18 @@
-export type EnemyId = 'fluffmite' | 'dartmoth' | 'puffspitter' | 'kettleback';
+export type EnemyId = 'fluffmite' | 'dartmoth' | 'puffspitter' | 'kettleback' | 'dustbunny' | 'dustkit' | 'fizzbug' | 'snagmole' | 'hushbell' | 'knitwitch' | 'silkblade';
 
 /** Ground marker shapes. Damage is applied to this exact shape when it fills. */
 export type AttackShape =
   | { kind: 'cone'; reach: number; arcDeg: number }
   | { kind: 'circle'; radius: number }
   | { kind: 'line'; length: number; width: number; dashTime: number }
-  | { kind: 'lob'; radius: number; lead: number };
+  | { kind: 'lob'; radius: number; lead: number }
+  /** Tunnels to the hero, then erupts. Cannot be hit while underground. */
+  | { kind: 'burrow'; radius: number; speed: number; maxTime: number }
+  /** Self-destructs, hurting other enemies too. Killing it first defuses it. */
+  | { kind: 'blast'; radius: number; foeDamage: number }
+  /** Support actions: the marker is harmless and interrupting it prevents the effect. */
+  | { kind: 'heal'; radius: number; fraction: number }
+  | { kind: 'summon'; radius: number; type: EnemyId; count: number; cap: number };
 
 export interface EnemyAttack {
   shape: AttackShape;
@@ -21,7 +28,7 @@ export interface EnemyAttack {
 export interface EnemyDef {
   id: EnemyId;
   name: string;
-  role: 'melee' | 'ranged';
+  role: 'melee' | 'ranged' | 'support';
   hp: number;
   radius: number;
   height: number;
@@ -38,6 +45,13 @@ export interface EnemyDef {
   /** Frontal block half-angle in degrees, or 0 for no shield. */
   shieldDeg: number;
   attack: EnemyAttack;
+  /** Follow-ups performed straight after `attack` while the hero stays close. */
+  chain?: readonly EnemyAttack[];
+  /** Children released on death. */
+  splits?: { type: EnemyId; count: number };
+  /** Chance to sidestep a nearby swing. */
+  evade?: number;
+  elite?: boolean;
   color: number;
 }
 
@@ -81,5 +95,60 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
       telegraph: 0.95, damage: 18, range: 2.3, recover: 1.2, cooldown: 1.8,
     },
     color: 0xd98a4b,
+  },
+
+  dustbunny: {
+    id: 'dustbunny', name: 'Dust Bunny', role: 'melee',
+    hp: 85, radius: 0.8, height: 1.35, hover: 0, speed: 4.2, poise: 48, mass: 1.7,
+    aggro: 12, leash: 30, ring: 4.6, shieldDeg: 0,
+    attack: { shape: { kind: 'circle', radius: 2.5 }, telegraph: 0.8, damage: 13, range: 2.1, recover: 0.9, cooldown: 1.6 },
+    splits: { type: 'dustkit', count: 3 },
+    color: 0xc9b8a8,
+  },
+  dustkit: {
+    id: 'dustkit', name: 'Dust Kit', role: 'melee',
+    hp: 14, radius: 0.34, height: 0.65, hover: 0, speed: 6.4, poise: 8, mass: 0.6,
+    aggro: 14, leash: 34, ring: 3.6, shieldDeg: 0,
+    attack: { shape: { kind: 'cone', reach: 1.7, arcDeg: 90 }, telegraph: 0.5, damage: 5, range: 1.3, recover: 0.6, cooldown: 1.4 },
+    color: 0xdccfc0,
+  },
+  fizzbug: {
+    id: 'fizzbug', name: 'Fizzbug', role: 'melee',
+    hp: 24, radius: 0.42, height: 0.95, hover: 0, speed: 7.2, poise: 60, mass: 0.7,
+    aggro: 15, leash: 32, ring: 6.5, shieldDeg: 0,
+    attack: { shape: { kind: 'blast', radius: 3.2, foeDamage: 45 }, telegraph: 1, damage: 22, range: 1.8, recover: 0.1, cooldown: 1 },
+    color: 0xff6f52,
+  },
+  snagmole: {
+    id: 'snagmole', name: 'Snagmole', role: 'melee',
+    hp: 58, radius: 0.6, height: 1.05, hover: 0, speed: 3.8, poise: 34, mass: 1.3,
+    aggro: 14, leash: 32, ring: 6, shieldDeg: 0,
+    attack: { shape: { kind: 'burrow', radius: 2.2, speed: 9.5, maxTime: 1.8 }, telegraph: 0.7, damage: 14, range: 15, recover: 1.5, cooldown: 1.6 },
+    color: 0x7a6a8e,
+  },
+  hushbell: {
+    id: 'hushbell', name: 'Hushbell', role: 'support',
+    hp: 40, radius: 0.45, height: 1.6, hover: 0.5, speed: 4.4, poise: 20, mass: 0.9,
+    aggro: 15, leash: 32, ring: 9.5, shieldDeg: 0,
+    attack: { shape: { kind: 'heal', radius: 8, fraction: 0.35 }, telegraph: 1, damage: 0, range: 99, recover: 0.8, cooldown: 4.5 },
+    color: 0x9fe6b0,
+  },
+  knitwitch: {
+    id: 'knitwitch', name: 'Knitwitch', role: 'support',
+    hp: 78, radius: 0.6, height: 1.6, hover: 0, speed: 3, poise: 38, mass: 1.4,
+    aggro: 16, leash: 34, ring: 10.5, shieldDeg: 0,
+    attack: { shape: { kind: 'summon', radius: 1.6, type: 'dustkit', count: 2, cap: 4 }, telegraph: 1, damage: 0, range: 99, recover: 1, cooldown: 6 },
+    color: 0xe05c8a,
+  },
+  silkblade: {
+    id: 'silkblade', name: 'Silkblade', role: 'melee', elite: true,
+    hp: 260, radius: 0.6, height: 1.95, hover: 0, speed: 5.6, poise: 95, mass: 2.2,
+    aggro: 14, leash: 34, ring: 4.8, shieldDeg: 0, evade: 0.35,
+    attack: { shape: { kind: 'cone', reach: 3.2, arcDeg: 120 }, telegraph: 0.6, damage: 13, range: 2.6, recover: 1.1, cooldown: 1.2 },
+    chain: [
+      { shape: { kind: 'cone', reach: 3.4, arcDeg: 150 }, telegraph: 0.5, damage: 13, range: 4.5, recover: 1.1, cooldown: 1.2 },
+      { shape: { kind: 'line', length: 9, width: 1.5, dashTime: 0.12 }, telegraph: 0.7, damage: 18, range: 9, recover: 1.5, cooldown: 1.6 },
+    ],
+    color: 0xb9a7ff,
   },
 };

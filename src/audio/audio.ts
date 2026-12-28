@@ -1,4 +1,5 @@
 import type { SimEvent } from '../core/events';
+import type { SpellId } from '../data/spells';
 import type { Settings } from '../save/save';
 import { clamp } from '../core/math';
 
@@ -111,10 +112,39 @@ export class Audio {
       case 'telegraph': this.tone({ f: e.lob ? 340 : 480, to: e.lob ? 700 : 520, t: 0.16, g: 0.12, wave: 'triangle' }); break;
       case 'impact': this.tone({ f: 120, to: 48, t: 0.16, g: 0.32 }); this.hiss({ f: e.lob ? 900 : 600, to: 150, t: 0.16, g: 0.3 }); break;
       case 'enemyDeath': this.tone({ f: 420 * r, to: 1100, t: 0.12, g: 0.22, wave: 'triangle' }); this.hiss({ f: 1600, to: 400, t: 0.25, g: 0.35 }); this.tone({ f: degree(10), t: 0.3, g: 0.1, at: 0.08 }); break;
+      case 'weapon': this.tone({ f: degree(7), t: 0.12, g: 0.14, wave: 'triangle' }); this.hiss({ f: 3200, to: 5200, t: 0.12, g: 0.16 }); break;
+      case 'castFail': this.tone({ f: 170, to: 130, t: 0.14, g: 0.16, wave: 'square' }); break;
+      case 'castStart': this.tone({ f: degree(3), to: degree(6), t: e.spell === 'star' ? 0.85 : 0.18, g: 0.12, wave: 'triangle', attack: 0.05 }); break;
+      case 'spell': this.spell(e.spell); break;
+      case 'areaHit': this.tone({ f: e.heavy ? 105 : 125, to: 30, t: e.heavy ? 0.45 : 0.3, g: 0.85 }); this.hiss({ f: 600, to: 80, t: 0.3, g: 0.6, type: 'lowpass' }); break;
+      case 'shoot': this.tone({ f: (e.heavy ? 420 : 780) * r, to: e.heavy ? 160 : 1300, t: e.heavy ? 0.3 : 0.12, g: 0.18, wave: 'triangle' }); this.hiss({ f: 3000, to: 1200, t: 0.1, g: 0.16 }); break;
+      case 'arc': this.hiss({ f: 5200 * r, to: 900, t: 0.16, g: 0.34, q: 0.6 }); this.tone({ f: 1400 * r, to: 180, t: 0.12, g: 0.13, wave: 'sawtooth' }); break;
+      case 'dot': this.hiss({ f: e.element === 'fire' ? 1500 : 2600, to: 700, t: 0.07, g: 0.07 }); break;
+      case 'freeze': [12, 14, 16].forEach((d, i) => this.tone({ f: degree(d), t: 0.25, g: 0.07, at: i * 0.03 })); break;
+      case 'shatter': for (let i = 0; i < 7; i++) this.tone({ f: 1500 + Math.random() * 3000, t: 0.22, g: 0.07, wave: 'triangle', at: i * 0.018 }); this.hiss({ f: 5000, to: 1400, t: 0.3, g: 0.5, type: 'highpass' }); break;
+      case 'tornado': this.hiss({ f: 220, to: 900, t: 1.4, g: 0.55, q: 0.8, attack: 0.3 }); break;
+      case 'starLand': this.tone({ f: 95, to: 24, t: 0.9, g: 1 }); this.hiss({ f: 900, to: 60, t: 0.8, g: 0.9, type: 'lowpass' }); [10, 12, 14, 17].forEach((d, i) => this.tone({ f: degree(d), t: 0.9, g: 0.1, wave: 'triangle', at: i * 0.05 })); break;
+      case 'purrStop': if (e.broken) this.tone({ f: 300, to: 150, t: 0.16, g: 0.16, wave: 'sawtooth' }); break;
+      case 'enemyHeal': [7, 10].forEach((d, i) => this.tone({ f: degree(d), t: 0.3, g: 0.08, at: i * 0.07 })); break;
+      case 'burrow': case 'emerge': this.hiss({ f: 260, to: 110, t: 0.3, g: 0.5, type: 'lowpass' }); break;
+      case 'blast': this.tone({ f: 140, to: 28, t: 0.5, g: 0.9 }); this.hiss({ f: 1600, to: 100, t: 0.5, g: 0.8, type: 'lowpass' }); break;
+      case 'evade': this.hiss({ f: 1200, to: 2600, t: 0.12, g: 0.2 }); break;
       case 'enemySpawn': this.tone({ f: 90, to: 260, t: 0.4, g: 0.15, wave: 'sawtooth', attack: 0.1 }); break;
       case 'campCleared': case 'lanternReady': [5, 7, 9, 10].forEach((d, i) => this.tone({ f: degree(d), t: 0.5, g: 0.16, wave: 'triangle', at: i * 0.09 })); break;
       case 'ambush': this.tone({ f: 70, to: 55, t: 1.4, g: 0.5, wave: 'sawtooth', attack: 0.2 }); break;
       case 'lanternLit': [0, 2, 4, 5, 7, 9, 10, 12].forEach((d, i) => { this.tone({ f: degree(d + 5), t: 1.6, g: 0.13, wave: 'triangle', at: i * 0.11 }); this.tone({ f: degree(d), t: 1.8, g: 0.1, at: i * 0.11 }); }); this.meow(false); break;
+    }
+  }
+
+  private spell(id: SpellId) {
+    switch (id) {
+      case 'flame': this.hiss({ f: 300, to: 1500, t: 0.5, g: 0.7, q: 0.6, attack: 0.03 }); this.tone({ f: 110, to: 55, t: 0.35, g: 0.5 }); break;
+      case 'frost': this.hiss({ f: 6500, to: 2200, t: 0.45, g: 0.4, q: 0.7 }); [14, 12, 15].forEach((d, i) => this.tone({ f: degree(d), t: 0.3, g: 0.07, at: i * 0.04 })); break;
+      case 'thunder': this.hiss({ f: 700, to: 3400, t: 0.2, g: 0.45 }); break;
+      // A real purr is a low tone gated about 25 times a second.
+      case 'purr': for (let i = 0; i < 60; i++) this.tone({ f: i % 28 < 15 ? 58 : 50, t: 0.045, g: 0.24, wave: 'sawtooth', at: i * 0.05 }); break;
+      case 'gale': this.hiss({ f: 420, to: 1500, t: 1.5, g: 0.4, q: 1.4, attack: 0.25 }); break;
+      case 'star': this.tone({ f: 1900, to: 210, t: 1.1, g: 0.16, wave: 'triangle' }); this.hiss({ f: 3500, to: 300, t: 1.1, g: 0.25, attack: 0.5 }); break;
     }
   }
 

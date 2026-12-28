@@ -41,3 +41,6 @@ export class Rng {
   range(a: number, b: number) { return a + (b - a) * this.next(); }
   pick<T>(list: readonly T[]): T { return list[Math.floor(this.next() * list.length)]!; }
 }
+
+/** One simulation tick, in seconds. */
+export const SIM_DT = 1 / 60;
