@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import { HERO } from '../data/tuning';
+import { codeName, type Action, type Bindings } from '../data/bindings';
+import { TEXT } from '../data/text';
+import { CAMPS } from '../data/world';
+import { clamp, lerp } from '../core/math';
+import type { Sim } from '../core/sim';
+import type { SimEvent } from '../core/events';
+import type { CameraRig } from '../camera/rig';
+
+const el = (tag: string, cls: string, parent: HTMLElement, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent.append(e); return e; };
+const PAW = '<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="22" fill="#ffb52e" stroke="#2b1d42" stroke-width="4"/><g fill="#fff4dc"><ellipse cx="25" cy="31" rx="9" ry="7.5"/><circle cx="14.5" cy="22" r="4"/><circle cx="21" cy="15.5" r="4.3"/><circle cx="29" cy="15.5" r="4.3"/><circle cx="35.5" cy="22" r="4"/></g></svg>';
+
+export class Hud {
+  private readonly fill: HTMLElement; private readonly ghost: HTMLElement; private readonly hpText: HTMLElement;
+  private readonly goal: HTMLElement; private readonly hint: HTMLElement; private readonly prompt: HTMLElement; private readonly banner: HTMLElement;
+  private readonly vig: HTMLElement; private readonly zen: HTMLElement; private readonly fade: HTMLElement; private readonly fpsEl: HTMLElement; private readonly lock: HTMLElement;
+  private readonly nums: { e: HTMLElement; t: number; life: number; p: THREE.Vector3; dx: number; big: number }[] = [];
+  private readonly bars: { e: HTMLElement; f: HTMLElement; on: boolean }[] = []; private readonly warns: HTMLElement[] = [];
+  private nextNum = 0; private hurtT = 0; private zenT = 0; private bannerT = 0; private hintT = 40; private readonly v = new THREE.Vector3();
+  private lastGoal = ''; private lastHp = -1; private lastPrompt = '';
+  showNumbers = true; device: 'kb' | 'pad' = 'kb';
+
+  constructor(private readonly root: HTMLElement, private readonly sim: Sim, private readonly rig: CameraRig, private readonly binds: () => Bindings) {
+    this.vig = el('div', 'vig', root); this.zen = el('div', 'zen', root);
+    for (let i = 0; i < 12; i++) { const e = el('div', 'ebar', root, '<i></i>'); this.bars.push({ e, f: e.firstElementChild as HTMLElement, on: false }); }
+    for (let i = 0; i < 4; i++) this.warns.push(el('div', 'warn', root, '<svg viewBox="0 0 32 32"><path d="M16 3 29 27 16 21 3 27Z" fill="#ff5d57" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round"/></svg>'));
+    this.lock = el('div', 'lock', root, '<svg viewBox="0 0 40 40" fill="none" stroke-linecap="round"><g stroke="#2b1d42" stroke-width="8"><path d="M20 3v6M20 31v6M3 20h6M31 20h6"/></g><g stroke="#ffcf4d" stroke-width="4"><path d="M20 3v6M20 31v6M3 20h6M31 20h6"/></g></svg>');
+    for (let i = 0; i < 28; i++) this.nums.push({ e: el('div', 'num', root), t: 1, life: 1, p: new THREE.Vector3(), dx: 0, big: 1 });
+    const hp = el('div', 'hp', root, `${PAW}<div class="bar"><i class="ghost"></i><i class="fill"></i><b></b></div>`);
+    this.ghost = hp.querySelector('.ghost')!; this.fill = hp.querySelector('.fill')!; this.hpText = hp.querySelector('b')!;
+    this.goal = el('div', 'goal', root); this.hint = el('div', 'hint', root); this.prompt = el('div', 'prompt', root);
+    this.banner = el('div', 'banner', root, '<strong></strong><span></span>'); this.fade = el('div', 'fade', root); this.fpsEl = el('div', 'fps', root);
+    this.refreshKeys();
+  }
+
+  setVisible(v: boolean) { this.root.classList.toggle('off', !v); }
+  private key(a: Action) { return `<kbd>${codeName(this.binds()[a][this.device])}</kbd>`; }
+  refreshKeys() {
+    const move = this.device === 'pad' ? '<kbd>Left stick</kbd>' : ['forward', 'left', 'back', 'right'].map((a) => this.key(a as Action)).join('');
+    this.hint.innerHTML = [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`].map((s) => `<span>${s}</span>`).join('');
+    this.lastPrompt = '';
+  }
+  say(title: string, sub = '', time = 3) {
+    this.banner.children[0]!.textContent = title; this.banner.children[1]!.textContent = sub; this.banner.classList.add('on'); this.bannerT = time;
+  }
+
+  private number(text: string, cls: string, x: number, y: number, z: number, life: number) {
+    const n = this.nums[this.nextNum]!; this.nextNum = (this.nextNum + 1) % this.nums.length;
+    n.e.textContent = text; n.e.className = `num ${cls}`; n.e.style.display = 'block'; n.t = 0; n.life = life; n.p.set(x, y, z); n.dx = (Math.random() - 0.5) * 70; n.big = cls === 'crit' ? 1.9 : cls === 'heavy' ? 1.6 : 1.35;
+  }
+
+  handle(e: SimEvent) {
+    switch (e.type) {
+      case 'hit': if (this.showNumbers) this.number(`${e.damage}${e.crit ? '!' : ''}`, e.crit ? 'crit' : e.heavy ? 'heavy' : '', e.pos.x, e.pos.y + 0.6, e.pos.z, e.crit ? 1 : 0.75); break;
+      case 'blocked': this.number('Blocked', 'word', e.pos.x, e.pos.y + 0.6, e.pos.z, 0.8); break;
+      case 'shieldBreak': this.number('Lid off!', 'word', e.pos.x, e.pos.y + 1.2, e.pos.z, 1.2); break;
+      case 'hurt': this.hurtT = 1; if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); break;
+      case 'perfectDodge': this.zenT = 1; this.number('Purrfect!', 'crit', e.pos.x, e.pos.y + 1.7, e.pos.z, 1.1); break;
+      case 'campCleared': this.say(`${CAMPS[e.index]!.name} cleared`, TEXT.campCleared[e.index], 2.8); break;
+      case 'lanternReady': this.say('The way is clear', 'Something in the old lantern is stirring.', 3.4); break;
+      case 'ambush': this.say('Ambush!', 'The Hollow Night would like a word.', 2.6); break;
+      case 'lanternLit': this.say(TEXT.litBanner, TEXT.litSub, 6.5); break;
+      case 'death': this.say('Eight lives left', TEXT.deaths[Math.floor(Math.random() * TEXT.deaths.length)], 2.4); break;
+    }
+  }
+
+  /** Project to pixels. Returns false when behind the camera. */
+  private project(x: number, y: number, z: number, w: number, h: number) { this.v.set(x, y, z).project(this.rig.camera); this.v.x = (this.v.x * 0.5 + 0.5) * w; this.v.y = (0.5 - this.v.y * 0.5) * h; return this.v.z < 1; }
+
+  update(dt: number, alpha: number, fps: number) {
+    const s = this.sim, p = s.player, w = innerWidth, h = innerHeight;
+    if (p.hp !== this.lastHp) { this.lastHp = p.hp; const k = p.hp / HERO.maxHp; this.fill.style.transform = this.ghost.style.transform = `scaleX(${k})`; this.hpText.textContent = String(Math.ceil(p.hp)); }
+    const g = s.objective === 'camps' ? TEXT.camps(CAMPS.length - s.campsLeft) : TEXT[s.objective];
+    if (g !== this.lastGoal) this.goal.textContent = this.lastGoal = g;
+    const pr = s.canKindle ? `${this.key('interact')} ${TEXT.kindlePrompt}` : '';
+    if (pr !== this.lastPrompt) { this.lastPrompt = pr; if (pr) this.prompt.innerHTML = pr; this.prompt.style.opacity = pr ? '1' : '0'; }
+    this.hintT -= dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
+    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.banner.classList.remove('on'); }
+    this.hurtT = Math.max(0, this.hurtT - dt * 2.4); this.zenT = s.enemyScale < 1 ? 1 : Math.max(0, this.zenT - dt * 5);
+    const low = p.alive && p.hp < 30 ? 0.35 + 0.12 * Math.sin(s.time * 6) : 0;
+    this.vig.style.opacity = String(Math.max(this.hurtT * 0.8, low)); this.zen.style.opacity = String(this.zenT);
+    this.fade.style.opacity = String(p.alive ? Math.max(0, Number(this.fade.style.opacity || 0) - dt * 2.5) : clamp((p.stateT - 1.5) / 0.6, 0, 1));
+    this.fpsEl.textContent = `${Math.round(fps)} fps`;
+
+    for (const n of this.nums) {
+      if (n.t >= n.life) continue;
+      n.t += dt; const k = n.t / n.life;
+      if (k >= 1 || !this.project(n.p.x, n.p.y, n.p.z, w, h)) { n.e.style.display = 'none'; continue; }
+      const pop = k < 0.12 ? lerp(0.4, n.big, k / 0.12) : k < 0.28 ? lerp(n.big, 1, (k - 0.12) / 0.16) : 1;
+      n.e.style.transform = `translate(${this.v.x + n.dx * k}px,${this.v.y - 62 * (1 - (1 - k) ** 2) + 20 * k * k}px) translate(-50%,-50%) scale(${pop})`; n.e.style.opacity = k > 0.7 ? String((1 - k) / 0.3) : '1';
+    }
+    let b = 0, a = 0; const lock = s.lockEnemy; let locked = false;
+    for (const e of s.enemies) {
+      if (!e.targetable) continue;
+      const x = lerp(e.prev.x, e.pos.x, alpha), y = lerp(e.prev.y, e.pos.y, alpha), z = lerp(e.prev.z, e.pos.z, alpha);
+      if (e === lock && this.project(x, y + e.def.height * 0.55, z, w, h)) { locked = true; this.lock.style.transform = `translate(${this.v.x - 20}px,${this.v.y - 20}px) rotate(${s.time * 60}deg)`; }
+      if (e.engaged && (e.hp < e.def.hp || e === lock) && b < this.bars.length && this.project(x, y + e.def.height + 0.5, z, w, h)) {
+        const q = this.bars[b++]!; q.e.style.transform = `translate(${this.v.x - 29}px,${this.v.y - 5}px)`; q.f.style.transform = `scaleX(${Math.max(0, e.hp / e.def.hp)})`; if (!q.on) { q.on = true; q.e.style.display = 'block'; }
+      }
+      // Attacks from outside the view get an arrow, so nothing hits unannounced.
+      if (e.state === 'telegraph' && a < this.warns.length && Math.abs(this.rig.bearing(e.pos)) > 0.75) {
+        const q = this.warns[a++]!, r = -this.rig.bearing(e.pos), R = Math.min(w, h) * 0.36;
+        q.style.display = 'block'; q.style.transform = `translate(${Math.sin(r) * R}px,${-Math.cos(r) * R}px) rotate(${r}rad) scale(${1 + e.windup * 0.5})`;
+      }
+    }
+    for (; b < this.bars.length; b++) { const q = this.bars[b]!; if (q.on) { q.on = false; q.e.style.display = 'none'; } }
+    for (; a < this.warns.length; a++) this.warns[a]!.style.display = 'none';
+    this.lock.style.display = locked ? 'block' : 'none';
+  }
+}
