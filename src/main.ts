@@ -28,6 +28,8 @@ import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 import { TalkBox } from './ui/talk';
 import { Vfx } from './vfx/vfx';
+import { PHONE } from './core/device';
+import { Thumbs } from './ui/thumbs';
 import { Arrival } from './story/arrival';
 import { RESTS } from './story/rests';
 import { sceneMusic, type Mood } from './audio/score';
@@ -88,7 +90,8 @@ async function boot() {
   };
 
   const arrival = new Arrival(document.querySelector('#arrive')!);
-  const input = new Input(canvas, () => save.bindings, () => save.settings);
+  const input = new Input(canvas, () => save.bindings, () => save.settings), thumbs = new Thumbs(document.querySelector('#touch')!, input.touch);
+  document.body.classList.toggle('touch', input.device === 'touch');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
@@ -103,7 +106,7 @@ async function boot() {
   // --- quality and dynamic resolution ---
   let scale = 1;
   const resize = () => {
-    const w = innerWidth, h = innerHeight, cap = save.settings.quality === 'high' ? 1.5 : 1;
+    const w = innerWidth, h = innerHeight, high = save.settings.quality === 'high', cap = PHONE ? (high ? 2 : 1.5) : high ? 1.5 : 1;
     const ratio = Math.min(devicePixelRatio, cap) * scale, cam = L.rig.camera;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio); composer.setSize(w, h);
@@ -117,13 +120,18 @@ async function boot() {
     rig.shakeScale = s.shake; hud.showNumbers = s.damageNumbers; hud.device = input.device; hud.refreshKeys(); audio.applyVolumes(); resize(); writeSave(save);
   };
   addEventListener('resize', resize);
+  // Phones report the new size late when they are turned.
+  addEventListener('orientationchange', () => { setTimeout(resize, 120); setTimeout(resize, 450); });
 
   // --- flow ---
   let playing = false, intro = true, travelling = false;
   const arriveBanner = () => {
     const { hud, sim } = L; hud.say(sim.objective === 'lit' ? 'Welcome back' : 'Lantern Meadow', sim.objective === 'lit' ? 'The lantern kept your spot warm.' : TEXT.intro, 5);
   };
+  /** Where the phone allows it, the whole screen, held sideways. iPhones do not, and neither do some embedded pages. */
+  const wide = () => { if (input.device !== 'touch' || !PHONE || document.fullscreenElement) return; try { void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {}); } catch { /* not here */ } };
   const play = () => {
+    wide();
     playing = input.playing = true; menu.close(); L.hud.setVisible(!intro && !arrival.on); input.clear(); audio.unlock(); input.grab(); canvas.focus({ preventScroll: true });
     if (intro) { if (L.story) arrival.begin(L.story.s, { short: false, lead: 1.1, walk: false, film: L.story.step.do === 'film' }); else { intro = false; L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); arriveBanner(); } }
   };
@@ -132,7 +140,7 @@ async function boot() {
   input.onLoadout = openLoadout;
   menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; writeSave(save); };
   input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
-  input.onDevice = () => { L.hud.device = input.device; L.hud.refreshKeys(); };
+  input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); L.hud.device = input.device; L.hud.refreshKeys(); };
   input.onFirstGesture = () => { audio.unlock(); menu.wake(); };
   menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
   menu.onReset = () => { const f = freshSave(); save.progress = f.progress; save.story = f.story; writeSave(save); location.reload(); };
@@ -213,6 +221,12 @@ async function boot() {
   let manual = false, debugView: ((c: THREE.Camera) => void) | null = null;
   const face = new THREE.Vector3(), pos = new THREE.Vector3(), lockPos = new THREE.Vector3(); const camp: boolean[] = [];
   let last = performance.now(), time = 0, fps = 60, slow = 0, quick = 0;
+  /** On a tall screen the same lens would show a keyhole, so it opens up. The shots themselves are planned as before. */
+  let rise = 0;
+  const fit = (cam: THREE.PerspectiveCamera, dt: number, up: boolean) => {
+    // Held upright, the thumbs cover the bottom half, so everything worth seeing moves above them.
+    rise += ((up && cam.aspect < 0.9 ? 0.15 : 0) - rise) * damp(5, dt); if (rise > 0.002) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * rise, innerWidth, innerHeight);
+    if (cam.aspect >= 1.25) return; const v = cam.fov, k = clamp(1.25 / cam.aspect, 1, 1.6); cam.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(v) / 2) * k)); cam.updateProjectionMatrix(); cam.fov = v; };
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
     if (travelling) { if (!manual) requestAnimationFrame(frame); return; }
@@ -220,7 +234,7 @@ async function boot() {
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
     input.talking = playing && (arrival.on || !!(story?.talk || story?.film));
-    input.poll(dt, rig.yaw, sim.lockEnemy !== null);
+    input.asking = !!story?.talk?.options; input.poll(dt, rig.yaw, sim.lockEnemy !== null);
     menu.pad(input.menuPressed.any);
     const held = input.talk.held;
     if (playing && arrival.on) {
@@ -254,7 +268,7 @@ async function boot() {
       c.position.set(pos.x + Math.sin(t) * 3.4, pos.y + 0.85, pos.z + Math.cos(t) * 3.4);
       c.position.y = Math.max(c.position.y, sim.terrain.heightAt(c.position.x, c.position.z) + 0.5);
       c.lookAt(pos.x, pos.y + 0.98, pos.z);
-      const off = innerWidth > 800 ? -innerWidth * 0.27 : 0; c.setViewOffset(innerWidth, innerHeight, off, 0, innerWidth, innerHeight);
+      const off = innerWidth > innerHeight * 1.25 && innerWidth > 560 ? -innerWidth * 0.27 : 0; c.setViewOffset(innerWidth, innerHeight, off, 0, innerWidth, innerHeight);
     } else {
       if (rig.camera.view) { rig.camera.clearViewOffset(); }
       const k = sim.lockEnemy;
@@ -283,19 +297,20 @@ async function boot() {
     CAMPS.forEach((_, i) => { camp[i] = !showing && sim.objective === 'camps' && !sim.campDone[i]; }); camp.length = CAMPS.length;
     actors?.update(playing || intro ? dt : 0, time, stage);
     if (story && world instanceof PlaceView) world.sail(story.has('ship-gone'), false);
-    debugView?.(rig.camera);
+    debugView?.(rig.camera); fit(rig.camera, dt, input.device === 'touch' && !intro && !arrival.on && !story?.scene);
     world.update(dt, time, stage, rig.camera, camp, sim.objective === 'kindle');
     vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
     rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
     audio.update(mood(dt), dt, time, playing);
     hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : null); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
+    thumbs.update(input.device === 'touch' && playing && !input.talking && !story?.scene && !arrival.on, input.touch.held, sim.lockEnemy !== null);
     bloom.strength = 0.26 * (1 - world.room);
     composer.render(dt);
 
     // Step resolution down after a sustained slow spell; creep back up only when there is headroom.
     if (playing) {
       slow = real > 1 / 50 && real < 0.2 ? slow + dt : Math.max(0, slow - dt * 2); quick = real < 1 / 58 ? quick + dt : 0;
-      if (slow > 1.2 && scale > 0.55) { scale = Math.max(0.55, scale - 0.12); slow = 0; quick = 0; resize(); }
+      if (slow > 1.2 && scale > (PHONE ? 0.65 : 0.55)) { scale = Math.max(PHONE ? 0.65 : 0.55, scale - 0.12); slow = 0; quick = 0; resize(); }
       else if (quick > 12 && scale < 1) { scale = Math.min(1, scale + 0.06); quick = 0; resize(); }
     }
     if (!manual) requestAnimationFrame(frame);

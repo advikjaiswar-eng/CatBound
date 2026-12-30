@@ -1,4 +1,4 @@
-import { ACTION_LABELS, ACTIONS, codeName, DEFAULT_BINDINGS, type Action } from '../data/bindings';
+import { ACTION_LABELS, ACTIONS, codeName, keyName, DEFAULT_BINDINGS, type Action } from '../data/bindings';
 import { TEXT } from '../data/text';
 import { SPELL_IDS, SPELLS, type SpellId } from '../data/spells';
 import { WEAPON_IDS, WEAPONS, type WeaponId } from '../data/weapons';
@@ -10,6 +10,9 @@ type NumKey = 'shake' | 'sensitivity' | 'master' | 'sfx' | 'music';
 const SLIDERS: [NumKey, string, number, number][] = [
   ['shake', 'Screen shake', 0, 1.5], ['sensitivity', 'Look sensitivity', 0.2, 3], ['master', 'Master volume', 0, 1], ['sfx', 'Effects volume', 0, 1], ['music', 'Music volume', 0, 1],
 ];
+
+/** A phone has nothing to rebind, so it gets told what the thumbs do. */
+const THUMBS = `<section><h3>Controls</h3><dl class="thumbs"><dt>Left side</dt><dd>Drag to move. Push further to gallop.</dd><dt>Right side</dt><dd>Drag to look, even from a button.</dd><dt>Attack</dt><dd>Tap for quick swings. Hold to charge. In the air, slam.</dd><dt>Dodge</dt><dd>Roll the way you are moving.</dd><dt>Lock</dt><dd>Keep facing one enemy. Swipe to change which.</dd><dt>Weapon</dt><dd>Tap the picture of it to swap.</dd><dt>Bag</dt><dd>Choose weapons and spells.</dd><dt>In a scene</dt><dd>Tap for the next line. Hold to skip.</dd></dl><div class="row" style="margin-top:12px"><button id="defaults">Reset settings</button></div></section>`;
 
 export class Menu {
   screen: 'title' | 'pause' | 'loadout' | 'none' = 'none';
@@ -28,7 +31,7 @@ export class Menu {
   }
   title() {
     this.screen = 'title'; this.root.className = 'on title';
-    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p class="any">Press any button</p><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length || this.save.story.step.meadow ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
+    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p class="any">${this.input.device === 'touch' ? 'Tap to begin' : 'Press any button'}</p><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length || this.save.story.step.meadow ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
     this.on('play', () => this.onPlay()); this.on('settings', () => this.pause(true));
     // Browsers allow no sound before the first press, and the title is better with its music.
     const box = this.root.querySelector<HTMLElement>('.title-box')!; if (this.woken) box.querySelector<HTMLElement>('#play')!.focus({ preventScroll: true }); else { this.root.classList.add('waiting'); box.inert = true; }
@@ -38,7 +41,7 @@ export class Menu {
   loadout(focus = '#resume') {
     const top = this.screen === 'loadout' ? this.root.querySelector('.panel')?.scrollTop ?? 0 : 0;
     this.screen = 'loadout'; this.root.className = 'on pause';
-    const g = this.save.gear, key = (i: number) => codeName(this.save.bindings[`spell${i + 1}` as Action][this.input.device]);
+    const g = this.save.gear, key = (i: number) => (this.input.device === 'touch' ? String(i + 1) : keyName(this.save.bindings, `spell${i + 1}` as Action, this.input.device));
     this.root.innerHTML = `<div class="panel loadout" role="dialog" aria-label="Weapons and spells"><header><h2>Weapons and spells</h2><div class="row"><button class="main" id="resume">Done</button></div></header>
       <h3>Weapon</h3><div class="cards">${WEAPON_IDS.map((w) => `<button class="card ${g.weapon === w ? 'on' : ''}" aria-pressed="${g.weapon === w}" data-w="${w}">${WEAPON_ICON[w]}<b>${WEAPONS[w].name}<i>${w[0]!.toUpperCase() + w.slice(1)}</i></b><small>${WEAPONS[w].blurb}</small></button>`).join('')}</div>
       <h3>Spells: choose a slot, then a spell</h3><div class="picks">${g.spells.map((q, i) => `<button class="${i === this.slot ? 'on' : ''}" aria-pressed="${i === this.slot}" data-s="${i}">${key(i)} ${SPELL_ICON[q]}</button>`).join('')}</div>
@@ -67,8 +70,8 @@ export class Menu {
       <label class="set">Graphics<select id="set-quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>High</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>Low</option></select></label>
       <p class="note">Resolution drops automatically if the frame rate falls.</p>
       <div class="row" style="margin-top:14px"><button id="progress">Restart adventure</button></div></section>
-      <section><h3>Controls</h3><div class="keys">${ACTIONS.map((a) => `<div>${ACTION_LABELS[a]}<button data-a="${a}" data-d="kb">${codeName(this.save.bindings[a].kb)}</button><button data-a="${a}" data-d="pad">${codeName(this.save.bindings[a].pad)}</button></div>`).join('')}</div>
-      <p class="note">Select a control, then press the new key or button. Left stick moves and right stick looks.</p><div class="row" style="margin-top:12px"><button id="defaults">Reset to defaults</button></div></section></div></div>`;
+      ${this.input.device === 'touch' ? THUMBS : `<section><h3>Controls</h3><div class="keys">${ACTIONS.map((a) => `<div>${ACTION_LABELS[a]}<button data-a="${a}" data-d="kb">${codeName(this.save.bindings[a].kb)}</button><button data-a="${a}" data-d="pad">${codeName(this.save.bindings[a].pad)}</button></div>`).join('')}</div>
+      <p class="note">Select a control, then press the new key or button. Left stick moves and right stick looks.</p><div class="row" style="margin-top:12px"><button id="defaults">Reset to defaults</button></div></section>`}</div></div>`;
     const back = () => (fromTitle ? this.title() : this.onPlay());
     this.on('resume', back);
     for (const [k] of SLIDERS) {
@@ -79,7 +82,7 @@ export class Menu {
     for (const k of ['invertY', 'damageNumbers', 'autoplay'] as const) { const i = this.root.querySelector<HTMLInputElement>(`#set-${k}`)!; i.onchange = () => { s[k] = i.checked; this.onChange(); }; }
     const q = this.root.querySelector<HTMLSelectElement>('#set-quality')!; q.onchange = () => { s.quality = q.value as Settings['quality']; this.onChange(); };
     this.on('defaults', () => { Object.assign(s, DEFAULT_SETTINGS); Object.assign(this.save.bindings, structuredClone(DEFAULT_BINDINGS)); this.onChange(); this.pause(fromTitle); });
-    this.on('progress', (b) => { if (b.dataset.sure) this.onReset(); else { b.dataset.sure = '1'; b.textContent = 'Lose progress? Click again'; } });
+    this.on('progress', (b) => { if (b.dataset.sure) this.onReset(); else { b.dataset.sure = '1'; b.textContent = 'Lose progress? Press again'; } });
     this.root.querySelectorAll<HTMLButtonElement>('.keys button').forEach((b) => {
       b.onclick = () => {
         this.root.querySelectorAll('.wait').forEach((o) => { o.classList.remove('wait'); });

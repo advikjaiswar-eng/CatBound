@@ -23,6 +23,14 @@ export const DEFAULT_BINDINGS: Bindings = {
   swap: { kb: 'KeyX', pad: 'Pad10' }, loadout: { kb: 'KeyI', pad: 'Pad8' },
 };
 
+export type Device = 'kb' | 'pad' | 'touch';
+/** What each button on a phone screen is called. */
+const TOUCH_NAMES: Record<Action, string> = {
+  forward: 'Left side', back: 'Left side', left: 'Left side', right: 'Left side', attack: 'Attack', jump: 'Jump', dodge: 'Dodge', lock: 'Lock', interact: 'Tap',
+  spell1: 'Spell 1', spell2: 'Spell 2', spell3: 'Spell 3', spell4: 'Spell 4', swap: 'Weapon', dazzle: 'Dazzle', veil: 'Veil', lift: 'Lift', loadout: 'Bag', pause: 'Pause',
+};
+export const keyName = (b: Bindings, a: Action, d: Device) => (d === 'touch' ? TOUCH_NAMES[a] : codeName(b[a][d]));
+
 const PAD_NAMES = ['A / Cross', 'B / Circle', 'X / Square', 'Y / Triangle', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home'];
 const KEY_NAMES: Record<string, string> = {
   Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift',

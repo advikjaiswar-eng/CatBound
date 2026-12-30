@@ -1,3 +1,4 @@
+import { PHONE } from '../core/device';
 import { DEFAULT_LOADOUT, SPELL_IDS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { MEADOW_CAMPS as CAMPS, REGION_IDS } from '../data/world';
@@ -13,7 +14,7 @@ export interface Settings {
 export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean; camps: string[] }; gear: { weapon: WeaponId; spells: Loadout }; story: StoryState }
 
 export const DEFAULT_SETTINGS: Settings = {
-  shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: 'high', damageNumbers: true, autoplay: true,
+  shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: PHONE ? 'low' : 'high', damageNumbers: true, autoplay: true,
 };
 const KEY = 'whiskerbound.save';
 export const freshSave = (): SaveData => ({

@@ -51,6 +51,8 @@ export class Audio {
     if (!this.ctx) {
       try { this.ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
       const c = this.ctx;
+      // Otherwise the ringer switch on an iPhone silences the game.
+      const session = (navigator as { audioSession?: { type: string } }).audioSession; if (session) try { session.type = 'playback'; } catch { /* older Safari */ }
       const comp = c.createDynamicsCompressor();
       comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12;
       this.master = c.createGain(); this.sfx = c.createGain(); this.music = c.createGain();
@@ -60,7 +62,8 @@ export class Audio {
       this.score = new Score(c, this.music, this.sfx);
       this.applyVolumes();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // Safari also calls it 'interrupted', after a phone call or a trip to another app.
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   applyVolumes() {

@@ -25,3 +25,14 @@ export const COMMAND_ICON = {
   lift: M('<path d="M20 5 31 17h-6v10H15V17H9Z" fill="#eef7ea" stroke="#2b1d42" stroke-width="3"/><path d="M11 33c6 3 12 3 18 0" stroke="#eef7ea" stroke-width="3"/>'),
 } as const;
 export const PETAL = '<svg viewBox="0 0 30 30"><path d="M15 3c9 6 10 16 0 24C5 19 6 9 15 3Z" fill="#efe6ff" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round"/><path d="M15 12v9" stroke="#b9a5e0" stroke-width="2.5" stroke-linecap="round"/></svg>';
+
+const T = (d: string) => `<svg viewBox="0 0 40 40" fill="none" stroke="#2b1d42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+/** Drawn in ink on paper, so they read at arm's length. */
+export const TOUCH_ICON = {
+  attack: T('<path fill="#dfeaf5" stroke-width="2.6" d="M35 4 33 14 17 29l-6-6L26 6Z"/><path fill="#f0b84a" stroke-width="2.6" d="m7 19 14 14-4 2L5 23Z"/><path d="m10 30-6 6"/>'),
+  jump: T('<path d="M20 30V9M10 18 20 8l10 10M9 35h22"/>'),
+  dodge: T('<path d="M6 13h16M4 21h20M8 29h13M26 11l9 10-9 10"/>'),
+  lock: T('<circle cx="20" cy="20" r="10"/><path d="M20 4v7M20 29v7M4 20h7M29 20h7"/>'),
+  loadout: T('<path d="M9 15h22l3 20H6ZM14 15c0-12 12-12 12 0"/>'),
+  pause: T('<path stroke-width="6" d="M14 10v20M26 10v20"/>'),
+};

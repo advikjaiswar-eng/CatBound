@@ -1,0 +1,21 @@
+import type { Touch } from '../input/touch';
+import { TOUCH_ICON } from './icons';
+
+/** The buttons that are only on a phone. Spells, weapon and Flicker's commands are the usual ones, made big enough to press. */
+export class Thumbs {
+  private readonly ring: HTMLElement; private readonly nub: HTMLElement;
+  constructor(private readonly root: HTMLElement, touch: Touch) {
+    const b = (act: string, name: string) => `<div class="tb b-${act}" data-act="${act}" role="button" aria-label="${name}">${TOUCH_ICON[act as keyof typeof TOUCH_ICON]}<span>${name}</span></div>`;
+    root.innerHTML = `<div class="ring"><i></i></div>${b('attack', 'Attack')}${b('jump', 'Jump')}${b('dodge', 'Dodge')}${b('lock', 'Lock')}${b('loadout', 'Bag')}${b('pause', 'Pause')}`;
+    this.ring = root.querySelector('.ring')!; this.nub = root.querySelector('.ring i')!;
+    touch.onStick = (on, ox, oy, dx, dy, far) => {
+      this.ring.classList.toggle('on', on); this.ring.classList.toggle('far', far); this.ring.style.left = on ? `${ox}px` : ''; this.ring.style.top = on ? `${oy}px` : ''; this.ring.style.bottom = on ? 'auto' : '';
+      this.nub.style.transform = `translate(${dx}px,${dy}px)`;
+    };
+  }
+  private key = '';
+  update(on: boolean, held: ReadonlySet<string>, locked: boolean) {
+    const key = `${on}|${[...held].join()}|${locked}`; if (key === this.key) return; this.key = key; this.root.classList.toggle('on', on);
+    this.root.querySelectorAll<HTMLElement>('.tb').forEach((e) => { const a = e.dataset.act!; e.classList.toggle('down', held.has(a)); e.classList.toggle('set', a === 'lock' && locked); });
+  }
+}

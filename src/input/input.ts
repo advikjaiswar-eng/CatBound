@@ -1,5 +1,7 @@
 import { CAMERA } from '../data/tuning';
-import { ACTIONS, type Action, type Bindings } from '../data/bindings';
+import { ACTIONS, type Action, type Bindings, type Device } from '../data/bindings';
+import { Touch } from './touch';
+import { PHONE } from '../core/device';
 import type { Settings } from '../save/save';
 import { clamp } from '../core/math';
 import { idleIntent, type Intent } from '../player/player';
@@ -16,7 +18,9 @@ export class Input {
   /** Persistent: held state refreshes per frame, edges stay set until a sim tick reads them. */
   readonly intent: Intent = idleIntent();
   lookX = 0; lookY = 0;
-  device: 'kb' | 'pad' = 'kb';
+  device: Device = PHONE ? 'touch' : 'kb';
+  /** A question is open, so a tap on nothing should do nothing. */
+  asking = false; readonly touch: Touch;
   playing = false;
   /** A conversation is open: buttons turn pages instead of swinging swords. */
   talking = false; readonly talk = { go: false, move: 0, pick: -1, /** Seconds the button has stayed down since it was pressed here. */ held: 0 }; private holding = false; private talkArmed = true;
@@ -47,7 +51,9 @@ export class Input {
       this.held.add(e.code); this.pressed.add(e.code);
     });
     addEventListener('keyup', (e) => this.held.delete(e.code));
+    this.touch = new Touch({ playing: () => this.playing, talking: () => this.talking, asking: () => this.asking, touched: () => this.setDevice('touch'), gesture: () => this.onFirstGesture() });
     addEventListener('mousedown', (e) => {
+      if (this.touch.recent) return;
       this.onFirstGesture();
       if (this.capture) { e.preventDefault(); this.finishCapture(`Mouse${e.button}`); return; }
       if (!this.playing) return;
@@ -58,13 +64,13 @@ export class Input {
     addEventListener('mouseup', (e) => this.held.delete(`Mouse${e.button}`));
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
-      if (!this.playing) return;
+      if (!this.playing || this.touch.recent) return;
       this.cursorX = e.clientX / innerWidth; this.cursorY = e.clientY / innerHeight;
       if (!this.locked && !this.freeLook) return;
       // Some drivers report a huge bogus delta right after locking.
       this.mx += clamp(e.movementX, -250, 250); this.my += clamp(e.movementY, -250, 250);
     });
-    addEventListener('blur', () => { this.held.clear(); if (this.playing) this.onPause(); });
+    addEventListener('blur', () => { this.held.clear(); this.touch.clear(); if (this.playing) this.onPause(); });
     document.addEventListener('pointerlockchange', () => {
       if (this.locked) { this.everLocked = true; this.freeLook = false; }
       else if (this.playing && !this.freeLook) this.onPause();
@@ -76,7 +82,7 @@ export class Input {
 
   /** Must be called from a user gesture. */
   grab() {
-    if (this.locked) return;
+    if (this.locked || this.device === 'touch') return;
     try {
       const r = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
       r?.catch(() => this.lockRefused());
@@ -90,10 +96,10 @@ export class Input {
   cancelCapture() { this.capture = null; }
   private finishCapture(code: string) { const c = this.capture; this.capture = null; c?.(code); }
 
-  private setDevice(d: 'kb' | 'pad') { if (d !== this.device) { this.device = d; this.onDevice(); } }
+  private setDevice(d: Device) { if (d !== this.device) { this.device = d; this.onDevice(); } }
 
   clear() {
-    this.held.clear(); this.pressed.clear();
+    this.held.clear(); this.pressed.clear(); this.touch.clear();
     this.mx = this.my = this.lookX = this.lookY = 0;
     Object.assign(this.intent, idleIntent());
   }
@@ -114,11 +120,11 @@ export class Input {
     if (padDown.size || lx || ly || rx || ry) this.setDevice('pad');
     if (this.capture && padDown.size) { this.finishCapture([...padDown][0]!); padDown.clear(); }
 
-    const isHeld = (a: Action) => this.held.has(b[a].kb) || now.has(b[a].pad);
-    const wasPressed = (a: Action) => this.pressed.has(b[a].kb) || padDown.has(b[a].pad);
+    const tc = this.touch, isHeld = (a: Action) => this.held.has(b[a].kb) || now.has(b[a].pad) || tc.held.has(a);
+    const wasPressed = (a: Action) => this.pressed.has(b[a].kb) || padDown.has(b[a].pad) || tc.pressed.has(a);
     this.menuPressed = { any: new Set(padDown) };
-    if (wasPressed('pause')) { this.pressed.clear(); this.onPause(); return; }
-    if (wasPressed('loadout')) { this.pressed.clear(); this.onLoadout(); return; }
+    if (wasPressed('pause')) { this.pressed.clear(); tc.clear(); this.onPause(); return; }
+    if (wasPressed('loadout')) { this.pressed.clear(); tc.clear(); this.onLoadout(); return; }
     if (this.talking) {
       const hit = (...c: string[]) => c.some((k) => this.pressed.has(k) || padDown.has(k));
       const up = ly < -0.6 || hit('KeyW', 'ArrowUp', 'Pad12'), down = ly > 0.6 || hit('KeyS', 'ArrowDown', 'Pad13');
@@ -127,41 +133,45 @@ export class Input {
       this.flick = this.flick * Math.exp(-6 * dt) + (this.locked ? this.my : 0);
       if (Math.abs(this.flick) > 55) { this.talk.move = Math.sign(this.flick); this.flick = 0; }
       this.talkArmed = Math.abs(ly) < 0.3;
-      this.talk.pick = [1, 2, 3, 4, 5].findIndex((n) => hit(`Digit${n}`));
-      this.talk.go = hit('Space', 'Enter', 'Mouse0', 'Pad0', 'Pad2') || wasPressed('interact');
+      this.talk.pick = [1, 2, 3, 4, 5].findIndex((n) => hit(`Digit${n}`)); if (tc.pick >= 0) this.talk.pick = tc.pick;
+      this.talk.go = hit('Space', 'Enter', 'Mouse0', 'Pad0', 'Pad2') || wasPressed('interact') || tc.tap;
       if (this.talk.go) this.holding = true;
-      const down2 = isHeld('interact') || ['Space', 'Enter', 'Mouse0'].some((k) => this.held.has(k)) || now.has('Pad0') || now.has('Pad2');
+      const down2 = isHeld('interact') || ['Space', 'Enter', 'Mouse0'].some((k) => this.held.has(k)) || now.has('Pad0') || now.has('Pad2') || tc.resting;
       this.holding &&= down2; this.talk.held = this.holding ? this.talk.held + dt : 0;
-      this.pressed.clear(); this.mx = this.my = this.lookX = this.lookY = 0; Object.assign(this.intent, idleIntent()); return;
+      this.pressed.clear(); tc.spent(); this.mx = this.my = this.lookX = this.lookY = 0; Object.assign(this.intent, idleIntent()); return;
     }
     this.holding = false; this.talk.held = 0;
-    if (!this.playing) { this.pressed.clear(); this.mx = this.my = 0; return; }
+    if (!this.playing) { this.pressed.clear(); tc.spent(); this.mx = this.my = 0; return; }
 
-    let x = lx + Number(isHeld('right')) - Number(isHeld('left'));
-    let y = -ly + Number(isHeld('forward')) - Number(isHeld('back'));
+    let x = lx + Number(isHeld('right')) - Number(isHeld('left')) + tc.x;
+    let y = -ly + Number(isHeld('forward')) - Number(isHeld('back')) - tc.y;
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
     // Camera space to world space. Screen right is (-cos yaw, sin yaw).
     const sn = Math.sin(camYaw), cs = Math.cos(camYaw), i = this.intent;
     i.moveX = sn * y - cs * x; i.moveZ = cs * y + sn * x;
     i.camYaw = camYaw;
-    i.attackHeld = isHeld('attack'); i.gallopHeld = isHeld('dodge');
+    i.attackHeld = isHeld('attack'); i.gallopHeld = isHeld('dodge') || tc.gallop;
     i.attackPressed ||= wasPressed('attack'); i.jumpPressed ||= wasPressed('jump');
     i.dodgePressed ||= wasPressed('dodge'); i.interactPressed ||= wasPressed('interact');
     i.lockPressed ||= wasPressed('lock');
     i.swapPressed ||= wasPressed('swap');
     (['spell1', 'spell2', 'spell3', 'spell4'] as const).forEach((a, k) => { if (wasPressed(a)) i.castSlot = k; });
     (['dazzle', 'veil', 'lift'] as const).forEach((a, k) => { if (wasPressed(a)) i.command = k; });
-    this.pressed.clear();
+    // A thumb crosses a small screen in a short swipe, so the smaller the screen the more each pixel turns.
+    const gain = clamp(1150 / Math.min(innerWidth, innerHeight), 1.4, 3.2); this.mx += tc.lookX * gain; this.my += tc.lookY * gain * 0.8;
+    const lean = this.device === 'touch' && !tc.looking && !lockedOn ? tc.x : 0;
+    this.pressed.clear(); tc.spent();
 
-    if (this.freeLook && !this.locked) {
+    if (this.freeLook && !this.locked && this.device === 'kb') {
       const edge = (c: number) => (c < 0.06 ? -1 : c > 0.94 ? 1 : 0);
       this.mx += edge(this.cursorX) * 900 * dt; this.my += edge(this.cursorY) * 350 * dt;
     }
     const inv = s.invertY ? -1 : 1;
     const curve = (v: number) => v * Math.abs(v) ** 0.6;
     const turn = this.mx * CAMERA.mouseSens * s.sensitivity + curve(rx) * CAMERA.stickSens * s.sensitivity * dt;
-    this.lookX = turn;
+    // Nobody has a third thumb: running sideways brings the camera round by itself.
+    this.lookX = turn + lean * Math.abs(lean) * 0.85 * dt;
     this.lookY = (this.my * CAMERA.mouseSens * s.sensitivity + curve(ry) * CAMERA.stickSens * 0.7 * s.sensitivity * dt) * inv;
     // While locked on, a flick of the mouse or stick changes target.
     if (lockedOn) {

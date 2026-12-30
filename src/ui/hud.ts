@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { codeName, type Action, type Bindings } from '../data/bindings';
+import { keyName, type Action, type Bindings, type Device } from '../data/bindings';
 import { TEXT } from '../data/text';
 import { CAMPS, MAP } from '../data/world';
 import { COMMAND_INFO, COMMANDS } from '../story/flicker';
@@ -27,7 +27,7 @@ export class Hud {
   /** What the story adds to the screen. Null in the bare game. */
   story: Story | null = null;
   private readonly petals: HTMLElement; private readonly boss: HTMLElement; private readonly bossFill: HTMLElement; private readonly pins: { e: HTMLElement; d: HTMLElement }[] = []; private readonly barkEl: HTMLElement; private barkT = 0; private readonly moth: HTMLElement; private mothSlots: { e: HTMLElement; cd: HTMLElement; k: number }[] = []; private mothKey = ''; private lastPetals = -1; private readonly tide: HTMLElement; private lastTide = '';
-  showNumbers = true; device: 'kb' | 'pad' = 'kb';
+  showNumbers = true; device: Device = 'kb';
 
   constructor(private readonly root: HTMLElement, private readonly sim: Sim, private readonly rig: CameraRig, private readonly binds: () => Bindings) {
     this.vig = el('div', 'vig', root); this.zen = el('div', 'zen', root);
@@ -46,10 +46,10 @@ export class Hud {
   }
 
   setVisible(v: boolean) { this.root.classList.toggle('off', !v); }
-  private key(a: Action) { return `<kbd>${codeName(this.binds()[a][this.device])}</kbd>`; }
+  private key(a: Action) { return `<kbd>${keyName(this.binds(), a, this.device)}</kbd>`; }
   refreshKeys() {
     const move = this.device === 'pad' ? '<kbd>Left stick</kbd>' : ['forward', 'left', 'back', 'right'].map((a) => this.key(a as Action)).join('');
-    this.hint.innerHTML = [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`].map((s) => `<span>${s}</span>`).join('');
+    this.hint.innerHTML = this.device === 'touch' ? '<span>Left thumb moves. Push further to gallop.</span><span>Right thumb looks around.</span><span>Hold Attack to charge it.</span>' : [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`].map((s) => `<span>${s}</span>`).join('');
     this.lastPrompt = ''; this.gearKey = this.mothKey = '';
   }
   /** Said without stopping anything. */
@@ -57,7 +57,7 @@ export class Hud {
   hush() { this.barkT = 0; this.barkEl.classList.remove('on'); }
   private buildGear() {
     const p = this.sim.player;
-    this.gear.innerHTML = `<div class="wpn">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}</div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${SPELLS[id].mana}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
+    this.gear.innerHTML = `<div class="wpn" data-act="swap">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}</div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" data-act="spell${i + 1}" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${SPELLS[id].mana}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
     this.slots = [...this.gear.querySelectorAll<HTMLElement>('.slot')].map((e, i) => ({ e, cd: e.querySelector('u')!, id: p.loadout[i]!, k: -1, poor: false }));
   }
   say(title: string, sub = '', time = 3) {
@@ -104,7 +104,7 @@ export class Hud {
       q.e.style.display = d < 3 ? 'none' : 'block'; q.e.style.transform = `translate(${x}px,${Y}px)`; q.d.textContent = `${Math.round(d)} m`;
     });
     const sea = MAP?.sea, t = sea && sea.high > sea.low && p.z > 2 ? (s.tideRising ? 'The tide is coming in' : s.sea < sea.low + 0.05 ? `Low tide for ${Math.ceil(s.tideIn)} s` : 'High tide. Wait for it to turn') : ''; if (t !== this.lastTide) this.tide.textContent = this.lastTide = t; this.tide.classList.toggle('soon', s.tideRising || s.tideIn < 12 && s.sea < 0);
-    const f = s.flicker, mk = String(f.known); if (mk !== this.mothKey) { this.mothKey = mk; this.moth.innerHTML = COMMANDS.slice(0, f.known).map((c) => `<div class="slot">${COMMAND_ICON[c]}<u></u>${this.key(c)}</div>`).join(''); this.mothSlots = [...this.moth.querySelectorAll<HTMLElement>('.slot')].map((e) => ({ e, cd: e.querySelector('u')!, k: -1 })); }
+    const f = s.flicker, mk = String(f.known); if (mk !== this.mothKey) { this.mothKey = mk; this.moth.innerHTML = COMMANDS.slice(0, f.known).map((c) => `<div class="slot" data-act="${c}">${COMMAND_ICON[c]}<u></u>${this.key(c)}</div>`).join(''); this.mothSlots = [...this.moth.querySelectorAll<HTMLElement>('.slot')].map((e) => ({ e, cd: e.querySelector('u')!, k: -1 })); }
     this.mothSlots.forEach((q, i) => { const c = COMMANDS[i]!, k = Math.ceil((f.cooldown[c] / (COMMAND_INFO[c].cooldown * f.haste)) * 60) / 60; if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.2 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; } q.e.classList.toggle('armed', c === 'veil' && f.veilT > 0); });
   }
 
@@ -126,8 +126,8 @@ export class Hud {
     const g = st ? st.goal : s.objective === 'camps' ? TEXT.camps(CAMPS.length - s.campsLeft) : TEXT[s.objective];
     if (g !== this.lastGoal) this.goal.textContent = this.lastGoal = g;
     const pr = s.canKindle ? `${this.key('interact')} ${TEXT.kindlePrompt}` : st && !st.talk && (st.prompt || st.refusal) ? (st.listening > 0 ? `Listening ${'.'.repeat(1 + Math.floor(st.listening * 3))}` : st.refusal || `${this.key('interact')} ${st.prompt}`) : '';
-    if (pr !== this.lastPrompt) { this.lastPrompt = pr; if (pr) this.prompt.innerHTML = pr; this.prompt.style.opacity = pr ? '1' : '0'; }
-    this.hintT -= dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
+    if (pr !== this.lastPrompt) { this.lastPrompt = pr; if (pr) this.prompt.innerHTML = pr; this.prompt.style.opacity = pr ? '1' : '0'; if (pr.startsWith('<kbd>')) this.prompt.dataset.act = 'interact'; else delete this.prompt.dataset.act; }
+    this.hintT -= this.device === 'touch' && MAP ? 99 : dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.banner.classList.remove('on'); }
     this.hurtT = Math.max(0, this.hurtT - dt * 2.4); this.zenT = s.enemyScale < 1 ? 1 : Math.max(0, this.zenT - dt * 5);
     const low = p.alive && p.hp < 30 ? 0.35 + 0.12 * Math.sin(s.time * 6) : 0;

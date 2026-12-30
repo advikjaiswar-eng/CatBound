@@ -1,4 +1,5 @@
 import type { RegionId } from '../data/world';
+import { PHONE } from '../core/device';
 import lengths from './score.json';
 
 export type Piece = keyof typeof lengths;
@@ -63,7 +64,7 @@ export class Score {
   update(m: Mood) {
     const t = this.ctx.currentTime; this.fade(this.bus, m.still ? 0.45 : 1, 0.8); this.soft.frequency.setTargetAtTime(m.still ? 700 : m.faint ? 1500 : 18000, t, 0.25);
     // --- one piece at a time
-    if (this.over && this.over.name !== m.over) { const o = this.over; this.over = null; this.fade(o.g, 0, 2.2); this.stop(o.live, 3.2); }
+    if (this.over && this.over.name !== m.over) { const o = this.over; this.over = null; if (PHONE) { this.cache.delete(o.name); this.got.delete(o.name); } this.fade(o.g, 0, 2.2); this.stop(o.live, 3.2); }
     if (m.over && !this.over) {
       const b = this.got.get(m.over); if (!b) void this.load(m.over);
       else { const g = this.ctx.createGain(), from = m.from ?? 0; g.gain.value = from > 0.3 || LOOPS.has(m.over) ? 0 : 1; g.connect(this.one); this.over = { name: m.over, g, next: t + 0.03 + lengths[m.over] - from, live: [this.start(b, t + 0.03, g, m.over, from)] }; }
@@ -75,7 +76,7 @@ export class Score {
     // --- the place itself
     if (this.layers?.region !== m.region) {
       if (this.layers) { const l = this.layers; for (const g of Object.values(l.g)) this.fade(g, 0, 1.2); this.stop(l.live, 2); this.layers = null; }
-      this.forget((n) => n.startsWith('s_') || n.startsWith('amb-') || n.startsWith(m.region) || n === `a_${m.region}` || n === m.over || ['boss', 'rest', 'tender', 'sorrow', 'unease', 'wonder'].includes(n));
+      this.forget((n) => n.startsWith('s_') || n.startsWith('amb-') || n.startsWith(m.region) || n === `a_${m.region}` || n === m.over || !PHONE && ['boss', 'rest', 'tender', 'sorrow', 'unease', 'wonder'].includes(n));
       const names = (['bed', 'lead', 'fight'] as const).map((k) => `${m.region}-${k}` as Piece), b = names.map((n) => this.got.get(n));
       if (b.some((q) => !q)) { for (const n of names) void this.load(n); if (m.over === null || m.over !== 'menu') for (const n of ['s_place', 's_clear', 's_find', 's_done', 's_death', 's_wake', 's_warn', 's_lit', 's_blaze', 's_ember', 's_shade', 's_win']) void this.load(n); }
       else { const mk = () => { const g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.land); return g; }; this.layers = { region: m.region, g: { bed: mk(), lead: mk(), fight: mk() }, next: Math.max(t + 0.05, this.quietUntil - 0.6), round: -1, live: [] }; }
