@@ -4,3 +4,4 @@ dist
 dist-single
 *.zip
 __pycache__/
+dist-room

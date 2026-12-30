@@ -94,7 +94,7 @@ class Rings {
 }
 
 /** Blade ribbon built from the sword's recent positions. */
-class Trail {
+export class Trail {
   private readonly N = 18; private readonly hist: { t: THREE.Vector3; b: THREE.Vector3; age: number }[] = [];
   private readonly pos = new THREE.BufferAttribute(new Float32Array(18 * 6), 3); private readonly al = new THREE.BufferAttribute(new Float32Array(18 * 4), 2);
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private last = new THREE.Vector3(); private lastB = new THREE.Vector3(); private on = false;

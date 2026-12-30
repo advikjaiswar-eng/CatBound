@@ -85,3 +85,14 @@ may reveal. It spoils everything.
 `STYLE.md` holds the style rules and `AUDIT.md` the findings behind them. Sculpts are built by `tools/sculpt`
 and sounds are cut by `tools/sound/cut.py`. The score is written in `tools/sound/score.py` and played on recorded instruments by `band.py`;
 `src/audio/score.ts` decides what plays. Nothing in the game is synthesised. Recordings and textures are all CC0, listed in `SOUND-CREDITS.md`.
+
+## Combat rebuild: the test room
+
+The new combat lives in `src/duel/` and on its own page, `combat.html`. The story game does not use it yet.
+
+- `npm run dev`, then open `/combat.html`. `npm run build:room` makes one file, `dist-room/combat.html`.
+- `pose.ts` holds one set of poses that both the fight and the picture read, `duel.ts` the fight itself, `wick.ts` and `keeper.ts` every number.
+- `tests/duel.test.ts` checks parry windows, cancels, equal results at 30, 60 and 144 frames a second, and five kinds of button mashing.
+- `node tools/audit/duel.cjs measure | keys | page | sheet <move> <out.jpg>` looks at the drawn result.
+
+The lamp-keeper's body and the yard are modelled in code, written by an AI. Every sound is a recording already listed in `SOUND-CREDITS.md`.

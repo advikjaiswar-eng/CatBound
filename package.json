@@ -9,6 +9,7 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "build:single": "tsc --noEmit && vite build --mode single",
+    "build:room": "tsc --noEmit && vite build --mode room",
     "preview": "vite preview"
   },
   "dependencies": {
