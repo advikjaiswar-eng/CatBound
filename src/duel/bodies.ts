@@ -8,6 +8,7 @@ import { angleDelta, clamp, damp, lerp, smooth } from '../core/math';
 import { wind } from './air';
 import { Chain, Ribbon, Tube } from '../player/cloth';
 import { Limb, type LimbLook } from '../player/limb';
+import { Drape } from './drape';
 import type { Duel, Keeper, Wick } from './duel';
 import type { Foot } from './feet';
 import { KEEPER } from './keeper';
@@ -50,7 +51,7 @@ const COAT = new THREE.Color(0x5e6c9c), BAR = new THREE.Color(0x2c3460), LINEN =
 /** The same cat as in the story, moved by the fight's own poses. */
 export class WickView extends Figure {
   private readonly n: Record<string, THREE.Object3D>; readonly sword: THREE.Object3D; private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
-  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private blink = 2; /** White for an instant when struck. */ flash = 0;
+  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Drape; private readonly thighs: THREE.Vector4[]; private blink = 2; /** White for an instant when struck. */ flash = 0;
   constructor(scene: THREE.Scene, private readonly me: Wick) {
     super(scene, me, 1.25); const model = assets.create('hero'); this.sword = assets.create('sword'); this.fx = [personalise(model, false), personalise(this.sword, false)];
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)]));
@@ -58,8 +59,11 @@ export class WickView extends Figure {
     const skin = keep(craft({ rest: true })), hair = keep(fur(0.022, 0.4, true)), c = new THREE.Color(), bars = (t: number, k: number) => c.copy(COAT).lerp(BAR, smooth(0.1, 0.6, Math.sin(t * k)) * 0.8);
     const furry = (m: THREE.Mesh) => { const h = furMesh(m, hair); h.frustumCulled = false; m.add(h); };
     const sleeve: LimbLook = { r0: 0.074, r1: 0.05, bend: 0.4, pole: V(0, -0.35, -0.9), layer: (t) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t) => (t < 0.62 ? c.copy(LINEN).lerp(HEM, smooth(0.4, 0.62, t) * 0.8).multiplyScalar(0.92 + 0.08 * Math.cos(t * 26)) : bars(t, 40)) };
-    const leg: LimbLook = { r0: 0.094, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t) => bars(t, 22) };
-    for (const [from, to, look] of [[V(0.17, 0.66, 0), 'handL', sleeve], [V(-0.17, 0.66, 0), 'handR', sleeve], [V(0.105, 0.36, 0), 'footL', leg], [V(-0.105, 0.36, 0), 'footR', leg]] as const) { const limb = new Limb(look, skin); if (look === leg) furry(limb.mesh); model.add(limb.mesh); this.limbs.push({ limb, from, hand: look === sleeve, to: this.n[to]! }); }
+    const leg: LimbLook = { r0: 0.09, tuck: 0.5, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t) => bars(t, 22) };
+    for (const [from, to, look] of [[V(0.17, 0.66, 0), 'handL', sleeve], [V(-0.17, 0.66, 0), 'handR', sleeve], [V(0.08, 0.36, 0), 'footL', leg], [V(-0.08, 0.36, 0), 'footR', leg]] as const) { const limb = new Limb(look, skin); if (look === leg) furry(limb.mesh); model.add(limb.mesh); this.limbs.push({ limb, from, hand: look === sleeve, to: this.n[to]! }); }
+    // His tunic goes round his knees. The leg's fur stands a little off the leg, so the cloth stands further off still.
+    const torso = this.n.torso as THREE.Mesh, y = torso.position.y; this.tunic = new Drape(torso.geometry, { top: 0.43 - y, drop: 0.13, radius: (d) => 0.182 + d * 0.14, wide: 1, deep: 1.05, clear: 0.02, give: 0.16 });
+    torso.geometry = this.tunic.geometry; torso.material = keep(craft({ rest: true })); torso.frustumCulled = false; this.thighs = this.limbs.flatMap((l) => (l.hand ? [] : l.limb.line.slice(0, 8)));
     this.tail = new Tube(new Chain(12, 0.075, 2.1), (t) => lerp(0.046, 0.05, t) * (t > 0.99 ? 0.3 : t > 0.9 ? 0.8 : 1), skin, (t) => (t > 0.86 ? c.copy(BAR) : bars(t, 34)), [LAYER.fur / 16, 0.95, 0, 0.9]); furry(this.tail.mesh);
     const cloth = keep(craft({ rest: true, doubleSide: true })), dye = (t: number) => c.copy(MADDER).lerp(MADDER_WORN, 0.35 + 0.65 * t), w: [number, number, number, number] = [LAYER.knit / 16, 1, 0, 1];
     this.scarf = [new Ribbon(new Chain(10, 0.1, 0.25), 0.15, cloth, dye, w), new Ribbon(new Chain(7, 0.095, 0.25), 0.13, cloth, dye, w)];
@@ -81,6 +85,7 @@ export class WickView extends Figure {
       const from = this.a.copy(l.from).applyMatrix4(body.matrix), to = this.b.copy(l.to.position); to.y += l.hand ? 0.05 : 0.12;
       if (l.hand) to.addScaledVector(this.c.copy(to).sub(from).normalize(), 0.01); else to.z -= 0.025; l.limb.update(from, to);
     }
+    n.torso!.updateMatrix(); this.tunic.update(this.m.multiplyMatrices(body.matrix, n.torso!.matrix).invert(), this.thighs);
     this.root.updateMatrixWorld(true); this.tip.set(0, WICK.blade[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, WICK.blade[0], 0); this.sword.localToWorld(this.base);
     // Cloth follows, always a little late.
     const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4;
@@ -94,10 +99,12 @@ const IRON = 0x6a7280, IRON_LIT = 0x868f9e, WAX = 0x3c4a3d, WAX_DARK = 0x29332d,
 const lathe = (pts: [number, number][], seg = 22) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 
 /** A stooped man in a waxed coat and patched iron, with a snuffer on a pole. A stand-in for the real one, not the real one. */
+/** How wide the skirt of his coat is, this far below the belt. */
+const FLARE = (d: number) => (d < 0.2 ? lerp(0.255, 0.29, d / 0.2) : d < 0.42 ? lerp(0.29, 0.34, (d - 0.2) / 0.22) : lerp(0.34, 0.41, (d - 0.42) / 0.21));
 export class KeeperView extends Figure {
   private readonly body = new THREE.Group(); private readonly head = new THREE.Group(); private readonly skirt = new THREE.Group(); readonly pole = new THREE.Group(); private readonly boots: THREE.Mesh[]; private readonly gloves: THREE.Mesh[];
   /** The torn cloth at his neck, which hangs in the world and not on him. */ get cloth() { return this.rag.mesh; }
-  private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean }[] = []; private readonly rag: Ribbon; private readonly mats: CraftMaterial[] = []; private skX = 0; private skZ = 0; private svX = 0; private svZ = 0; flash = 0;
+  private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean }[] = []; private readonly rag: Ribbon; private readonly drape: Drape; private readonly legs: THREE.Vector4[]; private readonly shafts = Array.from({ length: 6 }, () => new THREE.Vector4()); private readonly mats: CraftMaterial[] = []; private skX = 0; private skZ = 0; private svX = 0; private svZ = 0; flash = 0;
   constructor(scene: THREE.Scene, private readonly me: Keeper) {
     super(scene, me, 2.3); const mat = (layer: number, rough: number, metal: number, relief: number, two = false, more: CraftOptions = {}) => { const m = craft({ surf: [layer, rough, metal, relief], doubleSide: two, ...more }); this.mats.push(m); return m; };
     // Waxed cloth is smooth and takes a soft shine. Leather is dry and creased. Iron is dull, and only its worn places catch the light.
@@ -118,7 +125,10 @@ export class KeeperView extends Figure {
     add(this.head, new Shape().ball(0x17131c, 0.022, { p: [0.06, 0.125, 0.158] }, 8).ball(0x17131c, 0.022, { p: [-0.06, 0.125, 0.158] }, 8), wax);
     add(this.head, new Shape().add(lathe([[0.36, 0.13], [0.345, 0.155], [0.2, 0.21], [0.165, 0.25], [0.15, 0.36], [0.1, 0.42], [0, 0.43]], 24), IRON, { r: [0.12, 0, -0.05] }).ring(TIN, 0.352, 0.014, { p: [0, 0.142, 0], r: [Math.PI / 2 + 0.12, -0.05, 0] }).box(IRON_LIT, 0.1, 0.09, 0.012, { p: [0.09, 0.31, 0.12], r: [-0.12, 0.55, 0.2] }), iron);
     this.head.position.set(0, 1.78, 0.07); this.body.add(this.head);
-    const hem = new Shape().add(lathe([[0.255, 0], [0.29, -0.2], [0.34, -0.42], [0.41, -0.63], [0.4, -0.64], [0.3, -0.3]], 26), WAX, { s: [1.02, 1, 0.9] }).box(WAX_PATCH, 0.19, 0.2, 0.02, { p: [-0.16, -0.38, 0.262], r: [-0.2, -0.4, -0.1] }); add(this.skirt, hem, wax); this.root.add(this.skirt);
+    // The skirt of the coat goes round his knees, so it is cut finer than the rest, and its pattern is pinned to the cloth.
+    const cut: [number, number][] = []; for (let i = 0; i <= 16; i++) cut.push([FLARE((i / 16) * 0.63), (i / 16) * -0.63]); for (let i = 0; i <= 8; i++) cut.push([FLARE(0.63 - (i / 8) * 0.33) - 0.012, -0.635 + (i / 8) * 0.33]);
+    this.drape = new Drape(new Shape().add(lathe(cut, 64), WAX, { s: [1.02, 1, 0.9] }).box(WAX_PATCH, 0.19, 0.2, 0.02, { p: [-0.16, -0.38, 0.262], r: [-0.2, -0.4, -0.1] }).geometry(), { top: 0, drop: 0.63, radius: FLARE, wide: 1.02, deep: 0.9, clear: 0.014, give: 0.7 });
+    const hem = new THREE.Mesh(this.drape.geometry, mat(LAYER.linen, 0.6, 0, 1.1, true, { key: 'folds', fragment: folds, rest: true })); hem.castShadow = hem.receiveShadow = true; hem.frustumCulled = false; this.skirt.add(hem); this.root.add(this.skirt);
     // The pole: snuffer at one end, an iron foot at the other.
     add(this.pole, new Shape().tube(WOOD, 0.027, 0.031, 2.35, { p: [0, 0.13, 0] }, 10).ring(STRAP, 0.031, 0.012, { r: [Math.PI / 2, 0, 0], p: [0, 0.12, 0] }).ring(STRAP, 0.031, 0.012, { r: [Math.PI / 2, 0, 0], p: [0, -0.1, 0] }), wood);
     const bell = new Shape().add(lathe([[0.04, 1.14], [0.075, 1.17], [0.1, 1.27], [0.125, 1.45], [0.165, 1.62], [0.215, 1.74], [0.225, 1.78], [0.2, 1.78], [0.15, 1.62], [0.1, 1.4], [0, 1.32]], 22), IRON).ring(TIN, 0.21, 0.018, { p: [0, 1.755, 0], r: [Math.PI / 2, 0, 0] }).ring(TIN, 0.115, 0.012, { p: [0, 1.37, 0], r: [Math.PI / 2, 0, 0] }).cone(IRON, 0.04, 0.16, { p: [0, -1.08, 0], r: [Math.PI, 0, 0] }, 8).ring(IRON_LIT, 0.035, 0.012, { p: [0, 1.12, 0], r: [Math.PI / 2, 0, 0] });
@@ -126,8 +136,9 @@ export class KeeperView extends Figure {
     const glove = () => add(this.root, new Shape().ball(STRAP, 0.075, { s: [1, 1.1, 1] }, 12).tube(WAX_DARK, 0.07, 0.085, 0.09, { p: [0, 0.07, 0] }, 12), hide); this.gloves = [glove(), glove()];
     const boot = () => add(this.root, new Shape().ball(STRAP, 0.11, { p: [0, 0.08, 0.09], s: [0.95, 0.75, 1.5] }, 14).tube(STRAP, 0.085, 0.1, 0.24, { p: [0, 0.18, 0] }, 12).box(IRON, 0.14, 0.05, 0.1, { p: [0, 0.075, 0.2] }).ring(IRON, 0.092, 0.018, { p: [0, 0.28, 0], r: [Math.PI / 2, 0, 0] }), hide); this.boots = [boot(), boot()];
     this.root.add(this.body); const c = new THREE.Color(), skin = craft({ rest: true }); this.mats.push(skin);
-    const arm: LimbLook = { r0: 0.115, r1: 0.075, bend: 0.82, pole: V(0, -0.55, -0.7), layer: () => LAYER.leather, colors: (t) => c.set(WAX).multiplyScalar(0.9 + 0.12 * Math.cos(t * 30)) }, leg: LimbLook = { r0: 0.13, r1: 0.085, bend: 0.8, pole: V(0, 0.1, 0.95), layer: () => LAYER.linen, colors: (t) => c.set(0x3a3548).multiplyScalar(0.95 + 0.1 * Math.cos(t * 22)) };
-    for (const [from, look] of [[V(0.31, 1.52, 0), arm], [V(-0.31, 1.52, 0), arm], [V(0.13, 0.9, 0), leg], [V(-0.13, 0.9, 0), leg]] as const) { const limb = new Limb(look, skin); this.root.add(limb.mesh); this.limbs.push({ limb, from, hand: look === arm }); }
+    const arm: LimbLook = { r0: 0.115, r1: 0.075, bend: 0.82, pole: V(0, -0.55, -0.7), layer: () => LAYER.leather, colors: (t) => c.set(WAX).multiplyScalar(0.9 + 0.12 * Math.cos(t * 30)) }, leg: LimbLook = { r0: 0.13, tuck: 0.35, r1: 0.085, bend: 0.8, pole: V(0, 0.1, 0.95), layer: () => LAYER.linen, colors: (t) => c.set(0x3a3548).multiplyScalar(0.95 + 0.1 * Math.cos(t * 22)) };
+    for (const [from, look] of [[V(0.31, 1.52, 0), arm], [V(-0.31, 1.52, 0), arm], [V(0.12, 0.9, 0), leg], [V(-0.12, 0.9, 0), leg]] as const) { const limb = new Limb(look, skin); this.root.add(limb.mesh); this.limbs.push({ limb, from, hand: look === arm }); }
+    this.legs = [...this.limbs.flatMap((l) => (l.hand ? [] : l.limb.line)), ...this.shafts];
     const cloth = craft({ rest: true, doubleSide: true }); this.mats.push(cloth); this.rag = new Ribbon(new Chain(9, 0.12, 0.2), 0.2, cloth, (t) => c.set(BONE).lerp(new THREE.Color(0xa89468), t), [LAYER.linen / 16, 1, 0, 1]); scene.add(this.rag.mesh);
   }
   update(k: number, dt: number, time: number) {
@@ -145,6 +156,8 @@ export class KeeperView extends Figure {
     const h = Math.min(dt, 1 / 30), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), lx = cs * this.speedX - sn * this.speedZ, lz = sn * this.speedX + cs * this.speedZ, fl = Math.sin(time * 4.3) * 0.025 * wind.k, wx = clamp(lz * 0.09 - p.lean * 0.12 - (sn * wind.x + cs * wind.z) * 0.09 + fl, -0.4, 0.4), wz = clamp(-lx * 0.09 + (cs * wind.x - sn * wind.z) * 0.09 + fl, -0.35, 0.35);
     this.svX += ((wx - this.skX) * 90 - this.svX * 9) * h; this.svZ += ((wz - this.skZ) * 90 - this.svZ * 9) * h; this.skX += this.svX * h; this.skZ += this.svZ * h;
     this.skirt.position.set(p.px, p.py + 1.0, p.pz); this.skirt.rotation.set(this.skX + 0.06, p.twist * 0.4, this.skZ);
+    // A foot in the air tips its boot, and the top of the boot goes with it.
+    this.boots.forEach((o) => o.updateMatrix()); this.shafts.forEach((q, i) => { const o = this.a.set(0, 0.1 + (i >> 1) * 0.09, 0).applyMatrix4(this.boots[i % 2]!.matrix); q.set(o.x, o.y, o.z, 0.115); }); this.skirt.updateMatrix(); this.drape.update(this.m.copy(this.skirt.matrix).invert(), this.legs);
     this.root.updateMatrixWorld(true); this.tip.set(0, KEEPER.blade[1], 0); this.pole.localToWorld(this.tip); this.base.set(0, 1.15, 0); this.pole.localToWorld(this.base);
     const bx = -sn, bz = -cs, wav = Math.sin(time * 1.9) * 0.2 * (0.35 + wind.k); this.rag.update(Math.min(dt, 0.05), b.localToWorld(this.a.set(-0.1, 1.68, -0.24)), this.b.set(bx * 0.3 - this.speedX * 0.12 + bz * wav + wind.x * 0.42, -0.9, bz * 0.3 - this.speedZ * 0.12 - bx * wav + wind.z * 0.42), this.c.set(-bz, 0.1, bx));
     this.flash = Math.max(0, this.flash - dt * 9); for (const m of this.mats) m.userData.uFlash.value = this.flash * 0.8;
