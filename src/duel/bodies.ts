@@ -5,7 +5,7 @@ import { craft, fur, furMesh, LAYER, type CraftMaterial, type CraftOptions } fro
 import { Shape } from '../assets/shape';
 import { softDisc } from '../assets/soft';
 import { angleDelta, clamp, damp, lerp, smooth } from '../core/math';
-import { wind } from './air';
+import { stirAt, wind } from './air';
 import { Chain, Ribbon, Tube } from '../player/cloth';
 import { Limb, type LimbLook } from '../player/limb';
 import { Drape } from './drape';
@@ -23,7 +23,7 @@ abstract class Figure {
   private readonly steps = [0, 1].map(() => ({ a: V(), b: V(), ya: 0, yb: 0 })); protected readonly foot = [V(), V()]; protected readonly footYaw = [0, 0];
   protected readonly m = new THREE.Matrix4(); protected readonly a = V(); protected readonly b = V(); protected readonly c = V(); protected readonly d = V();
   readonly hand = V(); readonly dir = V(); readonly thin = V(); private readonly blob: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  protected speedX = 0; protected speedZ = 0;
+  protected speedX = 0; protected speedZ = 0; protected readonly air = { x: 0, z: 0 };
   constructor(scene: THREE.Scene, protected readonly who: Wick | Keeper, blob: number) {
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(blob, blob).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDisc(), color: 0x14110e, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.blob.position.y = 0.012; scene.add(this.root, this.blob);
@@ -88,9 +88,9 @@ export class WickView extends Figure {
     n.torso!.updateMatrix(); this.tunic.update(this.m.multiplyMatrices(body.matrix, n.torso!.matrix).invert(), this.thighs);
     this.root.updateMatrixWorld(true); this.tip.set(0, WICK.blade[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, WICK.blade[0], 0); this.sword.localToWorld(this.base);
     // Cloth follows, always a little late.
-    const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4;
-    this.tail.update(cd, body.localToWorld(this.a.set(0, 0.36, -0.17)), this.b.set(bx - bz * sway + wind.x * 0.25, -0.1 + sway * 0.3 - Math.min(0.3, sp * 0.05), bz + bx * sway + wind.z * 0.25));
-    this.scarf.forEach((s, i) => { const wav = (Math.sin(time * (2.3 + i) + i * 2) * 0.2 + Math.sin(time * 5.1 + i) * 0.1) * (0.35 + wind.k), at = body.localToWorld(this.a.set(i ? -0.07 : 0.05, 0.72 - i * 0.03, -0.185)); s.update(cd, at, this.b.set(bx * 0.34 - this.speedX * 0.16 + bz * wav + wind.x * 0.5, -0.85 + Math.min(0.6, sp * 0.08) + wind.k * 0.12, bz * 0.34 - this.speedZ * 0.16 - bx * wav + wind.z * 0.5), this.c.set(bz, 0.12, -bx)); });
+    const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4, st = stirAt(this.x, this.z, this.air);
+    this.tail.update(cd, body.localToWorld(this.a.set(0, 0.36, -0.17)), this.b.set(bx - bz * sway + wind.x * 0.25 + st.x * 0.5, -0.1 + sway * 0.3 - Math.min(0.3, sp * 0.05), bz + bx * sway + wind.z * 0.25 + st.z * 0.5));
+    this.scarf.forEach((s, i) => { const wav = (Math.sin(time * (2.3 + i) + i * 2) * 0.2 + Math.sin(time * 5.1 + i) * 0.1) * (0.35 + wind.k), at = body.localToWorld(this.a.set(i ? -0.07 : 0.05, 0.72 - i * 0.03, -0.185)); s.update(cd, at, this.b.set(bx * 0.34 - this.speedX * 0.16 + bz * wav + wind.x * 0.5 + st.x * 0.9, -0.85 + Math.min(0.6, sp * 0.08) + wind.k * 0.12, bz * 0.34 - this.speedZ * 0.16 - bx * wav + wind.z * 0.5 + st.z * 0.9), this.c.set(bz, 0.12, -bx)); });
     this.flash = Math.max(0, this.flash - dt * 9); for (const f of this.fx) f.flash(this.flash); for (const m of this.mine) m.userData.uFlash.value = this.flash;
   }
 }
@@ -153,13 +153,13 @@ export class KeeperView extends Figure {
       l.limb.update(from, to); if (l.hand) g!.quaternion.setFromUnitVectors(this.d.set(0, 1, 0), this.c.copy(from).sub(to).normalize());
     });
     // The coat hangs from the hips and swings after them.
-    const h = Math.min(dt, 1 / 30), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), lx = cs * this.speedX - sn * this.speedZ, lz = sn * this.speedX + cs * this.speedZ, fl = Math.sin(time * 4.3) * 0.025 * wind.k, wx = clamp(lz * 0.09 - p.lean * 0.12 - (sn * wind.x + cs * wind.z) * 0.09 + fl, -0.4, 0.4), wz = clamp(-lx * 0.09 + (cs * wind.x - sn * wind.z) * 0.09 + fl, -0.35, 0.35);
+    const h = Math.min(dt, 1 / 30), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), lx = cs * this.speedX - sn * this.speedZ, lz = sn * this.speedX + cs * this.speedZ, fl = Math.sin(time * 4.3) * 0.025 * wind.k, st = stirAt(this.x, this.z, this.air), ax = wind.x + st.x * 1.3, az = wind.z + st.z * 1.3, wx = clamp(lz * 0.09 - p.lean * 0.12 - (sn * ax + cs * az) * 0.09 + fl, -0.4, 0.4), wz = clamp(-lx * 0.09 + (cs * ax - sn * az) * 0.09 + fl, -0.35, 0.35);
     this.svX += ((wx - this.skX) * 90 - this.svX * 9) * h; this.svZ += ((wz - this.skZ) * 90 - this.svZ * 9) * h; this.skX += this.svX * h; this.skZ += this.svZ * h;
     this.skirt.position.set(p.px, p.py + 1.0, p.pz); this.skirt.rotation.set(this.skX + 0.06, p.twist * 0.4, this.skZ);
     // A foot in the air tips its boot, and the top of the boot goes with it.
     this.boots.forEach((o) => o.updateMatrix()); this.shafts.forEach((q, i) => { const o = this.a.set(0, 0.1 + (i >> 1) * 0.09, 0).applyMatrix4(this.boots[i % 2]!.matrix); q.set(o.x, o.y, o.z, 0.115); }); this.skirt.updateMatrix(); this.drape.update(this.m.copy(this.skirt.matrix).invert(), this.legs);
     this.root.updateMatrixWorld(true); this.tip.set(0, KEEPER.blade[1], 0); this.pole.localToWorld(this.tip); this.base.set(0, 1.15, 0); this.pole.localToWorld(this.base);
-    const bx = -sn, bz = -cs, wav = Math.sin(time * 1.9) * 0.2 * (0.35 + wind.k); this.rag.update(Math.min(dt, 0.05), b.localToWorld(this.a.set(-0.1, 1.68, -0.24)), this.b.set(bx * 0.3 - this.speedX * 0.12 + bz * wav + wind.x * 0.42, -0.9, bz * 0.3 - this.speedZ * 0.12 - bx * wav + wind.z * 0.42), this.c.set(-bz, 0.1, bx));
+    const bx = -sn, bz = -cs, wav = Math.sin(time * 1.9) * 0.2 * (0.35 + wind.k); this.rag.update(Math.min(dt, 0.05), b.localToWorld(this.a.set(-0.1, 1.68, -0.24)), this.b.set(bx * 0.3 - this.speedX * 0.12 + bz * wav + wind.x * 0.42 + st.x * 0.8, -0.9, bz * 0.3 - this.speedZ * 0.12 - bx * wav + wind.z * 0.42 + st.z * 0.8), this.c.set(-bz, 0.1, bx));
     this.flash = Math.max(0, this.flash - dt * 9); for (const m of this.mats) m.userData.uFlash.value = this.flash * 0.8;
   }
 }

@@ -9,6 +9,7 @@ import { court } from './court';
 import { Beat, Duel, type Act, type DuelEvent } from './duel';
 import { Eye } from './eye';
 import { Fx } from './fx';
+import { loadPaint } from './fxkit';
 import { gauge, words, type Reading, type Rig } from './gauge';
 import { Hands } from './hands';
 import type { Attack } from './keeper';
@@ -23,17 +24,17 @@ try { Object.assign(settings, JSON.parse(localStorage.getItem(KEEP) ?? '{}')); }
 const LIFT = 'outgoingLight *= mix(0.42, 1.0, smoothstep(0.8, 1.9, wP.y));';
 
 async function boot() {
-  await assets.preload();
+  await Promise.all([assets.preload(), loadPaint()]);
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!, menu = document.querySelector<HTMLElement>('#menu')!, hud = document.querySelector<HTMLElement>('#hud')!;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), duel = new Duel((Date.now() & 0xffff) + 1), view = figures(scene, duel), eye = new Eye(), fx = new Fx(scene, duel, view), sound = new Sound(duel), panel = new Panel(hud, duel);
+  const scene = new THREE.Scene(), duel = new Duel((Date.now() & 0xffff) + 1), view = figures(scene, duel), eye = new Eye(), warp = new THREE.Scene(), fx = new Fx(scene, warp, duel, view), sound = new Sound(duel), panel = new Panel(hud, duel);
   // Both fighters stand under the same sky as the stones, with the light behind them on their edges.
   const movers = [...scene.children]; for (const m of movers) {
     const his = m === view.keeper.root || m === view.keeper.cloth; m.userData.moves = true; const under = (o: THREE.Object3D | null, r: THREE.Object3D) => { for (; o; o = o.parent) if (o === r) return true; return false; };
     // Weapons first: a material is only treated once, and these must shine more than the hands that hold them.
     for (const arms of [true, false]) m.traverse((o) => { const q = (o as THREE.Mesh).material as THREE.Material | undefined, armed = under(o, view.wick.sword) || under(o, view.keeper.pole); if (q && 'isMeshStandardMaterial' in q && armed === arms) dusk(q, armed ? { rim: his ? 2.6 : 1.5, thin: his ? 1.8 : 3, fill: his ? 6 : 2, gain: his ? 5 : 2.6, body: 0.4, still: true, extra: his ? LIFT : '' } : his ? { rim: 1.3, fill: 0.3, dim: 0.8, body: 1, still: true } : q.userData.craft?.key?.startsWith('fur') ? { rim: 1.1, thin: 5, fill: 0.5, dim: [0.42, 0.55, 0.92], body: 1, still: true } : { rim: 1.2, thin: 3.6, fill: 0.6, dim: 0.8, body: 1, still: true }); });
   }
-  if (!(settings.quality in TIERS)) settings.quality = 'medium'; const yard = court(scene, renderer, { floor: TIERS[settings.quality].floor, aniso: TIERS[settings.quality].aniso, quick: settings.quality === 'low' }), lens = new Lens(renderer, scene, eye.camera, air.uWarm); yard.update(0, 0, eye.camera.position, view.wick.root.position, view.keeper.root.position); yard.around(); clean(scene);
+  if (!(settings.quality in TIERS)) settings.quality = 'medium'; const yard = court(scene, renderer, { floor: TIERS[settings.quality].floor, aniso: TIERS[settings.quality].aniso, quick: settings.quality === 'low' }), lens = new Lens(renderer, scene, eye.camera, air.uWarm, warp); yard.update(0, 0, eye.camera.position, view.wick.root.position, view.keeper.root.position); yard.around(); clean(scene);
   const furs: THREE.InstancedBufferGeometry[] = []; for (const m of movers) m.traverse((o) => { if (o.name === 'fur') furs.push((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry); });
   let scale = 1; const resize = () => { lens.quality = settings.quality; lens.scale = scale; const w = innerWidth, h = innerHeight; lens.size(w, h, Math.min(devicePixelRatio, 1.5)); eye.camera.aspect = w / h; eye.camera.updateProjectionMatrix(); const T = TIERS[settings.quality]; for (const g of furs) g.instanceCount = T.fur; (yard.flakes.geometry as THREE.InstancedBufferGeometry).instanceCount = T.ash; }; addEventListener('resize', resize); resize();
 
@@ -41,8 +42,9 @@ async function boot() {
   const ring = (e: DuelEvent) => { if (e.type === 'begin') yard.candles.set(0); else if (e.type === 'blow' && e.ruling === 'perfect') yard.candles.light(eye.yaw); else if (e.type === 'blow' && e.ruling === 'hit') yard.candles.snuff(2, eye.yaw); };
   /** What the camera does about it. Ordinary cuts hardly move it. */
   const look = (e: DuelEvent) => { ring(e); if (e.type === 'cut') eye.kick(e.heavy ? 0.03 : 0.008); else if (e.type === 'blow') { if (e.ruling === 'perfect') eye.kick(e.last ? 0.045 : 0.03, e.n % 2 ? -0.7 : 0.7, 0.5); else if (e.ruling === 'guard') eye.kick(0.04); else if (e.ruling === 'hit') eye.kick(0.09, 0.5, -0.8); } else if (e.type === 'floor') eye.kick(0.05); else if (e.type === 'won') eye.kick(0.08); };
+  fx.onSound = (c, who) => sound.cue(c.cut, c.take, c.gain, who);
   const hear = () => { for (const e of duel.events) { fx.handle(e); sound.handle(e); panel.handle(e); look(e); } duel.events.length = 0; };
-  let moveX = 0, moveZ = 0; const step = (press: Act[]) => { duel.tick({ x: moveX, z: moveZ, press }); view.wick.tick(); view.keeper.tick(); hear(); };
+  let moveX = 0, moveZ = 0; const step = (press: Act[]) => { duel.tick({ x: moveX, z: moveZ, press }); view.wick.tick(); view.keeper.tick(); hear(); fx.tick(); };
   const beat = new Beat(step), hands = new Hands(canvas, beat); let paused = true, time = 0, last = 0;
   const begin = () => { duel.begin(); view.wick.tick(true); view.keeper.tick(true); beat.clear(); hear(); eye.snap(duel); };
   const again = () => { if (panel.ready) begin(); };
@@ -68,8 +70,8 @@ async function boot() {
   let timing = false, halt = false; const measure = async () => {
     if (timing) { halt = true; return; } timing = true; halt = false; const box = menu.querySelector<HTMLElement>('.reading')!, b = menu.querySelector<HTMLElement>('.time')!, was = scale; b.textContent = 'Stop'; scale = 1; resize(); hud.style.display = 'none';
     const say = (n: number) => { box.textContent = `Drawing the fight as fast as it can. ${Math.round(n * 100)}% done`; }; say(0); const furry = (on: boolean) => { for (const m of movers) m.traverse((o) => { if (o.name === 'fur') o.visible = on; }); };
-    const rig: Rig = { renderer, lens, now: settings.quality, step, draw: (dt) => draw(1, dt), start: begin, swing: () => { duel.wick.hp = 100; duel.wick.place(0, -1.3, 0); duel.keeper.place(0, 1.3, Math.PI); duel.keeper.strike(duel, 'Two-Step'); }, quality: () => undefined, candles: (n) => yard.candles.set(n),
-      switches: [['Dark corners (AO)', (v) => { lens.on.ao = v; }], ['Glow round flames', (v) => { lens.on.bloom = v; }], ['Light shafts', (v) => { lens.on.shafts = v; }], ['Edge smoothing', (v) => { lens.on.smooth = v; }], ['Fighters\' shadows', (v) => { renderer.shadowMap.autoUpdate = v; }], ['Fur', furry], ['Ash', (v) => { yard.flakes.visible = v; }], ['Sea mist', (v) => { yard.mist.visible = v; }], ['Flames', (v) => { yard.candles.flames.visible = v; }], ['Stone floor', (v) => { yard.pave.mesh.visible = v; }]] };
+    const rig: Rig = { renderer, lens, now: settings.quality, step, draw: (dt) => draw(1, dt), start: begin, swing: () => { duel.wick.hp = 100; duel.wick.place(0, -1.3, 0); duel.keeper.place(0, 1.3, Math.PI); duel.keeper.strike(duel, 'Two-Step'); }, busy: () => { rig.swing(); for (let f = 1; f <= 51; f++) { step(f === 27 || f === 45 ? ['parry'] : []); if (f === 40) { duel.wick.x = 0; duel.wick.z = -1.3; } } }, quality: () => undefined, candles: (n) => yard.candles.set(n),
+      switches: [['Dark corners (AO)', (v) => { lens.on.ao = v; }], ['Glow round flames', (v) => { lens.on.bloom = v; }], ['Light shafts', (v) => { lens.on.shafts = v; }], ['Edge smoothing', (v) => { lens.on.smooth = v; }], ['Fighters\' shadows', (v) => { renderer.shadowMap.autoUpdate = v; }], ['Fur', furry], ['Ash', (v) => { yard.flakes.visible = v; }], ['Sea mist', (v) => { yard.mist.visible = v; }], ['Flames', (v) => { yard.candles.flames.visible = v; }], ['Stone floor', (v) => { yard.pave.mesh.visible = v; }], ...fx.switches, ['All the fight\'s effects together', (v) => { for (const [, f] of fx.switches) f(v); }]] };
     let r: Reading | null = null; try { r = await gauge(rig, say, () => halt || !paused); } catch (err) { box.textContent = `Could not time it: ${String(err)}`; } for (const [, set] of rig.switches) set(true); scale = was; resize(); hud.style.display = ''; begin(); timing = false; last = performance.now(); if (!b.isConnected) return; b.textContent = 'Time this computer'; if (!r) { if (halt) box.textContent = 'Stopped.'; return; }
     const ok = r.mean < 13 && r.slow < 0.05 ? `${r.quality[0]!.toUpperCase()}${r.quality.slice(1)} holds 60 frames a second here.` : r.mean < 16.7 ? 'Close to 60 frames a second here, with some slower frames. It will draw fewer pixels when it has to.' : `Too slow for 60 frames a second at this setting${r.quality === 'low' ? '' : '. Try a lower one'}.`;
     box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: ok }), Object.assign(document.createElement('pre'), { textContent: words(r) })); const c = document.createElement('button'); c.className = 'plain'; c.textContent = 'Copy these numbers'; c.onclick = () => { navigator.clipboard?.writeText(words(r!)).then(() => { c.textContent = 'Copied'; }, () => { getSelection()?.selectAllChildren(box.querySelector('pre')!); c.textContent = 'Selected. Press Ctrl+C'; }) ?? getSelection()?.selectAllChildren(box.querySelector('pre')!); }; box.append(c);
@@ -79,7 +81,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   const draw = (alpha: number, dt: number) => {
-    time += dt; shared.uTime.value = time; const w = duel.wick, k = duel.keeper; view.wick.update(alpha, dt, time); view.keeper.update(alpha, dt, time); eye.update(dt, duel, view.wick.root.position, view.keeper.root.position, hands.lookX, hands.lookY); hands.lookX = hands.lookY = 0; fx.update(dt, eye.camera);
+    time += dt; shared.uTime.value = time; const w = duel.wick, k = duel.keeper; view.wick.update(alpha, dt, time); view.keeper.update(alpha, dt, time); eye.update(dt, duel, view.wick.root.position, view.keeper.root.position, hands.lookX, hands.lookY); hands.lookX = hands.lookY = 0; fx.update(alpha, eye.camera, lens);
     shared.uHero.value.copy(view.wick.root.position).y += 0.6; panel.update(dt, w.hp, k.hp, hands.device); const c = eye.camera; c.getWorldDirection(ahead); sound.listen(c.position, ahead); yard.update(dt, time, c.position, view.wick.root.position, view.keeper.root.position); yard.fit(view.wick.root.position, view.keeper.root.position, TIERS[settings.quality].shadow); lens.render();
   }; const ahead = new THREE.Vector3();
   const steer = () => { const y = eye.yaw + (duel.wick.lock && duel.keeper.standing ? eye.side : 0), s = Math.sin(y), c = Math.cos(y); moveX = -hands.x * c + hands.z * s; moveZ = hands.x * s + hands.z * c; };

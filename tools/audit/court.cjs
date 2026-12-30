@@ -14,11 +14,11 @@ const RUN = {
     const flick = (calm) => { L.settings.calm = calm; L.apply(); c.set(24); let lo = 9, hi = 0; for (let j = 0; j < 180; j++) { t(1); const v = c.strip.image.data[0]; lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; }; out.push(['reduced flashes: candles burn steadily', flick(true) < 0.001 && flick(false) > 0.02]); L.begin(); out.push(['starting over puts them all out', c.count === 0]); return out;
   },
   timing: () => {
-    const L = lab, d = L.duel, w = d.wick, k = d.keeper, B = L.beat, real = L.renderer.render.bind(L.renderer), fxH = L.fx.handle.bind(L.fx), fxU = L.fx.update.bind(L.fx), out = [], log = [];
+    const L = lab, d = L.duel, w = d.wick, k = d.keeper, B = L.beat, real = L.renderer.render.bind(L.renderer), fxH = L.fx.handle.bind(L.fx), fxU = L.fx.update.bind(L.fx), fxT = L.fx.tick.bind(L.fx), out = [], log = [];
     const see = L.panel.handle.bind(L.panel); L.panel.handle = (e) => { if (e.type === 'blow' || e.type === 'cut') log.push(`${d.t - t0}:${e.type}:${e.ruling ?? e.damage ?? ''}`); see(e); }; let t0 = 0;
     const PRESS = [[31, 'parry'], [70, 'attack'], [84, 'attack'], [147, 'parry'], [165, 'parry']];
     const go = (fps, effects, pixels) => {
-      log.length = 0; L.renderer.render = pixels ? real : () => {}; L.fx.handle = effects ? fxH : () => {}; L.fx.update = effects ? fxU : () => {}; L.begin(); k.still = true; w.place(0, -1.2, 0); k.place(0, 1.2, Math.PI); k.vx = k.vz = 0; w.hp = 100; B.rest(); B.clear(); B.advance(0); t0 = d.t; const n = Math.round(fps * 4.2), sent = new Set(); let struck = 0;
+      log.length = 0; L.renderer.render = pixels ? real : () => {}; L.fx.handle = effects ? fxH : () => {}; L.fx.update = effects ? fxU : () => {}; L.fx.tick = effects ? fxT : () => {}; L.begin(); k.still = true; w.place(0, -1.2, 0); k.place(0, 1.2, Math.PI); k.vx = k.vz = 0; w.hp = 100; B.rest(); B.clear(); B.advance(0); t0 = d.t; const n = Math.round(fps * 4.2), sent = new Set(); let struck = 0;
       const inner = d.tick.bind(d); d.tick = (i) => { const f = d.t - t0; if (f === 0 && struck === 0) { struck = 1; w.place(0, -1.2, 0); k.place(0, 1.2, Math.PI); k.strike(d, 'Knock'); } if (f === 120 && struck === 1) { struck = 2; w.place(0, -1.2, 0); k.place(0, 1.2, Math.PI); k.strike(d, 'Two-Step'); } inner(i); };
       for (let i = 1; i <= n; i++) { const now = (i * 1000) / fps; for (const [f, a] of PRESS) if (!sent.has(f) && now >= ((f + 0.4) * 1000) / 60) { sent.add(f); B.press(a, ((f + 0.4) * 1000) / 60); } B.advance(now); L.draw(B.alpha, 1 / fps); } d.tick = inner; return log.join(' ');
     };

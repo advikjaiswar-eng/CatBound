@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { DETAIL_GLSL, LAYER, uDetail } from '../assets/craft';
-import { AIR_GLSL, air, LAMP_GLSL, STILL_GLSL, STILL_HALF, RAY } from './air';
+import { AIR_GLSL, air, BURST_GLSL, LAMP_GLSL, STILL_GLSL, STILL_HALF, RAY } from './air';
 import { CANDLES, candleAt, RING } from './candles';
 
 /** Radius of the paved floor, and half the width of the square its picture covers. */
@@ -86,7 +86,7 @@ export function floor(r: THREE.WebGLRenderer, size: number, aniso: number, strip
       #include <lights_pars_begin>
       #include <shadowmap_pars_fragment>
       #include <shadowmask_pars_fragment>
-      ${AIR_GLSL} ${LAMP_GLSL} ${STILL_GLSL}
+      ${AIR_GLSL} ${LAMP_GLSL} ${STILL_GLSL} ${BURST_GLSL}
       uniform sampler2D tA, tB, uStrip; uniform samplerCube uAround; uniform vec4 uWho[2]; uniform float uTime; varying vec3 vP;
       void main() {
         vec2 uv = vP.xz / ${(HALF * 2).toFixed(1)} + 0.5; vec4 A = texture2D(tA, uv), B = texture2D(tB, uv); vec3 alb = A.rgb * A.rgb; float rough = A.a, wet = B.z; vec2 q = B.xy * 2.0 - 1.0;
@@ -107,6 +107,10 @@ export function floor(r: THREE.WebGLRenderer, size: number, aniso: number, strip
         if (uWarm > 0.0005) {
           c += uGold * lampOn(vP, n) * (alb * 1.55 + fr * 0.06) * B.w; float tc = (-rb + sqrt(max(rb * rb - ra * (dot(vP.xz, vP.xz) - ${(RING * RING).toFixed(3)}), 0.0))) / ra; vec3 hc = vP + R * tc; float an = (atan(hc.x, hc.z) / 6.2831853 + 1.0) * ${CANDLES}.0 - 0.5, ix = floor(an + 0.5), off = (an - ix) * ${((RING * Math.PI * 2) / CANDLES).toFixed(3)}; vec4 fl = texelFetch(uStrip, ivec2(int(mod(ix, ${CANDLES}.0)), 0), 0);
           float wx = 0.075 + rough * 0.75 + tc * 0.004, wy = 0.17 + rough * 2.3; c += vec3(9.0, 3.7, 0.95) * fl.r * exp(-off * off / (wx * wx) - (hc.y - fl.g - 0.18) * (hc.y - fl.g - 0.18) / (wy * wy)) * (0.0125 / (wx * wy + 0.0125)) * fr * 2.4; }
+        // A blow lights the floor for a moment, throws both their shadows across it, and stands in the wet.
+        for (int i = 0; i < 2; i++) if (uFx[i].w > 0.002) {
+          vec3 l = uFx[i].xyz - vP; float d2 = dot(l, l), dl = sqrt(d2), dark = 1.0; for (int j = 0; j < 2; j++) { vec2 e = l.xz; float k = clamp(dot(uWho[j].xy - vP.xz, e) / max(dot(e, e), 1e-3), 0.0, 1.0), away = length(vP.xz + e * k - uWho[j].xy), rad = uWho[j].z, soft = 0.05 + 0.16 * k * length(e); dark *= 1.0 - 0.9 * smoothstep(rad + soft, max(rad - soft, 0.0), away) * step(0.03, k) * smoothstep(uWho[j].w + 0.1, uWho[j].w - 0.1, l.y * k); }
+          vec3 on = uFxC[i] * uFx[i].w * dark * smoothstep(6.0, 0.5, dl); c += on * max(dot(n, l) / dl + 0.05, 0.0) / (0.20 + d2) * alb * 1.7; c += on * pow(max(dot(R, l / dl), 0.0), mix(260.0, 9.0, sqrt(rough))) * fr * mix(2.6, 0.5, rough); }
         gl_FragColor = vec4(airy(min(c, vec3(2.4))), 1.0);
       }` });
   const mesh = new THREE.Mesh(new THREE.CircleGeometry(PAVED, 96).rotateX(-Math.PI / 2), m); mesh.receiveShadow = true; return { mesh, who: who.value, m };
