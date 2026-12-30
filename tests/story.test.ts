@@ -6,10 +6,11 @@ import { SIM } from '../src/data/tuning';
 import { idleIntent, type Intent } from '../src/player/player';
 import { initPhysics } from '../src/world/physics';
 import { freshSave, parseSave } from '../src/save/save';
-import { CHOOSE, CHOSEN, IDLE, JOBS, STEPS, type Beat } from '../src/story/script';
+import { CHOOSE, CHOSEN, FIRST_STEPS, IDLE, JOBS, STEPS, type Beat } from '../src/story/script';
 import { Story } from '../src/story/story';
 import { freshStory, hasteOf, parseStory, powerOf, priceOf, type StoryState } from '../src/story/state';
 import { playStory, route } from './bot';
+import { EMOTES } from '../src/story/acting';
 
 beforeAll(() => initPhysics());
 afterEach(() => setMap(null));
@@ -18,8 +19,8 @@ const open = (r: RegionId, s = freshStory(), o: { empty?: boolean } = {}) => {
   s.region = r; setMap(mapOf(r));
   const barks: string[] = [], sim = new Sim({ seed: 4, told: true, lit: Story.litIn(s, r), quiet: s.lanterns[r]?.now === 'blaze', ...o });
   const story = new Story(s, sim, { save: () => {}, travel: () => {}, bark: (_, t) => barks.push(t) });
-  const run = (secs: number, i: Partial<Intent> = {}, each?: () => boolean | void) => { for (let k = 0; k < secs / SIM.step; k++) { if (!story.talk) sim.tick({ ...idleIntent(), ...i }); for (const e of sim.events) story.handle(e); sim.events.length = 0; story.tick({ ...idleIntent(), ...i }); if (each?.()) return; } };
-  const read = () => { for (let k = 0; story.talk && k < 200; k++) { story.talk.age = 1; const o2 = story.talk.options; const none = o2?.findIndex((q) => q.act === 'none') ?? -1; story.advance(true, 0, o2 ? Math.max(0, none) : -1); } };
+  const run = (secs: number, i: Partial<Intent> = {}, each?: () => boolean | void) => { for (let k = 0; k < secs / SIM.step; k++) { if (!story.talk && !story.film) sim.tick({ ...idleIntent(), ...i }); for (const e of sim.events) story.handle(e); sim.events.length = 0; story.tick({ ...idleIntent(), ...i }); if (each?.()) return; } };
+  const read = () => { story.endFilm(); for (let k = 0; k < 400 && (story.talk || story.staging); k++) { if (!story.talk) { run(1 / 60); continue; } story.talk.age = 1; const o2 = story.talk.options; const none = o2?.findIndex((q) => q.act === 'none') ?? -1; story.advance(true, 0, o2 ? Math.max(0, none) : -1); } };
   return { s, sim, story, run, read, barks };
 };
 
@@ -37,7 +38,7 @@ describe('every place can be reached', () => {
 });
 
 it('every line can be spoken, every job can be given, and nothing refers to something missing', () => {
-  const words: string[] = [], check = (b: readonly Beat[]) => { for (const q of b) if (Array.isArray(q)) { expect(q[1].length).toBeGreaterThan(0); expect(q[1].length).toBeLessThan(230); words.push(q[1]); } else if ('ask' in q) { expect(q.ask.length).toBeGreaterThan(1); expect(q.ask.length).toBeLessThan(6); for (const o of q.ask) { words.push(o.label, o.note ?? ''); check(o.then ?? []); } } };
+  const words: string[] = [], check = (b: readonly Beat[]) => { for (const q of b) if (Array.isArray(q)) { expect(EMOTES).toContain(q[2]?.do ?? 'none'); expect(q[1].length).toBeGreaterThan(0); expect(q[1].length).toBeLessThan(230); words.push(q[1]); } else if ('ask' in q) { expect(q.ask.length).toBeGreaterThan(1); expect(q.ask.length).toBeLessThan(6); for (const o of q.ask) { words.push(o.label, o.note ?? ''); check(o.then ?? []); } } };
   const states: StoryState[] = [freshStory()]; for (const f of ['blaze', 'ember'] as const) { const s = freshStory(); for (const r of REGION_IDS) s.lanterns[r] = { now: f, first: f }; for (const k of ['joined', 'stood', 'sat', 'spoke', 'silent', 'sable-spared', 'gave-pages', 'ship-gone']) s.flags[k] = true; states.push(s); }
   for (const s of states) for (const r of REGION_IDS) {
     s.region = r; const d = placeOf(r), spot = new Set(d.spots.map((p) => p.id)), who = new Set(d.npcs.map((n) => n.id));
@@ -129,7 +130,29 @@ it('losing to a boss restarts the fight, not the conversation', () => {
 
 it('Marrow takes petals and sharpens the blade', () => {
   const s = freshStory(); s.step.meadow = 99; s.petals = 30; s.lanterns.meadow = { now: 'blaze', first: 'blaze' };
-  const g = open('meadow', s, { empty: true }), n = g.story.npcs.find((q) => q.id === 'marrow')!; g.sim.player.carry(n.x, n.z + 1.6); g.run(1.2); g.run(0.02, { interactPressed: true });
+  const g = open('meadow', s, { empty: true }), n = g.story.npcs.find((q) => q.id === 'marrow')!; g.sim.player.carry(n.x, n.z + 1.6); g.run(1.2); g.run(0.02, { interactPressed: true }); g.run(2, {}, () => !!g.story.talk);
   const before = g.sim.power, cost = priceOf(s, 'edge'); for (let k = 0; k < 30 && g.story.talk; k++) { g.story.talk.age = 1; const o = g.story.talk.options; const want = o ? ['shop:marrow', 'buy:edge', 'none'].map((a) => (s.upgrades.edge && a !== 'none' ? -1 : o.findIndex((q) => q.act === a))).find((i) => i >= 0) ?? 0 : -1; g.story.advance(true, 0, want); }
   expect(s.upgrades.edge).toBe(1); expect(s.petals).toBe(30 - cost); expect(g.sim.power).toBeGreaterThan(before);
+});
+
+it('saves from before the new missions open at the same step', () => {
+  for (const r of REGION_IDS) FIRST_STEPS[r].forEach((id, i) => {
+    const s = parseSave(JSON.stringify({ version: 1, story: { region: r, step: { [r]: i } } })).story; expect(STEPS[r][s.step[r]]!.id, `${r} ${id}`).toBe(id);
+    // And only once: a save written now keeps its number.
+    expect(parseSave(JSON.stringify({ version: 1, story: s })).story.step[r]).toBe(s.step[r]);
+  });
+  expect(STEPS.meadow[parseSave(JSON.stringify({ version: 1, story: { region: 'meadow', step: { meadow: 99 } } })).story.step.meadow]!.id).toBe('free');
+});
+
+it('Wick stands clear and face to face before anyone speaks, from any side', () => {
+  for (const r of REGION_IDS) {
+    const g = open(r, freshStory(), { empty: true }); g.read(); g.s.step[r] = 99;
+    for (const n of g.story.npcs) for (const a of [0, 1.6, 3.1, 4.7]) {
+      const p = g.sim.player; p.spawn(n.x + Math.sin(a) * 2.2, n.z + Math.cos(a) * 2.2, a); g.run(0.1); if (g.story.reach?.kind !== 'npc' || Math.hypot(p.pos.x - n.x, p.pos.z - n.z) > 2.7) continue;
+      const who = g.story.reach.npc; g.run(0.02, { interactPressed: true }); g.run(3, {}, () => !!g.story.talk); expect(g.story.talk, `${r} ${n.id} ${a}`).toBeTruthy();
+      const d = Math.hypot(p.pos.x - who.x, p.pos.z - who.z), off = Math.atan2(who.x - p.pos.x, who.z - p.pos.z) - p.yaw;
+      expect(d, `${r} ${who.id} ${a}`).toBeGreaterThan(0.85); expect(d).toBeLessThan(2.3); expect(Math.cos(off), `${r} ${who.id} ${a}`).toBeGreaterThan(0.99); g.read();
+    }
+    g.sim.dispose();
+  }
 });

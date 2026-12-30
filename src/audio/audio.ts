@@ -7,7 +7,7 @@ import { HEARTH, roomAt } from '../data/room';
 import { MAP } from '../data/world';
 import { MAGIC } from '../data/spells';
 import { gust } from '../world/terrain';
-import { Recordings } from './recordings';
+import { Recordings, type Cut } from './recordings';
 
 type Wave = OscillatorType;
 /** A-minor pentatonic across the board, so effects and music always agree. */
@@ -35,6 +35,13 @@ export class Audio {
   /** Bright lanterns get the full tune. Low ones get a slower, sparser one. */
   low = false;
   /** A page of talk. Nobody has a recorded voice, so only cloth moves. */
+  /** One sound from a scene, by name. */
+  foley(cut: Cut, gain = 0.6, rate = 1) { this.rec?.play(cut, { rank: 'hit', gain, rate }); }
+  /** A mew to start a line on: the same few recorded cats, each at their own pitch. Moths only rustle. */
+  speak(who: string) {
+    const cat = ({ tansy: 1.5, marrow: 0.95, quince: 1.35, bristle: 1.15, pip: 1.95, dov: 1.05, ros: 1.6, sable: 1.2 } as Record<string, number>)[who];
+    if (cat) this.rec?.play('yowl', { rank: 'voice', gain: 0.16, rate: cat }); else if (who !== '*') this.rec?.play('rustle', { rank: 'voice', gain: who === 'flicker' || who === 'button' ? 0.32 : 0.2, rate: 1.25 });
+  }
   page() { this.rec?.play('cloth', { rank: 'step', gain: 0.22 }); }
 
   /** Call from a user gesture; safe to call repeatedly. */
@@ -149,6 +156,14 @@ export class Audio {
       case 'dazzle': r.play('rustle', { rank: 'hit', gain: 0.7, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.6, in: 0.04, at: e.pos }); return true;
       case 'veil': case 'decoy': r.play('cloth', { rank: 'hit', gain: 0.6, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.5, in: 0.05, at: e.pos }); return true;
       case 'lift': r.play('swing', { rank: 'hit', gain: 0.6, rate: 0.8, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.5, at: e.pos }); return true;
+      case 'nudge': r.play('grass', { rank: 'step', gain: 0.35 + 0.3 * clamp(e.force / 6, 0, 1), at: e.pos }); r.play('cloth', { rank: 'step', gain: 0.35, at: e.pos }); return true;
+      case 'jar': r.play('lid', { rank: 'hit', gain: 0.9, rate: 1.7, at: e.pos }); r.play('lid', { rank: 'hit', gain: 0.5, rate: 2.3, in: 0.05, at: e.pos }); r.play('land', { rank: 'hit', gain: 0.4, at: e.pos }); return true;
+      case 'jarSafe': r.play('lid', { rank: 'step', gain: 0.35, rate: 1.4, at: e.pos }); return true;
+      case 'squeak': r.play('rustle', { rank: 'voice', gain: 0.6, rate: 1.7, at: e.pos }); return true;
+      case 'found': r.play('rustle', { rank: 'voice', gain: 0.6, rate: 1.2, at: e.pos }); r.play('lint', { rank: 'voice', gain: 0.4, at: e.pos }); return true;
+      case 'giggle': r.play('yowl', { rank: 'voice', gain: 0.16, rate: 2.3, at: e.pos }); return true;
+      // The same lid struck at four speeds, so four notes that always match.
+      case 'bell': { const rate = [0.42, 0.5, 0.56, 0.67][e.index % 4]!; r.play('lid', { rank: 'hit', gain: 0.95, rate, take: 0, wet: 0.9, at: e.pos }); r.play('steel', { rank: 'hit', gain: 0.25, rate: rate * 1.4, take: 0, at: e.pos }); return true; }
       case 'petals': r.play('lint', { rank: 'step', gain: 0.3 }); return true;
       case 'phase': r.play('land', { rank: 'hit', gain: 1.1, rate: 0.7, at: e.pos }); r.play('lid', { rank: 'hit', gain: 0.7, at: e.pos }); return true;
       case 'yield': r.play('land', { rank: 'hit', gain: 0.8, at: e.pos }); r.play('strap', { rank: 'hit', gain: 0.6, in: 0.1, at: e.pos }); return true;

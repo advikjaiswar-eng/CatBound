@@ -102,7 +102,11 @@ export class Sim {
     for (const s of c.spawns) this.spawn(s, c.x, c.z, i);
   }
 
+  /** The story may take the hero by the elbow: it edits what the player asked for. */
+  steer: ((i: Intent) => void) | null = null;
+
   tick(intent: Intent) {
+    this.steer?.(intent);
     const dt = SIM.step;
     this.time += dt;
     this.slowT -= dt;

@@ -9,7 +9,7 @@ import { assets } from './assets/registry';
 import { Audio } from './audio/audio';
 import { CameraRig } from './camera/rig';
 import { FixedLoop } from './core/loop';
-import { damp, lerp, smooth } from './core/math';
+import { clamp, damp, lerp } from './core/math';
 import { Sim } from './core/sim';
 import type { SimEvent } from './core/events';
 import { mapOf, placeOf } from './data/regions';
@@ -21,6 +21,8 @@ import { Input } from './input/input';
 import { HeroView } from './player/heroView';
 import { freshSave, loadSave, writeSave } from './save/save';
 import { Actors } from './story/actors';
+import { Director } from './story/director';
+import { Film } from './story/film';
 import { Story, type Arrive } from './story/story';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
@@ -37,10 +39,12 @@ const EMBER_MOOD = 0.18;
 const WARM = { fluffmite: 7, dartmoth: 4, puffspitter: 3, kettleback: 2, dustbunny: 2, dustkit: 6, fizzbug: 2, snagmole: 2, hushbell: 1, knitwitch: 1, silkblade: 1 } as const;
 
 async function boot() {
-  const canvas = document.querySelector<HTMLCanvasElement>('#view')!, hudRoot = document.querySelector<HTMLElement>('#hud')!, curtain = document.querySelector<HTMLElement>('#curtain')!, dark = document.querySelector<HTMLElement>('#dark')!;
+  const canvas = document.querySelector<HTMLCanvasElement>('#view')!, hudRoot = document.querySelector<HTMLElement>('#hud')!, curtain = document.querySelector<HTMLElement>('#curtain')!;
   await Promise.all([initPhysics(), assets.preload()]);
   const save = loadSave();
 
+  /** Seconds left of a title that belongs to a scene, so it shows over the picture. */
+  let titled = 0;
   /** Everything that belongs to the region the hero is standing in. Travelling throws it away and builds the next one. */
   const build = (arrive: Arrive | null) => {
     const st = save.story, region = PLAIN ? 'meadow' : st.region;
@@ -48,10 +52,10 @@ async function boot() {
     const sim = PLAIN ? new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps })
       : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
     sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells];
-    const loop = new FixedLoop(() => { if (story?.talk) return; sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
+    const loop = new FixedLoop(() => { if (story?.talk || story?.film) return; sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => writeSave(save), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), title: (big, small) => hud.say(big, small, 6) });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => writeSave(save), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;
@@ -61,13 +65,15 @@ async function boot() {
       else if (region === 'meadow' && st.step.meadow === 0) { x = LANTERN.x; z = LANTERN.z - 3; yaw = Math.PI; }
       sim.player.spawn(x, z, yaw);
     }
+    let film: Film | null = null;
     const flame = () => st.lanterns[region]?.now ?? null;
-    const world: Scenery = MAP ? new PlaceView(scene, sim, flame) : new WorldView(scene, sim.terrain, () => sim.objective === 'lit', () => (!PLAIN && flame() === 'ember' ? EMBER_MOOD : 1));
+    const world: Scenery = MAP ? new PlaceView(scene, sim, flame) : new WorldView(scene, sim.terrain, () => (film?.on ? film.lit : sim.objective === 'lit'), () => film?.on ? 1 : (!PLAIN && flame() === 'ember' ? EMBER_MOOD : 1));
     if (world instanceof PlaceView) world.sail(story!.has('ship-gone'), true);
     const hero = new HeroView(sim, scene), enemies = new EnemyViews(sim, scene); enemies.warm(WARM);
-    const vfx = new Vfx(scene, sim), actors = story ? new Actors(scene, sim, story) : null;
+    const vfx = new Vfx(scene, sim), actors = story ? new Actors(scene, sim, story) : null, director = story ? new Director(sim, story, actors!) : null;
+    film = story && region === 'meadow' && st.step.meadow === 0 ? new Film(scene, sim, story, actors!) : null;
     hudRoot.replaceChildren(); const hud = new Hud(hudRoot, sim, rig, () => save.bindings); hud.story = story;
-    return { sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, hud };
+    return { sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, hud };
   };
   type Level = ReturnType<typeof build>;
   const discard = (l: Level) => {
@@ -118,7 +124,7 @@ async function boot() {
     if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); arriveBanner(); }
   };
   const pause = () => { if (!playing || travelling) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
-  const openLoadout = () => { if (travelling || L.story?.talk) return; if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
+  const openLoadout = () => { if (travelling || L.story?.scene) return; if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
   input.onLoadout = openLoadout;
   menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; writeSave(save); };
   input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
@@ -145,7 +151,7 @@ async function boot() {
     try {
       await wait(320);
       const old = L; L = build(arrive); connect(); pass.scene = L.scene; pass.camera = L.rig.camera; applySettings();
-      L.rig.snap(L.sim.player.pos, L.sim.player.yaw); talkK = 0; spoken = null;
+      L.rig.snap(L.sim.player.pos, L.sim.player.yaw); line = -1; voice = '';
       L.world.update(0, time, new THREE.Vector3().copy(L.sim.player.pos), L.rig.camera, camp, false);
       await renderer.compileAsync(L.scene, L.rig.camera).catch(() => {});
       discard(old); L.hud.setVisible(true); await wait(700);
@@ -175,27 +181,7 @@ async function boot() {
     }
   };
 
-  // --- the camera during a conversation ---
-  let talkK = 0, spoken: object | null = null, pages = 0, side = 1;
-  const q1 = new THREE.Quaternion(), shot = { pos: new THREE.Vector3(), look: new THREE.Vector3() }, q0 = new THREE.Quaternion();
-  /** Over the hero's shoulder, from whichever side is clear, with both of them in frame. */
-  const frameTalk = (hero: THREE.Vector3) => {
-    const { story, sim, actors } = L, f = story!.facing;
-    // The first thing anyone sees: a small door, and a cat in front of it.
-    if (story!.step.id === 'wake') { shot.pos.set(hero.x + 1.9, hero.y + 0.75, hero.z - 3.7); shot.look.set(hero.x - 0.5, hero.y + 0.95, hero.z + 0.6); return true; }
-    if (!f) return false;
-    const near = Math.hypot(f.x - hero.x, f.z - hero.z), dx = (f.x - hero.x) / (near || 1), dz = (f.z - hero.z) / (near || 1), reach = Math.min(near, 6), who = story!.npcs.find((n) => n.x === f.x && n.z === f.z);
-    const h = who ? actors?.headOf(who.id)?.y ?? hero.y + 1 : sim.terrain.heightAt(f.x, f.z) + (f === LANTERN ? 2.4 : 0.8), tall = Math.max(0, h - hero.y - 1.1);
-    const mid = { x: hero.x + dx * reach * 0.5, y: hero.y + 0.95, z: hero.z + dz * reach * 0.5 };
-    let best = -1;
-    for (const s of [side, -side]) {
-      const vx = dz * s * 0.86 - dx * 0.52, vz = -dx * s * 0.86 - dz * 0.52, len = 2.5 + reach * 0.42 + tall * 1.2, v = Math.hypot(vx, 0.2, vz), free = sim.physics.cameraSweep(mid, { x: vx / v, y: 0.2 / v, z: vz / v }, len);
-      if (free > best + (s === side ? 0 : 0.6)) { best = free; if (actors) actors.aside = s; shot.pos.set(mid.x + (vx / v) * free, mid.y + (0.2 / v) * free, mid.z + (vz / v) * free); if (s !== side) side = s; }
-    }
-    shot.pos.y = Math.max(shot.pos.y, sim.terrain.heightAt(shot.pos.x, shot.pos.z) + 0.45);
-    // Aim a little low, so faces sit above the page.
-    shot.look.set(mid.x + dx * reach * 0.12, lerp(hero.y + 0.9, h, 0.5) - (story!.talk?.options ? 0.85 : 0.42), mid.z + dz * reach * 0.12); return true;
-  };
+  let line = -1, voice = '';
 
   // Debug builds can step frames by hand and place the camera; see README.
   let manual = false, debugView: ((c: THREE.Camera) => void) | null = null;
@@ -207,16 +193,20 @@ async function boot() {
     const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L;
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
-    input.talking = playing && !!story?.talk;
+    input.talking = playing && !!(story?.talk || story?.film);
     input.poll(dt, rig.yaw, sim.lockEnemy !== null);
     menu.pad(input.menuPressed.any);
+    const held = input.talk.held;
     if (playing && story?.talk) {
-      story.talk.age += dt; story.advance(input.talk.go, input.talk.move, input.talk.pick);
-      if (story.talk && story.talk !== spoken) { pages++; hud.hush(); audio.page(); }
+      const t = story.talk; t.age += dt; story.advance(input.talk.go, input.talk.move, input.talk.pick);
+      // Lines move on by themselves. Pictures always do.
+      if (story.talk === t && !t.options) { if (held > 0.75) story.skip(); else if (t.age > t.secs && (save.settings.autoplay || !t.text)) story.next(); }
     }
-    if (story && story.talk !== spoken) { if (!spoken) { pages = 0; if (story.talk) audio.page(); } spoken = story.talk; }
+    if (story?.talk) {
+      if (story.talk.n !== line) { const t = story.talk; line = t.n; hud.hush(); if (t.cue.sfx) audio.foley(t.cue.sfx); if (t.text && !t.options && t.who !== voice) audio.speak(voice = t.who); if (t.options) audio.page(); }
+    } else { line = -1; voice = ''; }
     const wasFrozen = loop.frozen;
-    if (playing && !story?.talk) loop.advance(dt);
+    if (playing && !story?.talk && !story?.film) loop.advance(dt);
     for (const e of sim.events) handle(e);
     sim.events.length = 0;
 
@@ -239,28 +229,33 @@ async function boot() {
       if (k) lockPos.set(lerp(k.prev.x, k.pos.x, a), lerp(k.prev.y, k.pos.y, a) + k.def.height * 0.4, lerp(k.prev.z, k.pos.z, a));
       if (playing) rig.update(dt, pos, k ? lockPos : null, input.lookX, input.lookY);
       input.lookX = input.lookY = 0;
-      if (story && playing) {
-        const talking = !!story.talk && frameTalk(pos); talkK += ((talking ? 1 : 0) - talkK) * damp(talking ? 5 : 7, dt);
-        // The hero turns to whoever is speaking. The simulation is paused, so this costs nothing in a fight.
-        if (story.talk && story.facing) { const want = Math.atan2(story.facing.x - pos.x, story.facing.z - pos.z), d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += d * damp(8, dt); p.prevYaw = p.yaw; }
-      }
-      if (talkK > 0.002) {
-        const c = rig.camera, k2 = story?.step.id === 'wake' ? 1 : smooth(0, 1, talkK); q0.copy(c.quaternion); c.position.lerp(shot.pos, k2); c.lookAt(shot.look); q1.copy(c.quaternion); c.quaternion.copy(q0).slerp(q1, k2);
-      }
+      if (story?.talk && story.facing && playing) { const want = Math.atan2(story.facing.x - pos.x, story.facing.z - pos.z), d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += d * damp(8, dt); p.prevYaw = p.yaw; }
+      if (playing) L.director?.update(dt, pos, rig.camera);
     }
-    dark.classList.toggle('on', !!story && !intro && story.step.id === 'wake' && (!story.talk || pages < 2));
+    const film = L.film; let showing = false;
+    if (film && actors) {
+      if (film.on && playing) {
+        if (story!.film!.t === 0 && world instanceof WorldView) world.setMood(1);
+        film.update(dt, time, rig.camera); if (film.on && held > 0.75) film.finish();
+        for (const c of film.sounds) audio.foley(c.cut, c.gain, c.rate); film.sounds = [];
+        if (!film.on) { pos.set(p.pos.x, p.pos.y, p.pos.z); rig.snap(p.pos, p.yaw); rig.update(0, pos, null, 0, 0); if (world instanceof WorldView) world.setMood(0); }
+        else pos.set(p.pos.x, p.pos.y, p.pos.z);
+      }
+      showing = film.on; actors.snowNow = showing ? film.snow : null;
+    }
+    const stage = showing ? film!.focus : pos; hero.acting = story && (story.scene || !actors?.wick.idle) ? actors!.wick : null;
     const animDt = frozen ? 0 : intro ? dt : live;
-    hero.update(animDt, playing || intro ? dt : 0, time, pos, intro ? 1 : lerp(rig.heroVisibility, 1, talkK));
+    hero.update(animDt, playing || intro ? dt : 0, time, pos, intro ? 1 : showing ? (film!.wick ? 1 : 0) : lerp(rig.heroVisibility, 1, L.director?.k ?? 0));
     enemies.update(animDt * sim.enemyScale, live, time, a, frozen);
-    CAMPS.forEach((_, i) => { camp[i] = sim.objective === 'camps' && !sim.campDone[i]; }); camp.length = CAMPS.length;
-    actors?.update(playing || intro ? dt : 0, time, pos);
+    CAMPS.forEach((_, i) => { camp[i] = !showing && sim.objective === 'camps' && !sim.campDone[i]; }); camp.length = CAMPS.length;
+    actors?.update(playing || intro ? dt : 0, time, stage);
     if (story && world instanceof PlaceView) world.sail(story.has('ship-gone'), false);
     debugView?.(rig.camera);
-    world.update(dt, time, pos, rig.camera, camp, sim.objective === 'kindle');
+    world.update(dt, time, stage, rig.camera, camp, sim.objective === 'kindle');
     vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
     rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
     audio.low = story?.flame === 'ember'; audio.update(sim.inCombat && playing, dt, time, playing);
-    hud.update(live, a, fps); talkBox.update(story, input.device, playing); hudRoot.classList.toggle('talking', !!story?.talk);
+    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : null); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
     bloom.strength = 0.26 * (1 - world.room);
     composer.render(dt);
 
@@ -280,7 +275,7 @@ async function boot() {
     const wb = { renderer, input, play, audio, save, travel, scale: () => scale, THREE,
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
-    for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
+    for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
     Object.defineProperty(wb, 'travelling', { get: () => travelling }); Object.assign(window, { wb });
   }
   last = performance.now();

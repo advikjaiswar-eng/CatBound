@@ -28,13 +28,19 @@ When two sources agree about something, one of them should be changed.
 
 | Chapter | The player may notice | Nobody says |
 | --- | --- | --- |
-| 1 The Cat Who Woke Up | The soot in the lantern is in the shape of a cat. The snow is grey, warm, and leaves silver on a paw | What the snow is |
+| 1 The Cat Who Woke Up | The opening film shows small pale shapes near the flame, and somebody large putting it out gently. The snow is warm and leaves silver on a paw | What the snow is |
 | 2 A Moth in the Rafters | Flicker is afraid of candles, and is not a monster | Whose daughter she is |
 | 3 What the Trees Heard | Cats and moths once had neighbours' quarrels. Tansy's story has changed since chapter 1 | Which version is true |
 | 4 Low Tide | Moths and cats traded, in one ledger, in two hands | Why it stopped |
 | 5 The Harbour Vote | Moths are running from the light, not towards the cats | That lighting it is what kills them |
 
 Before chapter 6, no line in the game may call Blaze or Ember right or wrong. People have opinions. The game does not.
+
+## Who is telling the opening film
+Old Tansy. It is her version, so it is allowed to be wrong: the sky was pleased, and nobody asks what the pale
+shapes were. The large figure is Orrin, never named. The rule `wings is cheating` belongs to Tam. It is heard first
+from a tree in chapter 3 and again from Button in chapter 5, which is how a careful player learns that moth children
+knew him.
 
 ## People
 

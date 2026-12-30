@@ -76,6 +76,8 @@ export class WorldView {
   }
 
   ignite() { this.burst = 1; }
+  /** A cut in a film does not wait for the sun. */
+  setMood(k: number) { this.mood = k; }
 
   private makeGround() {
     const t = this.terrain, n = t.n, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), idx: number[] = [], c = new THREE.Color();

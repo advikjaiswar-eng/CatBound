@@ -8,6 +8,7 @@ import { SPELLS } from '../data/spells';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
+import type { Acting } from '../story/acting';
 import { gust, valueNoise } from '../world/terrain';
 import { Chain, Ribbon, Tube } from './cloth';
 import { Limb } from './limb';
@@ -38,6 +39,8 @@ const CLAW_DIR = V(0, -0.25, 1).normalize(), STAFF_DIR = V(-0.1, 1, 0.12).normal
 export class HeroView {
   readonly root = new THREE.Group();
   readonly tip = V(); readonly base = V();
+  /** Set while a scene is on. */
+  acting: Acting | null = null;
   /** 0-1 while the blade is moving fast enough to leave a trail. */
   trail = 0;
   heavyTrail = false;
@@ -277,6 +280,14 @@ export class HeroView {
     }
     if (p.state !== 'charge') this.squash.position.set(0, 0, 0);
 
+    // --- whatever the scene asked for ---
+    const act = this.acting, q = act && (act.emote !== 'none' || act.pose.wL > 0.02 || act.pose.sit > 0.02 || act.pose.lie > 0.02 || Math.abs(act.pose.hx) + Math.abs(act.pose.hy) + Math.abs(act.pose.hz) > 0.01) ? act.pose : null;
+    if (q) {
+      bodyPitch += q.pitch; twist += q.twist; crouch += q.crouch; bodyY += q.y;
+      n.handL.position.lerp(this.a.set(q.L[0], q.L[1] - q.crouch * 0.7, q.L[2]), clamp(q.wL, 0, 1)); this.grip.lerp(this.a.set(q.R[0], Math.min(q.R[1], 0.72) - q.crouch * 0.7, q.R[2]), clamp(q.wR, 0, 1) * 0.8);
+      for (const f of [n.footL, n.footR]) { f.position.y += q.y + 0.04 * q.sit; f.position.z += 0.28 * q.sit; f.position.x *= 1 + 0.2 * q.sit + 0.7 * q.lie; }
+      if (q.lie > 0.01) { n.handL.position.lerp(this.a.set(0.5, 0.72, -0.02), q.lie); this.grip.lerp(this.a.set(-0.5, 0.62, -0.04), q.lie); }
+    }
     // --- apply body ---
     this.pitch += (bodyPitch - this.pitch) * damp(p.state === 'attack' ? 45 : 20, dt);
     this.twist += (twist - this.twist) * damp(p.state === 'attack' ? 50 : 22, dt);
@@ -299,6 +310,12 @@ export class HeroView {
     this.blink -= dt; if (this.blink < 0) this.blink = 1.8 + Math.random() * 2.8;
     const shut = p.state === 'hurt' || p.state === 'dead' || this.blink < 0.1;
     n.eyes.scale.y = shut ? 0.12 : p.state === 'attack' || p.state === 'charge' ? 0.78 : 1;
+    if (q) {
+      n.head.rotation.x += q.hx; n.head.rotation.y += q.hy; n.head.rotation.z += q.hz; n.eyes.scale.y *= q.eye; n.body.position.x += q.x; n.body.position.z += q.z; n.body.rotation.z += q.roll;
+      n.earL.rotation.x += q.ear * 0.7; n.earR.rotation.x += q.ear * 0.7; n.earL.rotation.z -= Math.max(0, -q.ear) * 0.7; n.earR.rotation.z += Math.max(0, -q.ear) * 0.7;
+      // Flat on their back, looking at the sky.
+      this.spin.rotation.x -= 1.48 * q.lie; this.spin.position.y = lerp(this.spin.position.y, 0.2, q.lie);
+    }
 
     // --- blade ---
     this.swordW += (want - this.swordW) * damp(want > this.swordW ? 55 : 11, dt);

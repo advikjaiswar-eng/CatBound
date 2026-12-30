@@ -1,19 +1,19 @@
 import { DEFAULT_LOADOUT, SPELL_IDS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
-import { MEADOW_CAMPS as CAMPS } from '../data/world';
+import { MEADOW_CAMPS as CAMPS, REGION_IDS } from '../data/world';
 import { freshStory, parseStory, type StoryState } from '../story/state';
-import { STEPS } from '../story/script';
+import { FIRST_STEPS, STEPS } from '../story/script';
 import { ACTIONS, DEFAULT_BINDINGS, type Bindings } from '../data/bindings';
 
 export interface Settings {
   shake: number; sensitivity: number; invertY: boolean;
   master: number; sfx: number; music: number;
-  quality: 'high' | 'low'; damageNumbers: boolean;
+  quality: 'high' | 'low'; damageNumbers: boolean; /** Scenes move on by themselves, or wait for a button. */ autoplay: boolean;
 }
 export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean; camps: string[] }; gear: { weapon: WeaponId; spells: Loadout }; story: StoryState }
 
 export const DEFAULT_SETTINGS: Settings = {
-  shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: 'high', damageNumbers: true,
+  shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: 'high', damageNumbers: true, autoplay: true,
 };
 const KEY = 'whiskerbound.save';
 export const freshSave = (): SaveData => ({
@@ -35,6 +35,7 @@ export function parseSave(raw: string | null): SaveData {
   num('shake', 0, 1.5); num('sensitivity', 0.2, 3); num('master', 0, 1); num('sfx', 0, 1); num('music', 0, 1);
   if (typeof s.invertY === 'boolean') to.invertY = s.invertY;
   if (typeof s.damageNumbers === 'boolean') to.damageNumbers = s.damageNumbers;
+  if (typeof s.autoplay === 'boolean') to.autoplay = s.autoplay;
   if (s.quality === 'high' || s.quality === 'low') to.quality = s.quality;
   for (const a of ACTIONS) {
     const b = d.bindings?.[a];
@@ -54,6 +55,8 @@ export function parseSave(raw: string | null): SaveData {
   if (Array.isArray(d.progress?.camps)) out.progress.camps = CAMPS.map((c) => c.id).filter((id) => (d.progress!.camps as unknown[]).includes(id));
   out.progress.lanternLit = d.progress?.lanternLit === true;
   out.story = parseStory(d.story);
+  // Saves from before the new missions counted steps differently. Find the same step by its name.
+  if (d.story && (d.story as { v?: unknown }).v !== 2) for (const r of REGION_IDS) { const name = FIRST_STEPS[r][Math.min(out.story.step[r], FIRST_STEPS[r].length - 1)]!; out.story.step[r] = STEPS[r].findIndex((q) => q.id === name); }
   // A save from before the story keeps its camps. If the lantern was already lit, it picks up at the shutters.
   if (!d.story) { out.story.camps.meadow = [...out.progress.camps]; if (out.progress.lanternLit) out.story.step.meadow = STEPS.meadow.findIndex((q) => q.do === 'choose'); }
   return out;

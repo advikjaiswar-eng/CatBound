@@ -53,6 +53,7 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     if (here !== step) { if (step) log.push({ region: step.split('/')[0] as RegionId, step: step.split('/')[1]!, secs: Math.round(since / 60), deaths }); step = here; since = 0; deaths = 0; }
     since++;
     if (since > 3600 * 8) throw new Error(`stuck at ${here}: ${story.goal}, hero ${sim.player.pos.x.toFixed(1)},${sim.player.pos.z.toFixed(1)} marks ${JSON.stringify(story.marks)} foes ${sim.enemies.filter((e) => e.targetable && e.engaged).map((e) => `${e.def.name}@${e.pos.x.toFixed(0)},${e.pos.z.toFixed(0)}`)}`);
+    if (story.film) { story.endFilm(); continue; }
     if (story.talk) {
       const t = story.talk; t.age += 1 / 60;
       if (t.age > 0.3) {
@@ -76,11 +77,12 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     if (act === 'free' && policy.jobs && !done) goal = s.flags[`ask:${s.region}:${story.flame}`] ? goal : story.npcs.find((n) => n.id === job!.npc)!; else if (act === 'free' && gate) goal = gate;
     const sea = MAP?.sea, wet = sea && sea.high > sea.low && (goal.z > 14 || p.pos.z > 14) && !e;
     if (wet && p.pos.z < 14 && !(sim.sea < sea!.low + 0.05 && sim.tideIn > 30)) goal = { x: 2, z: 6 };
+    const task = story.mission, helm = task?.helm; if (task) goal = helm ?? { x: p.pos.x, z: p.pos.z };
     if (e) goal = e.pos;
     const d = distXZ(goal, p.pos) || 1; let mx = (goal.x - p.pos.x) / d, mz = (goal.z - p.pos.z) / d;
-    if (!e || d > 6) {
+    if ((!e || d > 6) && d > 0.5 && !(task?.kind === 'herd' && d < 4)) {
       const key = `${Math.round(goal.x / 2)},${Math.round(goal.z / 2)}`;
-      if (key !== aim || k % 240 === 0) { path = route(sim.terrain, p.pos, goal, distXZ(goal, LANTERN) < 1 ? 3.3 : act === 'listen' && !e ? 4 : 1.7); aim = key; if (!path && !e) throw new Error(`no route in ${here} from ${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)} to ${goal.x.toFixed(1)},${goal.z.toFixed(1)}`); }
+      if (key !== aim || k % 240 === 0) { path = route(sim.terrain, p.pos, goal, distXZ(goal, LANTERN) < 1 ? 3.3 : act === 'listen' && !e ? 4 : task?.kind === 'herd' ? 1 : 1.7); aim = key; if (!path && !e) throw new Error(`no route in ${here} from ${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)} to ${goal.x.toFixed(1)},${goal.z.toFixed(1)}`); }
       while (path?.length && distXZ(path[0]!, p.pos) < 1.1) path.shift();
       const w = path?.[0]; if (w) { const q = distXZ(w, p.pos) || 1; mx = (w.x - p.pos.x) / q; mz = (w.z - p.pos.z) / q; }
     }
@@ -89,14 +91,14 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     const danger = sim.telegraphs.pool.find((m) => m.active && m.fill > 0.72 && m.contains(p.pos));
     i.camYaw = Math.atan2(mx, mz);
     if (danger && p.dodgeReady && sim.rng.next() < 0.14) { i.dodgePressed = true; mx = -mz; mz = mx; hold = 0; }
-    const reach = e ? e.def.radius + 1.6 : act === 'listen' ? 4.1 : act === 'hold' ? 2 : distXZ(goal, LANTERN) < 1 ? 3 : 1.6;
+    const reach = e ? e.def.radius + 1.6 : act === 'listen' ? 4.1 : act === 'hold' ? 2 : distXZ(goal, LANTERN) < 1 ? 3 : task?.kind === 'herd' ? 0.3 : task?.kind === 'lead' ? 0.5 : task?.kind === 'bells' ? 1.2 : 1.6;
     if (d > reach) { i.moveX = mx; i.moveZ = mz; }
     if (e && d < reach + 0.5) {
       if (hold > 0) { hold--; i.attackHeld = hold > 0; } else if (e.shielded) { hold = 44; i.attackPressed = i.attackHeld = true; } else if (k % 16 === 0) i.attackPressed = true;
     } else hold = 0;
     if (e && d < 9 && k % 30 === 0) i.command = (k / 30) % 3;
     if (e && d < 6 && k % 70 === 0) i.castSlot = Math.floor(k / 70) % 4;
-    i.interactPressed = k % 20 === 0 && (sim.canKindle || !!story.reach && !e && !(story.reach.kind === 'lantern' && act !== 'choose') && !(story.reach.kind === 'gate' && !(act === 'free' && !story.reach.gate.back)) && !(story.reach.kind === 'npc' && !(act === 'talk' ? story.marks.some((m) => distXZ(m, story.reach!.kind === 'npc' ? story.reach!.npc : m) < 0.1) : act === 'free' && policy.jobs && !done)));
+    i.interactPressed = k % 20 === 0 && (sim.canKindle || story.reach?.kind === 'task' && !!helm && distXZ(helm, p.pos) < 1.7 || !!story.reach && story.reach.kind !== 'task' && !e && !(story.reach.kind === 'lantern' && act !== 'choose') && !(story.reach.kind === 'gate' && !(act === 'free' && !story.reach.gate.back)) && !(story.reach.kind === 'npc' && !(act === 'talk' ? story.marks.some((m) => distXZ(m, story.reach!.kind === 'npc' ? story.reach!.npc : m) < 0.1) : act === 'free' && policy.jobs && !done)));
     sim.tick(i);
     for (const v of sim.events) { tally[v.type] = (tally[v.type] ?? 0) + 1; if (v.type === 'death') deaths++; story.handle(v); }
     sim.events.length = 0;

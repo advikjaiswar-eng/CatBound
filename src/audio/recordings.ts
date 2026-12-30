@@ -16,7 +16,7 @@ const DIP: Record<Rank, [gain: number, hold: number]> = { danger: [0.45, 0.4], d
 
 export interface Play {
   rank: Rank; gain?: number; /** Playback rate before the usual ±3%. */ rate?: number; /** Seconds from now. */ in?: number;
-  at?: V3 | null; /** Distance at which it is at full level. */ size?: number; /** 0 dry, 1 all echo. */ wet?: number;
+  at?: V3 | null; /** Distance at which it is at full level. */ size?: number; /** 0 dry, 1 all echo. */ wet?: number; /** Always this recording, at exactly this rate: for anything with a tune. */ take?: number;
 }
 
 const load = async (url: string): Promise<ArrayBuffer> => url.startsWith('data:') ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer : (await fetch(url)).arrayBuffer();
@@ -69,8 +69,8 @@ export class Recordings {
     const all = cuts[cut] as number[][];
     if (!this.sheet || (this.live > 30 && RANK[o.rank] > 2)) return;
     const c = this.ctx, was = this.last.get(cut) ?? -1; let i = Math.floor(Math.random() * all.length); if (i === was) i = (i + 1 + Math.floor(Math.random() * (all.length - 1))) % all.length;
-    this.last.set(cut, i);
-    const [start, len] = all[i] as [number, number], t = c.currentTime + (o.in ?? 0), src = c.createBufferSource(), g = c.createGain(), rate = (o.rate ?? 1) * (0.97 + Math.random() * 0.06), gain = (o.gain ?? 1) * 10 ** ((Math.random() * 3 - 1.5) / 20);
+    if (o.take !== undefined) i = o.take % all.length; this.last.set(cut, i);
+    const [start, len] = all[i] as [number, number], t = c.currentTime + (o.in ?? 0), src = c.createBufferSource(), g = c.createGain(), rate = (o.rate ?? 1) * (o.take !== undefined ? 1 : 0.97 + Math.random() * 0.06), gain = (o.gain ?? 1) * 10 ** ((Math.random() * 3 - 1.5) / 20);
     src.buffer = this.sheet; src.playbackRate.value = rate; g.gain.value = gain;
     let tail: AudioNode = src.connect(g);
     if (o.at) {

@@ -6,11 +6,15 @@ import { distXZ, yawOf } from '../core/math';
 import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
 import type { Enemy } from '../enemies/enemy';
-import type { Intent } from '../player/player';
-import { BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Option, type Step, type Who } from './script';
+import { idleIntent, type Intent } from '../player/player';
+import { begin, type Mission } from './missions';
+import { BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
 import { hasteOf, powerOf, priceOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState, type UpgradeId } from './state';
 
-export interface Talk { who: Who; text: string; options: Option[] | null; cursor: number; age: number }
+export interface Talk { who: Who; text: string; options: Option[] | null; cursor: number; age: number; cue: Cue; /** How long it holds before the scene moves on by itself. */ secs: number; /** Which moment of the scene this is. */ n: number }
+const NONE: Cue = {};
+/** Long enough to read twice at an easy pace, plus a breath. */
+const readTime = (t: string) => Math.max(1.8, 1.15 + t.length / 15.5);
 export type Arrive = 'start' | 'lantern' | 'gate';
 export interface Hooks {
   save: () => void;
@@ -19,7 +23,7 @@ export interface Hooks {
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
 }
-type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' };
+type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'task' };
 
 /** Runs the chapters. It never touches the screen, so the tests can play the whole act. */
 export class Story {
@@ -30,6 +34,16 @@ export class Story {
   reach: Reach | null = null;
   /** Who is being spoken to, for the camera. */
   facing: { x: number; z: number } | null = null;
+  /** Where everyone has been put, for as long as the scene lasts. */
+  readonly blocking = new Map<Who, { x: number; z: number }>();
+  /** The frame the scene is laid out in: its middle, and which way Wick was looking. */
+  frame = { x: 0, z: 0, ux: 0, uz: 1 };
+  /** Wick is walking to their mark. */
+  staging: { x: number; z: number; at: { x: number; z: number }; t: number; then: () => void } | null = null;
+  /** The opening film, while it runs. */
+  film: { t: number } | null = null;
+  mission: Mission | null = null;
+  private count = 0;
 
   /** Flicker, while she is still a thief. */
   thief: { x: number; z: number; stop: number; moving: boolean } | null = null;
@@ -39,7 +53,7 @@ export class Story {
   listening = 0;
   private wait = 0; private said = new Map<string, number>(); private entered = -1; private tideWas = false;
 
-  constructor(readonly s: StoryState, private readonly sim: Sim, private readonly hooks: Hooks) { this.apply(); }
+  constructor(readonly s: StoryState, private readonly sim: Sim, private readonly hooks: Hooks) { this.apply(); sim.steer = (i) => this.steer(i); }
 
   get region() { return this.s.region; }
   get steps() { return STEPS[this.region]; }
@@ -47,7 +61,9 @@ export class Story {
   get flame(): Flame | null { return this.s.lanterns[this.region]?.now ?? null; }
   get place() { return placeOf(this.region); }
   has(f: string) { return this.s.flags[f] === true; }
-  get npcs(): readonly NpcSpot[] { return this.place.npcs.filter((n) => !n.when || n.when(this.s)); }
+  get npcs(): readonly NpcSpot[] { const q = this.step; return this.place.npcs.filter((n) => (!n.when || n.when(this.s)) && !(q.do === 'task' && q.away?.includes(n.id))); }
+  /** Anything is on that the player only watches or answers. */
+  get scene() { return !!this.talk || !!this.staging || !!this.film; }
   get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : null; }
 
   /** Is the first lantern in this region past being lit? */
@@ -71,6 +87,7 @@ export class Story {
         if (j && this.has(this.jobKey('ask')) && !this.has(this.jobKey('paid'))) { const k = j.spots.filter((i) => this.s.taken.includes(i)).length; return k < j.spots.length ? `${j.goal}: ${k} of ${j.spots.length}` : 'Take them back'; }
         return q.goal;
       }
+      case 'task': return this.mission ? `${q.goal}: ${this.mission.tally}` : q.goal;
       default: return this.sim.objective === 'ambush' ? 'Defend the lantern!' : q.goal;
     }
   }
@@ -83,6 +100,7 @@ export class Story {
       case 'listen': return at(EARS.filter((e) => !this.s.taken.includes(e.id)));
       case 'take': return at(this.spots);
       case 'chase': return this.thief ? [{ x: this.thief.x, z: this.thief.z }] : [];
+      case 'task': return this.mission?.marks ?? [];
       case 'boss': case 'hold': return [{ x: q.x, z: q.z }];
       case 'kindle': case 'choose': return [LANTERN];
       case 'free': {
@@ -108,17 +126,66 @@ export class Story {
   // --- conversation ---------------------------------------------------------
 
   /** Open a scene. `then` runs when the last line has been read. */
-  open(beats: readonly Beat[], then: () => void = () => {}) { this.queue = [...beats]; this.done = then; this.next(); }
+  open(beats: readonly Beat[], then: () => void = () => {}) {
+    const p = this.sim.player, f = this.facing, d = f ? Math.hypot(f.x - p.pos.x, f.z - p.pos.z) : 0;
+    this.blocking.clear(); this.count = 0;
+    this.frame = f && d > 0.2 ? { x: f.x, z: f.z, ux: (f.x - p.pos.x) / d, uz: (f.z - p.pos.z) / d } : { x: p.pos.x, z: p.pos.z, ux: Math.sin(p.yaw), uz: Math.cos(p.yaw) };
+    this.queue = [...beats]; this.done = then; this.talk = null; this.next();
+  }
 
-  private next() {
+  /** Walk to a good spot in front of somebody, face them, and only then start. */
+  private meet(at: { x: number; z: number; yaw?: number }, gap: number, then: () => void, now = false) {
+    this.facing = at; const m = this.markFor(at, gap); this.reach = null; this.sim.lockTarget = -1;
+    this.staging = { ...m, at, t: now ? 9 : 0, then }; if (now) this.stage(0);
+  }
+  /** Level, dry and clear ground at arm's length, as near as possible to where Wick already is. */
+  private markFor(at: { x: number; z: number; yaw?: number }, gap: number) {
+    const p = this.sim.player.pos, t = this.sim.terrain, from = Math.atan2(p.x - at.x, p.z - at.z), h = t.heightAt(at.x, at.z);
+    let best = { x: p.x, z: p.z }, score = Infinity;
+    for (let i = 0; i < 24; i++) {
+      const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.26, x = at.x + Math.sin(a) * gap, z = at.z + Math.cos(a) * gap, turn = Math.abs(Math.atan2(Math.sin(a - from), Math.cos(a - from)));
+      let s = turn; if (at.yaw !== undefined) { const off = Math.abs(Math.atan2(Math.sin(a - at.yaw), Math.cos(a - at.yaw))); s += 2.2 * Math.max(0, off - 0.9); }
+      if (t.props.some((q) => Math.hypot(q.x - x, q.z - z) < q.radius + 0.55) || at !== LANTERN && Math.hypot(LANTERN.x - x, LANTERN.z - z) < 2.5) s += 20;
+      if (this.npcs.some((n) => n !== at && Math.hypot(n.x - x, n.z - z) < 1.1)) s += 10;
+      s += 3 * Math.max(0, Math.abs(t.heightAt(x, z) - h) - 0.35); if (t.heightAt(x, z) < this.sim.sea - 0.3) s += 8;
+      if (s < score) { score = s; best = { x, z }; }
+    }
+    return best;
+  }
+  /** While staging, Wick's paws are not the player's. */
+  private steer(i: Intent) {
+    const g = this.staging; if (!g) return;
+    const p = this.sim.player.pos, d = distXZ(g, p), cam = i.camYaw; Object.assign(i, idleIntent()); i.camYaw = cam;
+    if (d > 0.12) { const v = Math.min(0.62, 0.16 + d * 0.5); i.moveX = ((g.x - p.x) / d) * v; i.moveZ = ((g.z - p.z) / d) * v; }
+  }
+  private stage(dt: number) {
+    const g = this.staging!, p = this.sim.player; g.t += dt;
+    if (distXZ(g, p.pos) > 0.22 && g.t < 1.5) return;
+    // Round the back of a cart, or stuck on a step: the cut covers it.
+    if (distXZ(g, p.pos) > 0.22) p.carry(g.x, g.z);
+    p.vel.x = p.vel.z = 0; p.yaw = p.prevYaw = yawOf(g.at.x - p.pos.x, g.at.z - p.pos.z); p.prev.x = p.pos.x; p.prev.z = p.pos.z; p.prev.y = p.pos.y;
+    this.staging = null; g.then();
+  }
+
+  /** Straight to the next question, or to the end. */
+  skip() { for (let k = 0; k < 200 && this.talk && !this.talk.options; k++) this.next(); }
+  endFilm() { if (!this.film) return; this.film = null; this.advanceStep(); }
+
+  private spot([right, ahead]: readonly [number, number]) { const f = this.frame; return { x: f.x + f.ux * ahead - f.uz * right, z: f.z + f.uz * ahead + f.ux * right }; }
+  private say(who: Who, text: string, options: Option[] | null, cue: Cue, secs: number) {
+    for (const [k, v] of Object.entries(cue.put ?? {})) this.blocking.set(k as Who, this.spot(v)); for (const k of cue.out ?? []) this.blocking.delete(k);
+    this.talk = { who, text, options, cursor: 0, age: 0, cue, secs, n: this.count++ };
+  }
+
+  next() {
     for (;;) {
       const b = this.queue.shift();
-      if (!b) { this.talk = null; const f = this.done; this.done = null; f?.(); if (!this.talk) this.facing = null; return; }
-      if (Array.isArray(b)) { this.talk = { who: b[0], text: b[1], options: null, cursor: 0, age: 0 }; return; }
+      if (!b) { this.talk = null; const f = this.done; this.done = null; f?.(); if (!this.talk && !this.staging) { this.facing = null; this.blocking.clear(); } return; }
       if ('act' in b) { this.act(b.act); continue; }
+      if ('show' in b) { this.say('*', '', null, b.show, b.show.secs ?? 2); return; }
       // A question sits under the line before it.
-      this.talk = { who: this.talk?.who ?? '*', text: this.talk?.text ?? '', options: b.ask, cursor: 0, age: 0 };
-      return;
+      if ('ask' in b) { this.say(this.talk?.who ?? '*', this.talk?.text ?? '', b.ask, { shot: 'hero' }, Infinity); return; }
+      this.say(b[0], b[1], null, b[2] ?? NONE, Math.max(b[2]?.secs ?? 0, readTime(b[1]))); return;
     }
   }
   /** Buttons, while a scene is open. */
@@ -132,13 +199,17 @@ export class Story {
     if (o.flag) this.s.flags[o.flag] = true;
     if (o.then) this.queue.unshift(...o.then);
     if (o.act) this.queue.unshift({ act: o.act });
+    // Wick answers with their whole body, and the scene waits to see it.
+    if (o.do) this.queue.unshift({ show: { shot: 'hero', hero: o.do, secs: 1.15 } });
     this.next();
   }
 
   private act(a: string) {
     const [k, v] = a.split(':') as [string, string | undefined];
     if (k === 'blaze' || k === 'ember') { this.setFlame(k); this.queue.unshift(...CHOSEN[k](this.s)); }
-    else if (k === 'join') this.s.flags.joined = true;
+    else if (k === 'join') { this.s.flags.joined = true; this.hooks.title?.('Flicker joins you', 'Dazzle: dust in the eyes. Stops every attack near your target.'); }
+    else if (k === 'veil') { this.s.flags.veil = true; this.hooks.title?.('Flicker learned Dust Veil', 'Your next dodge leaves a cat made of dust. Enemies attack that.'); }
+    else if (k === 'lift') { this.s.flags.lift = true; this.hooks.title?.('Flicker learned Lift', 'Throws light enemies in the air, where they take more damage.'); }
     else if (k === 'buy') { this.buy(v as UpgradeId); return; }
     else if (k === 'shop') { this.queue.push(...this.shop(v as 'marrow' | 'moss')); return; }
     else if (k === 'shutters') { this.queue.push(...CHOOSE(this.s)); return; }
@@ -179,15 +250,15 @@ export class Story {
     const s = this.s, list: Option[] = UPGRADE_IDS.filter((u) => UPGRADES[u].by === by && s.upgrades[u] < UPGRADES[u].max)
       .map((u) => ({ label: `${UPGRADES[u].name}: ${priceOf(s, u)} petals`, note: `${UPGRADES[u].effect}. ${s.upgrades[u]} of ${UPGRADES[u].max} so far.`, act: `buy:${u}` }));
     if (!list.length) return [[by, by === 'marrow' ? 'Nothing more I can do to that without making it worse.' : 'You have everything I had. I feel rather light.']];
-    return [[by, `You have ${s.petals} petals.`], { ask: [...list, { label: 'Nothing today', act: 'none' }] }];
+    return [[by, `${s.petals} petals. Let me see.`], { ask: [...list, { label: 'Nothing today', act: 'none' }] }];
   }
 
   // --- roads ----------------------------------------------------------------
 
   private routes(): Beat[] {
     const to = REGION_IDS.filter((r) => r !== this.region && this.s.lanterns[r]);
-    if (!to.length) return [['*', 'No other lantern is lit yet. Light travels between them, and so can you, but it needs somewhere to go.']];
-    return [['*', 'Which light do you walk towards?'], { ask: [...to.map((r) => ({ label: placeOf(r).name, note: LANTERN_NAMES[r], act: `go:${r}` })), { label: 'Stay here', act: 'none' }] }];
+    if (!to.length) return [['*', 'No other lantern is lit yet.', { shot: 'hero', hero: 'shrug' }]];
+    return [{ show: { shot: 'low', hero: 'up', secs: 0.9 } }, { ask: [...to.map((r) => ({ label: placeOf(r).name, note: LANTERN_NAMES[r], act: `go:${r}` })), { label: 'Stay here', act: 'none' }] }];
   }
   private leave(to: RegionId, how: Arrive) { this.s.region = to; this.hooks.save(); this.hooks.travel(to, how); }
 
@@ -195,11 +266,12 @@ export class Story {
 
   tick(i: Intent) {
     const dt = SIM.step, sim = this.sim, p = sim.player;
-    if (this.talk) return;
+    if (this.talk || this.film) return;
+    if (this.staging) { this.stage(dt); return; }
     const at = this.s.step[this.region];
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
     if (p.alive) this.run(this.step, dt);
-    if (this.talk) return;
+    if (this.scene) return;
 
     this.reach = this.findReach();
     if (i.interactPressed && this.reach && p.alive && !sim.canKindle) this.use(this.reach);
@@ -217,6 +289,8 @@ export class Story {
     this.wait = 0; this.boss = null; this.bossSeen = false; this.hold = { on: false, t: 0, wave: 0, inside: false };
     this.thief = q.do === 'chase' ? { x: RAFTERS[0]![0], z: RAFTERS[0]![1], stop: 0, moving: false } : null;
     if (q.do === 'kindle') this.sim.allowKindle();
+    this.mission = q.do === 'task' ? begin(this.sim, q.task, (id, gap = 0) => this.bark(id, gap)) : null;
+    if (q.do === 'task') { const hint = { herd: 'yarn-start', carry: 'jar-start', lead: '', bells: 'bells-start', seek: '' }[q.task.do]; if (hint) this.bark(hint, 1); }
   }
 
   private run(q: Step, dt: number) {
@@ -224,7 +298,12 @@ export class Story {
     this.wait += dt;
     switch (q.do) {
       case 'scene':
-        if (!sim.inCombat && this.wait > (q.id === 'arrive' ? 1.2 : 0.4)) this.open(q.scene(this.s), () => this.advanceStep());
+        if (sim.inCombat || !p.grounded || this.wait < (q.id === 'arrive' ? 0.9 : 0.35)) break;
+        { const who = q.with && this.npcs.find((n) => n.id === q.with), go = () => this.open(q.scene(this.s), () => this.advanceStep()); if (who) this.meet(who, this.gapTo(who.id), go); else go(); }
+        break;
+      case 'film': this.film ??= { t: 0 }; break;
+      case 'task':
+        if (this.mission?.tick(dt)) { if (q.task.do === 'lead') this.s.flags.led = true; this.earn(10); this.mission = null; this.advanceStep(); }
         break;
       case 'talk': if (q.npcs.every((n) => this.heard(n))) this.advanceStep(); break;
       case 'camps': if (q.camps.every((c) => this.campClear(c)) && this.wait > 0.5) this.advanceStep(); break;
@@ -232,7 +311,7 @@ export class Story {
       case 'listen': {
         const e = EARS.find((o) => !this.s.taken.includes(o.id) && distXZ(o, p.pos) < 4.6);
         this.listening = e && !sim.inCombat && p.speedXZ < 0.4 && p.grounded ? Math.min(1, this.listening + dt / 2.4) : 0;
-        if (e && this.listening >= 1) { this.listening = 0; this.s.taken.push(e.id); this.facing = e; this.open(q.scenes[e.id]!(this.s), () => this.hooks.save()); }
+        if (e && this.listening >= 1) { this.listening = 0; this.s.taken.push(e.id); this.meet(e, 3.1, () => this.open(q.scenes[e.id]!(this.s), () => this.hooks.save())); }
         else if (EARS.every((o) => this.s.taken.includes(o.id))) this.advanceStep();
         break;
       }
@@ -243,7 +322,7 @@ export class Story {
         t.x = gx; t.z = gz;
         if (distXZ(t, p.pos) > 3.4) break;
         if (t.stop < RAFTERS.length - 1) { t.stop++; this.bark(`taunt${t.stop}`, 1); }
-        else if (!sim.inCombat) { this.facing = { x: t.x, z: t.z }; this.open(q.scene(this.s), () => { this.thief = null; this.advanceStep(); }); }
+        else if (!sim.inCombat) this.meet({ x: t.x, z: t.z }, 1.5, () => this.open(q.scene(this.s), () => { this.thief = null; this.advanceStep(); }));
         break;
       }
       case 'boss': {
@@ -259,7 +338,7 @@ export class Story {
         };
         start();
         // Nothing moves while people talk, so the boss can stand there and say its piece.
-        if (!this.has(met)) { this.facing = { x: q.x, z: q.z }; this.open(q.before(this.s), () => { this.s.flags[met] = true; this.hooks.save(); }); }
+        if (!this.has(met)) this.meet({ x: q.x, z: q.z }, 5, () => this.open(q.before(this.s), () => { this.s.flags[met] = true; this.hooks.save(); }), true);
         break;
       }
       case 'hold': {
@@ -279,12 +358,12 @@ export class Story {
       }
       case 'kindle': if (sim.objective === 'lit') this.advanceStep(); else if (sim.objective === 'camps') sim.allowKindle(); break;
       case 'choose':
-        if (this.wait > 2.4 && !sim.inCombat && distXZ(LANTERN, p.pos) < 9) { this.facing = LANTERN; this.open(CHOOSE(this.s), () => this.advanceStep()); }
+        if (this.wait > 2.4 && !sim.inCombat && distXZ(LANTERN, p.pos) < 9) this.meet(LANTERN, 3.5, () => this.open(CHOOSE(this.s), () => this.advanceStep()));
         break;
     }
   }
 
-  private afterBoss(q: Extract<Step, { do: 'boss' }>) { this.sim.dismissStrays(); this.earn(20); this.facing = { x: q.x, z: q.z }; this.open(q.after(this.s), () => this.advanceStep()); }
+  private afterBoss(q: Extract<Step, { do: 'boss' }>) { this.sim.dismissStrays(); this.earn(20); this.meet({ x: q.x, z: q.z }, 2.6, () => this.open(q.after(this.s), () => this.advanceStep())); }
 
   /** Everything the simulation reports passes through here, once. */
   handle(e: SimEvent) {
@@ -305,8 +384,8 @@ export class Story {
         if (q.do !== 'boss' || foe !== this.boss) break;
         this.boss = null;
         for (const o of sim.enemies) if (o !== foe && o.camp < 0) o.active = false;
-        sim.telegraphs.clear(); this.facing = { x: foe.pos.x, z: foe.pos.z }; this.earn(20);
-        this.open(q.after(s), () => { if (this.has('sable-dead')) { foe.yielded = false; foe.def = { ...foe.def, yields: false }; foe.takeHit(1e9, 0, 0, 0); } else foe.active = false; this.advanceStep(); });
+        sim.telegraphs.clear(); this.earn(20);
+        this.meet({ x: foe.pos.x, z: foe.pos.z }, 2.5, () => this.open(q.after(s), () => { if (this.has('sable-dead')) { foe.yielded = false; foe.def = { ...foe.def, yields: false }; foe.takeHit(1e9, 0, 0, 0); } else foe.active = false; this.advanceStep(); }));
         break;
       }
       case 'respawn':
@@ -328,6 +407,7 @@ export class Story {
   private findReach(): Reach | null {
     const p = this.sim.player.pos, sim = this.sim;
     if (sim.inCombat || sim.canKindle) return null;
+    if (this.mission?.prompt) return { kind: 'task' };
     let best: Reach | null = null, d = 2.7;
     for (const npc of this.npcs) { const q = distXZ(npc, p); if (q < d) { d = q; best = { kind: 'npc', npc }; } }
     for (const spot of this.spots) { const q = distXZ(spot, p); if (q < Math.min(d, 2.4)) { d = q; best = { kind: 'spot', spot }; } }
@@ -339,22 +419,22 @@ export class Story {
   get prompt(): string {
     const r = this.reach; if (this.listening > 0) return 'Listening';
     if (!r) return '';
-    return r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.open ? `Take the road to ${r.gate.name}` : '';
+    return r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.open ? `Take the road to ${r.gate.name}` : '';
   }
   /** Shown instead of a prompt when a road is not open yet. */
   get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? 'Not yet. You have things to do here' : ''; }
 
   private use(r: Reach) {
+    if (r.kind === 'task') { this.mission?.use(); return; }
     if (r.kind === 'gate') { if (r.open) this.leave(r.gate.to, r.gate.back ? 'gate' : 'start'); return; }
     if (r.kind === 'lantern') {
-      this.facing = LANTERN;
-      this.open([['*', `The ${LANTERN_NAMES[this.region]}, set to ${this.flame === 'blaze' ? 'Blaze' : 'Ember'}.`], { ask: [{ label: 'Travel by lantern light', act: 'routes' }, { label: 'Change the shutters', act: 'shutters' }, { label: 'Leave it as it is', act: 'none' }] }], () => this.hooks.save());
+      this.meet(LANTERN, 3.5, () => this.open([{ show: { shot: 'low', hero: 'up', secs: 0.9 } }, { ask: [{ label: 'Travel by lantern light', act: 'routes' }, { label: 'Change the shutters', act: 'shutters' }, { label: 'Leave it as it is', act: 'none' }] }], () => this.hooks.save()));
       return;
     }
     if (r.kind === 'spot') {
       const q = this.step, j = this.job; this.s.taken.push(r.spot.id);
-      if (q.do === 'take' && q.scenes[r.spot.id]) { this.facing = r.spot; this.open(q.scenes[r.spot.id]!(this.s), () => this.hooks.save()); return; }
-      if (r.spot.id === 'm-cache') { this.earn(15); this.open([['*', 'A tin box, buried under a flat stone and wrapped in silk. Someone meant to come back for it. Inside are moon petals, and a kitten\'s mitten.']]); }
+      if (q.do === 'take' && q.scenes[r.spot.id]) { this.meet(r.spot, 1.1, () => this.open(q.scenes[r.spot.id]!(this.s), () => this.hooks.save())); return; }
+      if (r.spot.id === 'm-cache') { this.earn(15); this.meet(r.spot, 1.1, () => this.open([{ show: { shot: 'thing', hero: 'kneel', secs: 1.6 } }, ['*', 'Moon petals, wrapped in silk. And under them, one kitten\'s mitten.', { shot: 'hero', hero: 'tilt' }]])); }
       if (j) this.sim.emit({ type: 'petals', pos: { ...this.sim.player.pos }, amount: 0 });
       this.hooks.save(); return;
     }
@@ -362,7 +442,12 @@ export class Story {
   }
 
   private speak(n: NpcSpot) {
-    const q = this.step, j = this.job, s = this.s; this.facing = n;
+    this.meet(n, this.gapTo(n.id), () => this.chat(n));
+  }
+  /** Big cats need more room. Small ones need you closer. */
+  private gapTo(id: string) { return id === 'marrow' ? 1.75 : id === 'pip' ? 1.2 : id === 'moss' ? 1.35 : 1.45; }
+  private chat(n: NpcSpot) {
+    const q = this.step, j = this.job, s = this.s;
     if (q.do === 'talk' && q.npcs.includes(n.id) && !this.heard(n.id)) {
       const key = `${this.region}:${q.id}:${n.id}`;
       this.open(q.scenes[n.id]!(s), () => { s.taken.push(key); this.hooks.save(); }); return;

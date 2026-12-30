@@ -11,16 +11,15 @@ let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(
   const toChoice = async (p) => { for (let k = 0; k < 20 && !(await p.evaluate('wb.story.talk?.options')); k++) { const t = await p.evaluate('wb.story.talk?.text'); await p.waitForTimeout(500); await p.keyboard.press('KeyC'); await p.waitForFunction((t) => wb.story.talk?.text !== t || wb.story.talk?.options, t, { timeout: 8000 }).catch(() => {}); } };
   const fresh = async () => {
     const p = await page(); check('new game offers Play', /Play|Start|Begin/i.test(await p.textContent('#menu')), (await p.textContent('#menu')).slice(0, 60));
-    await p.evaluate("document.querySelector('#menu button').click()"); await p.waitForFunction('wb.story.talk', null, { timeout: 60000 });
-    const first = await p.textContent('#talk'); check('wakes in the dark', /old wax/.test(first)); check('screen is dark', await p.evaluate("document.querySelector('#dark').className") === 'on');
-    for (let i = 0; i < 4; i++) { const t = await p.evaluate('wb.story.talk?.text'); for (let k = 0; k < 40 && await p.evaluate('wb.story.talk?.text') === t; k++) { await p.keyboard.press('KeyC'); await p.waitForTimeout(250); } }
-    check('keys turn pages', await p.evaluate("wb.story.step.id") === 'tansy'); check('dark lifts', await p.evaluate("document.querySelector('#dark').className") === '');
+    await p.evaluate("document.querySelector('#menu button').click()"); await p.waitForFunction('wb.story.film', null, { timeout: 60000 });
+    check('the film starts by itself', true); await p.waitForFunction("wb.story.film && wb.story.film.t > 3", null, { timeout: 60000 }); check('the film has subtitles and no box', /lanterns never went out/.test(await p.textContent('#talk .sub')) && !(await p.$('#talk .page')));
+    await p.keyboard.down('KeyC'); await p.waitForFunction('!wb.story.film', null, { timeout: 30000 }).catch(() => {}); await p.keyboard.up('KeyC'); check('holding the button skips it', await p.evaluate('wb.story.step.id') === 'tansy');
     await p.evaluate('wb.sim.player.spawn(3.2, -9, 0.6)'); await p.waitForTimeout(700); for (let k = 0; k < 12 && !(await p.evaluate('!!wb.story.talk')); k++) { await p.keyboard.press('KeyC'); await p.waitForTimeout(300); } check('C talks to Tansy', await p.evaluate("wb.story.talk?.who") === 'tansy');
     await toChoice(p);
     await p.waitForTimeout(500); { // The pointer is captured, so pushing the mouse moves the highlight and a click takes it.
       const locked = await p.evaluate('wb.input.locked'); console.log('      pointer locked:', locked); let y = 100; await p.mouse.move(200, y);
       for (let k = 0; k < 12 && (await p.evaluate('wb.story.talk.cursor')) !== 1; k++) { y += 70; await p.mouse.move(200, y); await p.waitForTimeout(400); }
-      await p.mouse.down(); await p.waitForTimeout(300); await p.mouse.up(); } await p.waitForTimeout(700); check('mouse picks an answer', /leaning on the door/.test(await p.evaluate('wb.story.talk?.text ?? ""')), await p.evaluate('wb.story.talk?.text ?? ""'));
+      await p.mouse.down(); await p.waitForTimeout(300); await p.mouse.up(); } await p.waitForFunction("/leaning on the door/.test(wb.story.talk?.text ?? '')", null, { timeout: 25000 }).catch(() => {}); check('mouse picks an answer', /leaning on the door/.test(await p.evaluate('wb.story.talk?.text ?? ""')), await p.evaluate('wb.story.talk?.text ?? ""'));
     await p.reload(); await p.waitForFunction('window.wb', null, { timeout: 90000 }); check('reload keeps the chapter', await p.evaluate("wb.story.step.id") === 'tansy'); check('menu says Continue', /Continue/.test(await p.textContent('#menu')));
     check('no page errors (new game)', !p.errs.length, p.errs.join(' | ')); await p.close();
   };
@@ -28,7 +27,7 @@ let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(
     const p = await page({ version: 1, progress: { lanternLit: true, camps: ['lint', 'warren', 'unravel', 'chapel', 'kettle', 'circle'] }, gear: { weapon: 'sword' } });
     check('old save opens at the shutters', await p.evaluate("wb.story.step.id") === 'choose'); await p.evaluate("document.querySelector('#menu button').click()"); await p.evaluate('wb.sim.player.spawn(0, -5, 0)'); await p.waitForFunction('wb.story.talk', null, { timeout: 60000 });
     await toChoice(p); console.log('     ', (await p.evaluate("[...document.querySelectorAll('#talk button')].map(b=>b.innerText.replace(/\\n/g,' ')).join(' / ')")));
-    await p.waitForTimeout(400); await p.keyboard.press('Digit2'); await p.waitForTimeout(500); check('shutters set from the keyboard', await p.evaluate("wb.story.flame") === 'ember', await p.evaluate("wb.story.flame"));
+    await p.waitForTimeout(400); await p.keyboard.press('Digit2'); await p.waitForFunction("wb.story.flame === 'ember'", null, { timeout: 25000 }).catch(() => {}); check('shutters set from the keyboard', await p.evaluate("wb.story.flame") === 'ember', await p.evaluate("wb.story.flame"));
     check('no page errors (old save)', !p.errs.length, p.errs.join(' | ')); await p.close();
   };
   const roads = async () => {

@@ -19,7 +19,7 @@ export class Input {
   device: 'kb' | 'pad' = 'kb';
   playing = false;
   /** A conversation is open: buttons turn pages instead of swinging swords. */
-  talking = false; readonly talk = { go: false, move: 0, pick: -1 }; private talkArmed = true;
+  talking = false; readonly talk = { go: false, move: 0, pick: -1, /** Seconds the button has stayed down since it was pressed here. */ held: 0 }; private holding = false; private talkArmed = true;
   onPause: () => void = () => {};
   onLoadout: () => void = () => {};
   onDevice: () => void = () => {};
@@ -129,8 +129,12 @@ export class Input {
       this.talkArmed = Math.abs(ly) < 0.3;
       this.talk.pick = [1, 2, 3, 4, 5].findIndex((n) => hit(`Digit${n}`));
       this.talk.go = hit('Space', 'Enter', 'Mouse0', 'Pad0', 'Pad2') || wasPressed('interact');
+      if (this.talk.go) this.holding = true;
+      const down2 = isHeld('interact') || ['Space', 'Enter', 'Mouse0'].some((k) => this.held.has(k)) || now.has('Pad0') || now.has('Pad2');
+      this.holding &&= down2; this.talk.held = this.holding ? this.talk.held + dt : 0;
       this.pressed.clear(); this.mx = this.my = this.lookX = this.lookY = 0; Object.assign(this.intent, idleIntent()); return;
     }
+    this.holding = false; this.talk.held = 0;
     if (!this.playing) { this.pressed.clear(); this.mx = this.my = 0; return; }
 
     let x = lx + Number(isHeld('right')) - Number(isHeld('left'));

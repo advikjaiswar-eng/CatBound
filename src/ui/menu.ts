@@ -56,6 +56,7 @@ export class Menu {
       ${SLIDERS.map(([k, label, lo, hi]) => `<label class="set">${label}<input type="range" id="set-${k}" min="${lo}" max="${hi}" step="0.05" value="${s[k]}"><output id="out-${k}">${Math.round(s[k] * 100)}%</output></label>`).join('')}
       <label class="set">Invert look<input type="checkbox" id="set-invertY" ${s.invertY ? 'checked' : ''}></label>
       <label class="set">Damage numbers<input type="checkbox" id="set-damageNumbers" ${s.damageNumbers ? 'checked' : ''}></label>
+      <label class="set">Scenes play by themselves<input type="checkbox" id="set-autoplay" ${s.autoplay ? 'checked' : ''}></label>
       <label class="set">Graphics<select id="set-quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>High</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>Low</option></select></label>
       <p class="note">Resolution drops automatically if the frame rate falls.</p>
       <div class="row" style="margin-top:14px"><button id="progress">Restart adventure</button></div></section>
@@ -68,7 +69,7 @@ export class Menu {
       i.oninput = () => { s[k] = Number(i.value); this.root.querySelector(`#out-${k}`)!.textContent = `${Math.round(s[k] * 100)}%`; this.onChange(); };
       i.onchange = () => this.onSound();
     }
-    for (const k of ['invertY', 'damageNumbers'] as const) { const i = this.root.querySelector<HTMLInputElement>(`#set-${k}`)!; i.onchange = () => { s[k] = i.checked; this.onChange(); }; }
+    for (const k of ['invertY', 'damageNumbers', 'autoplay'] as const) { const i = this.root.querySelector<HTMLInputElement>(`#set-${k}`)!; i.onchange = () => { s[k] = i.checked; this.onChange(); }; }
     const q = this.root.querySelector<HTMLSelectElement>('#set-quality')!; q.onchange = () => { s.quality = q.value as Settings['quality']; this.onChange(); };
     this.on('defaults', () => { Object.assign(s, DEFAULT_SETTINGS); Object.assign(this.save.bindings, structuredClone(DEFAULT_BINDINGS)); this.onChange(); this.pause(fromTitle); });
     this.on('progress', (b) => { if (b.dataset.sure) this.onReset(); else { b.dataset.sure = '1'; b.textContent = 'Lose progress? Click again'; } });

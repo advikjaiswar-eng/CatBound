@@ -1,0 +1,109 @@
+import { damp, smooth } from '../core/math';
+
+/** Everything a cat or a moth can do in a scene. Named for what it looks like, not what it means. */
+export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
+export type Emote = (typeof EMOTES)[number];
+
+/** These stay until something else happens. The rest finish by themselves after so many seconds. */
+const LASTS: Partial<Record<Emote, number>> = { nod: 0.8, shake: 1, hop: 0.85, laugh: 1.6, point: 1.7, shrug: 1.3, startle: 1.1, bow: 1.7, angry: 1.5, wave: 1.5, tilt: 1.4, lick: 1.9, look: 1.5, catch: 2.2, stern: 2.4 };
+
+type V3 = [number, number, number];
+export interface Pose {
+  /** Off the ground, and towards or away from whoever is being spoken to. */
+  y: number; z: number; x: number; crouch: number; pitch: number; twist: number; roll: number;
+  hx: number; hy: number; hz: number; ear: number; eye: number; mouth: number; sit: number; lie: number;
+  L: V3; R: V3; wL: number; wR: number; tail: number;
+}
+const rest = (): Pose => ({ y: 0, z: 0, x: 0, crouch: 0, pitch: 0, twist: 0, roll: 0, hx: 0, hy: 0, hz: 0, ear: 0, eye: 1, mouth: 0, sit: 0, lie: 0, L: [0.28, 0.45, 0.1], R: [-0.28, 0.45, 0.1], wL: 0, wR: 0, tail: 0 });
+const dip = (t: number, a: number, len: number) => (t > a && t < a + len ? Math.sin(((t - a) / len) * Math.PI) : 0);
+const inOut = (t: number, len: number, edge = 0.18) => smooth(0, edge, t) * (1 - smooth(len - edge * 1.6, len, t));
+
+/** What each gesture asks for at time `t`. Hands are in the body's own space: X is the cat's left, Z is forward. */
+function strike(e: Emote, t: number, q: Pose) {
+  const L = (x: number, y: number, z: number) => { q.L[0] = x; q.L[1] = y; q.L[2] = z; q.wL = 1; }, R = (x: number, y: number, z: number) => { q.R[0] = -x; q.R[1] = y; q.R[2] = z; q.wR = 1; };
+  const both = (x: number, y: number, z: number) => { L(x, y, z); R(x, y, z); }, len = LASTS[e] ?? 1e9, k = inOut(t, len);
+  switch (e) {
+    case 'nod': q.hx = 0.46 * dip(t, 0, 0.32) + 0.3 * dip(t, 0.36, 0.34); break;
+    case 'shake': q.hy = 0.5 * Math.sin(t * 13) * k; q.ear = -0.25 * k; q.eye = 0.8; break;
+    case 'hop': q.y = 0.26 * Math.max(dip(t, 0.04, 0.34), 0.7 * dip(t, 0.42, 0.3)); q.crouch = 0.09 * dip(t, 0.32, 0.12); both(0.36, 0.86, 0.14); q.ear = 0.3; q.tail = 0.7; break;
+    case 'cheer': q.y = 0.12 * Math.abs(Math.sin(t * 6.2)); both(0.34, 1.04 + 0.06 * Math.sin(t * 12.4), 0.1); q.hx = -0.25; q.tail = 0.9; break;
+    case 'dance': { const b = t * 5.4; q.y = 0.07 * Math.abs(Math.sin(b)); q.twist = 0.35 * Math.sin(b); q.roll = 0.12 * Math.sin(b); q.hz = -0.2 * Math.sin(b); L(0.36, 0.66 + 0.24 * Math.sin(b), 0.2); R(0.36, 0.66 - 0.24 * Math.sin(b), 0.2); q.tail = 0.8; break; }
+    case 'laugh': q.pitch = -0.14 * k; q.hx = -0.32 * k; q.y = 0.035 * Math.abs(Math.sin(t * 15)) * k; q.eye = 1 - 0.86 * k; L(0.1, 0.5, 0.28); q.mouth = 0.6 * Math.abs(Math.sin(t * 15)) * k; break;
+    case 'sad': q.pitch = 0.17; q.hx = 0.38; q.ear = -0.5; q.eye = 0.62; q.crouch = 0.03; both(0.2, 0.32, 0.12); q.tail = -0.7; break;
+    case 'cover': q.pitch = 0.2; q.hx = 0.3; q.ear = -0.6; q.eye = 0.1; both(0.1, 0.9, 0.3); q.tail = -0.8; break;
+    case 'point': L(0.12, 0.76, 0.52); q.pitch = 0.1 * k; q.twist = -0.22 * k; q.eye = 1.05; break;
+    case 'shrug': both(0.46, 0.68, 0.2); q.hz = 0.26 * k; q.y = 0.02 * k; q.hx = -0.1 * k; break;
+    case 'lean': q.pitch = 0.3; q.z = 0.12; q.twist = 0.25; q.hx = -0.12; L(0.13, 0.86, 0.32); q.ear = 0.15; break;
+    case 'startle': { const j = dip(t, 0, 0.26), after = 1 - smooth(0.6, 1.1, t); q.y = 0.2 * j; q.z = -0.2 * smooth(0, 0.18, t) * after; q.pitch = -0.2 * after; both(0.4, 0.84, 0.2); q.ear = 0.5; q.eye = 1.25; q.tail = 1.2; break; }
+    case 'sit': q.sit = 1; q.crouch = 0.23; q.pitch = 0.05; both(0.17, 0.3, 0.3); break;
+    case 'bow': q.pitch = 0.85 * k; q.hx = 0.1 * k; L(0.06, 0.6, 0.24); break;
+    case 'think': L(0.07, 0.83, 0.31); q.hz = 0.17; q.hx = -0.1; q.hy = 0.28; q.eye = 0.85; break;
+    case 'angry': q.pitch = 0.2 * k; q.z = 0.1 * k; L(0.28, 0.8 + 0.08 * Math.sin(t * 19), 0.36); q.ear = -0.45; q.eye = 0.68; q.tail = 0.9; break;
+    case 'stern': q.pitch = 0.07; q.hx = 0.12; q.ear = -0.3; q.eye = 0.62; break;
+    case 'wave': L(0.42 + 0.1 * Math.sin(t * 13), 1.05, 0.12); q.hz = -0.14 * k; break;
+    case 'tilt': q.hz = 0.44 * k; q.hx = -0.08 * k; q.ear = 0.3 * k; q.eye = 1.08; break;
+    case 'lick': L(0.12 + 0.05 * Math.sin(t * 9), 0.98 + 0.1 * Math.sin(t * 9), 0.24); q.hz = -0.3 * k; q.hx = 0.24 * k; q.eye = 0.12; break;
+    case 'look': q.hy = 0.95 * k; q.twist = 0.2 * k; break;
+    case 'away': q.hy = -0.75; q.twist = -0.42; q.hx = 0.16; q.ear = -0.15; q.eye = 0.8; break;
+    case 'proud': both(0.3, 0.5, 0.05); q.pitch = -0.12; q.hx = -0.12; q.tail = 0.5; break;
+    case 'offer': both(0.11, 0.62, 0.46); q.pitch = 0.1; q.hx = 0.12; break;
+    case 'reach': L(0.08, 0.72, 0.56); q.pitch = 0.2; q.z = 0.1; break;
+    case 'up': q.hx = -0.58; q.pitch = -0.1; q.ear = 0.15; q.eye = 1.15; break;
+    case 'down': q.hx = 0.46; q.pitch = 0.08; break;
+    case 'catch': q.hx = -0.5 * k; L(0.13, 0.98, 0.34); q.eye = 1.1; break;
+    case 'kneel': q.crouch = 0.2; q.pitch = 0.34; q.hx = 0.24; q.sit = 0.35; both(0.2, 0.26, 0.26); q.ear = -0.3; break;
+    case 'shiver': q.x = 0.012 * Math.sin(t * 61); q.pitch = 0.12; both(0.05, 0.58, 0.25); q.ear = -0.35; q.tail = -0.8; break;
+    case 'curl': q.sit = 1; q.crouch = 0.27; q.pitch = 0.62; q.hx = 0.35; q.eye = 0.08; both(0.1, 0.34, 0.34); q.ear = -0.3; q.y = 0.008 * Math.sin(t * 1.9); break;
+    case 'sprawl': q.lie = 1; q.eye = 0.12; q.ear = -0.4; break;
+    case 'hide': q.crouch = 0.2; q.sit = 0.5; q.pitch = 0.3; both(0.09, 0.86, 0.3); q.eye = 0.1; break;
+    // --- things they do when nobody is looking ---
+    case 'sweep': { const b = Math.sin(t * 3.1) * (t % 7 < 5 ? 1 : 0.1); R(0.24 - 0.2 * b, 0.62 + 0.05 * Math.abs(b), 0.36); q.twist = 0.2 * b; q.hx = 0.1; q.hy = -0.15 * b; break; }
+    case 'hammer': { const c = t % 1.35, up = smooth(0, 0.62, c) * (1 - smooth(0.66, 0.78, c)), rest = t % 9 > 6.4; if (rest) { L(0.12, 0.96, 0.24); q.hx = -0.1; break; } R(0.24, 0.5 + 0.52 * up, 0.3 - 0.12 * up); q.pitch = 0.16 - 0.16 * up; q.hx = 0.18; q.y = -0.012 * dip(c, 0.74, 0.12); break; }
+    case 'haul': { const c = (t % 1.9) / 1.9, a = Math.sin(c * Math.PI * 2); L(0.12, 0.6 + 0.1 * a, 0.34 + 0.1 * a); R(0.12, 0.6 - 0.1 * a, 0.34 - 0.1 * a); q.pitch = 0.1 - 0.08 * a; q.twist = 0.1 * a; q.hy = t % 8 > 6 ? 0.8 : 0; break; }
+    case 'write': R(0.02 + 0.05 * Math.sin(t * 8) * (t % 5 < 3.4 ? 1 : 0), 0.62, 0.36); q.hx = t % 5 < 3.4 ? 0.32 : -0.12; break;
+    case 'jars': { const c = t % 4.4; L(0.2, 0.52 + 0.24 * smooth(0.2, 0.9, c) * (1 - smooth(1.8, 2.4, c)), 0.36); q.twist = 0.26 * Math.sin(t * 1.43); q.hx = 0.14; q.hz = 0.12 * Math.sin(t * 0.9); break; }
+    case 'wring': { const a = 0.03 * Math.sin(t * 6); L(0.04 + a, 0.58, 0.28); R(0.04 - a, 0.55, 0.28); q.hy = t % 6 < 2.6 ? 0.7 : -0.1; q.ear = -0.2; break; }
+    case 'sign': q.y = 0.09 * Math.abs(Math.sin(t * 5)) * (t % 6 < 2.4 ? 1 : 0); L(0.34, 0.66 + 0.16 * Math.sin(t * 5) * (t % 6 < 2.4 ? 1 : 0), 0.1); q.tail = 0.6; break;
+  }
+}
+
+/** Four ways to hold a paw while making a point. */
+const BEATS: V3[] = [[0.3, 0.66, 0.36], [0.22, 0.58, 0.42], [0.4, 0.62, 0.26], [0.16, 0.72, 0.36]];
+
+/** One performer. Ask it to do something, say when it is talking, and read the pose. */
+export class Acting {
+  emote: Emote = 'none'; t = 0; readonly pose = rest(); talking = false;
+  private readonly q = rest(); private voice = 0; private beat = 0; private beatT = 0; private seed: number;
+  constructor(seed = 0) { this.seed = seed; }
+  play(e: Emote) { if (e === this.emote && !LASTS[e]) return; this.emote = e; this.t = 0; }
+  get idle() { return this.emote === 'none'; }
+
+  update(dt: number) {
+    const q = this.q, p = this.pose; Object.assign(q, rest(), { L: q.L, R: q.R }); q.wL = q.wR = 0;
+    this.t += dt; if (this.t > (LASTS[this.emote] ?? 1e9)) this.emote = 'none';
+    if (this.emote !== 'none') strike(this.emote, this.t, q);
+    if (this.talking) {
+      this.voice += dt; this.beatT -= dt; if (this.beatT < 0) { this.beatT = 0.55 + ((this.seed * 7.3 + this.voice * 3.1) % 1) * 0.9; this.beat = (this.beat + 1 + Math.floor((this.seed + this.voice) % 2)) % 5; }
+      // Uneven, because words are.
+      const v = this.voice, s = Math.max(0, Math.sin(v * 17 + this.seed) * 0.6 + Math.sin(v * 27.3) * 0.5) * (Math.sin(v * 3.7 + this.seed) > -0.75 ? 1 : 0);
+      q.mouth = Math.max(q.mouth, s); q.hx += 0.07 * s - 0.02; q.hy += 0.09 * Math.sin(v * 2.3 + this.seed); q.hz += 0.06 * Math.sin(v * 1.7); q.pitch += 0.03 * Math.sin(v * 2.9);
+      if (!q.wL && this.beat < 4) { const b = BEATS[this.beat]!; q.L[0] = b[0]; q.L[1] = b[1] + 0.05 * s; q.L[2] = b[2]; q.wL = 0.85; }
+    }
+    const k = damp(17, dt), slow = damp(9, dt), at = (a: number, b: number, f = k) => a + (b - a) * f;
+    for (const c of ['y', 'x', 'z', 'crouch', 'pitch', 'twist', 'roll', 'hx', 'hy', 'hz', 'ear', 'eye'] as const) p[c] = at(p[c], q[c]);
+    p.mouth = at(p.mouth, q.mouth, damp(34, dt)); p.wL = at(p.wL, q.wL, slow * 1.2 > 1 ? 1 : slow * 1.2); p.wR = at(p.wR, q.wR, slow); p.sit = at(p.sit, q.sit, slow); p.lie = at(p.lie, q.lie); p.tail = at(p.tail, q.tail, slow);
+    for (let i = 0; i < 3; i++) { p.L[i] = at(p.L[i]!, q.L[i]!, damp(13, dt)); p.R[i] = at(p.R[i]!, q.R[i]!, damp(13, dt)); }
+  }
+  /** Be there already, for the first frame of a shot. */
+  snap() { for (let i = 0; i < 40; i++) this.update(0.02); }
+}
+
+/** What a face does with a sentence when the script does not say. */
+export function readLine(text: string, k: number): Emote {
+  if (/\.\.\.|…/.test(text)) return k % 2 ? 'look' : 'sad';
+  if (/!/.test(text)) return (['hop', 'point', 'cheer', 'startle'] as const)[k % 3]!;
+  if (/\?/.test(text)) return (['tilt', 'shrug', 'think'] as const)[k % 3]!;
+  if (/^(no|not|never)\b/i.test(text)) return 'shake';
+  if (/^(yes|aye|good|right)\b/i.test(text)) return 'nod';
+  return 'none';
+}

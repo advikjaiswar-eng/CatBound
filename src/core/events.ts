@@ -60,4 +60,8 @@ export type SimEvent =
   | { type: 'decoy'; pos: V3; yaw: number }
   | { type: 'lift'; pos: V3; radius: number }
   | { type: 'swept'; pos: V3 }
-  | { type: 'petals'; pos: V3; amount: number };
+  | { type: 'petals'; pos: V3; amount: number }
+  /** Work that is not fighting: a rolled ball, a broken jar, a small moth found or frightened, a bell. */
+  | { type: 'nudge'; pos: V3; force: number }
+  | { type: 'jar' | 'jarSafe' | 'found' | 'squeak' | 'giggle'; pos: V3 }
+  | { type: 'bell'; index: number; pos: V3 };

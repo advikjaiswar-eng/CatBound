@@ -28,7 +28,7 @@ npm run dev
 | `src/data` | Every tuning number, weapon, spell, enemy, camp, key binding and line of text |
 | `src/core` | Fixed 60 Hz loop, hit-stop, the simulation, events, maths |
 | `src/player` `src/combat` `src/enemies` | Rules, plus a separate `*View` file for how each looks |
-| `src/story` | Chapters, dialogue, choices, Flicker, and the people you meet |
+| `src/story` | Chapters, dialogue, choices, Flicker, and the people you meet. `script.ts` holds every line with its camera and acting cues, `director.ts` picks the shots, `acting.ts` holds the gestures, `film.ts` is the opening, `missions.ts` the jobs that are not fights |
 | `src/world` | Terrain, physics, scenery and lighting. `kit.ts` builds the houses, boats and trees |
 | `src/camera` `src/input` `src/ui` `src/audio` `src/vfx` `src/save` | As named |
 | `src/assets` | Sculpted models, the older procedural ones, materials, model registry |
@@ -50,6 +50,7 @@ meadow without the story.
 
 After `npx vite build`: `node tools/audit/smoke.cjs` plays the built page, `node tools/audit/shots.cjs <folder> r`
 retakes the ten locked reference views, and `node tools/audit/regions.cjs <folder>` photographs the story regions.
+`node tools/audit/film.cjs <folder> film 2,9,24` photographs the opening at those seconds, and `film.cjs <folder> hollows:0:joined` photographs every line of a scene.
 
 ## How ambiguous parts of the spec were read
 

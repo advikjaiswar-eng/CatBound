@@ -3,18 +3,27 @@ import { NAMES } from '../story/script';
 import type { Story } from '../story/story';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-/** The page at the bottom of the screen. It shows what the story says and nothing else. */
+export interface FilmView { line: string; dark: number; title: boolean }
+/** Subtitles, answers and the two black bars. There is no box: the picture is the scene. */
 export class TalkBox {
   private key = '';
-  constructor(private readonly root: HTMLElement, private readonly binds: () => Bindings) {}
-  update(story: Story | null, device: 'kb' | 'pad', show: boolean) {
-    const t = show ? story?.talk ?? null : null, key = t ? `${t.who}|${t.text}|${t.options?.map((o) => o.label).join('|')}|${device}` : '';
-    if (key !== this.key) {
-      this.key = key; this.root.className = t ? 'on' : ''; if (!t) { this.root.innerHTML = ''; return; }
-      const go = codeName(this.binds().interact[device]), page = t.text ? `<div class="page ${t.who === '*' ? 'narrator' : ''}"><div class="who">${esc(NAMES[t.who])}</div>${esc(t.text)}${t.options ? '' : `<kbd class="next">${go}</kbd>`}</div>` : '';
-      this.root.innerHTML = `${t.options ? `<div class="opts ${page ? '' : 'solo'}">${t.options.map((o, i) => `<button tabindex="-1" data-i="${i}"><kbd>${i + 1}</kbd><span>${esc(o.label)}</span>${o.note ? `<small>${esc(o.note)}</small>` : ''}</button>`).join('')}</div>` : ''}${page}`;
-      this.root.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerenter = () => { if (story?.talk) story.talk.cursor = Number(b.dataset.i); }; });
+  private readonly sub: HTMLElement; private readonly opts: HTMLElement; private readonly skip: HTMLElement; private readonly card: HTMLElement; private readonly black: HTMLElement;
+  constructor(private readonly root: HTMLElement, private readonly binds: () => Bindings) {
+    root.innerHTML = '<div class="black"></div><div class="lb top"></div><div class="lb low"></div><div class="titles"><strong>Whiskerbound</strong><span>Chapter 1. The Cat Who Woke Up</span></div><div class="opts"></div><div class="sub" aria-live="polite"></div><div class="skip"></div>';
+    const q = (c: string) => root.querySelector<HTMLElement>(c)!; this.sub = q('.sub'); this.opts = q('.opts'); this.skip = q('.skip'); this.card = q(".titles"); this.black = q('.black');
+  }
+  /** `held` is how far through a skip the button is, 0 to 1. */
+  update(story: Story | null, device: 'kb' | 'pad', show: boolean, held: number, film: FilmView | null) {
+    const t = show ? story?.talk ?? null : null; this.root.classList.toggle('on', show && !!story?.scene); this.root.classList.toggle('asking', !!t?.options);
+    this.black.style.opacity = String(show && film ? film.dark : 0); this.card.classList.toggle('on', show && !!film?.title);
+    this.skip.style.setProperty('--k', String(held)); this.skip.classList.toggle('busy', held > 0.12);
+    const text = film ? film.line : t?.text ?? '', key = `${t?.n}|${text}|${!!t?.options}|${device}|${!!film}|${show}`; if (key !== this.key) {
+      this.key = key; const go = codeName(this.binds().interact[device]);
+      this.skip.innerHTML = t?.options ? '' : film ? `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> next, hold to skip` : '';
+      this.sub.innerHTML = show && text && !t?.options ? `${t && NAMES[t.who] ? `<b>${esc(NAMES[t.who])}</b>` : ''}<span class="${film || t?.who === '*' ? 'told' : ''}">${esc(text)}</span>` : '';
+      this.opts.innerHTML = t?.options ? t.options.map((o, i) => `<button tabindex="-1" data-i="${i}"><span>${esc(o.label)}</span>${o.note ? `<small>${esc(o.note)}</small>` : ''}</button>`).join('') : '';
+      this.opts.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerenter = () => { if (story?.talk) story.talk.cursor = Number(b.dataset.i); }; });
     }
-    if (t?.options) this.root.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === t.cursor));
+    if (t?.options) this.opts.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === t.cursor));
   }
 }
