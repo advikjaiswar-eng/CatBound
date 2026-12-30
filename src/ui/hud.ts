@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { codeName, type Action, type Bindings } from '../data/bindings';
 import { TEXT } from '../data/text';
-import { CAMPS } from '../data/world';
+import { CAMPS, MAP } from '../data/world';
+import { COMMAND_INFO, COMMANDS } from '../story/flicker';
+import { LANTERN_NAMES, NAMES, type Who } from '../story/script';
+import type { Story } from '../story/story';
 import { MANA, SPELLS, type SpellId } from '../data/spells';
-import { SPELL_ICON, WEAPON_ICON } from './icons';
+import { COMMAND_ICON, PETAL, SPELL_ICON, WEAPON_ICON } from './icons';
 import { clamp, lerp } from '../core/math';
 import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
@@ -21,6 +24,9 @@ export class Hud {
   private nextNum = 0; private hurtT = 0; private zenT = 0; private bannerT = 0; private hintT = 40; private readonly v = new THREE.Vector3();
   private lastGoal = ''; private lastHp = -1; private lastPrompt = '';
   private readonly mana: HTMLElement; private readonly manaBox: HTMLElement; private readonly gear: HTMLElement; private slots: { e: HTMLElement; cd: HTMLElement; id: SpellId; k: number; poor: boolean }[] = []; private manaT = 0; private lastMana = -1; private gearKey = '';
+  /** What the story adds to the screen. Null in the bare game. */
+  story: Story | null = null;
+  private readonly petals: HTMLElement; private readonly boss: HTMLElement; private readonly bossFill: HTMLElement; private readonly pins: { e: HTMLElement; d: HTMLElement }[] = []; private readonly barkEl: HTMLElement; private barkT = 0; private readonly moth: HTMLElement; private mothSlots: { e: HTMLElement; cd: HTMLElement; k: number }[] = []; private mothKey = ''; private lastPetals = -1; private readonly tide: HTMLElement; private lastTide = '';
   showNumbers = true; device: 'kb' | 'pad' = 'kb';
 
   constructor(private readonly root: HTMLElement, private readonly sim: Sim, private readonly rig: CameraRig, private readonly binds: () => Bindings) {
@@ -32,6 +38,8 @@ export class Hud {
     const hp = el('div', 'hp', root, `${PAW}<div class="bar"><i class="ghost"></i><i class="fill"></i><b></b></div><div class="mana"><i></i></div>`);
     this.manaBox = hp.querySelector('.mana')!; this.mana = hp.querySelector('.mana i')!; this.gear = el('div', 'gear', root);
     this.ghost = hp.querySelector('.ghost')!; this.fill = hp.querySelector('.fill')!; this.hpText = hp.querySelector('b')!;
+    for (let i = 0; i < 6; i++) { const e = el('div', 'pin', root, '<svg viewBox="0 0 24 24"><path d="M12 2 21 12 12 22 3 12Z" fill="#ffcf4d" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round"/></svg><span></span>'); this.pins.push({ e, d: e.lastElementChild as HTMLElement }); }
+    this.petals = el('div', 'petals', root, `${PETAL}<b>0</b>`); this.tide = el('div', 'tide', root); this.boss = el('div', 'boss', root, '<span></span><div><i></i></div>'); this.bossFill = this.boss.querySelector('i')!; this.barkEl = el('div', 'bark', root, '<b></b><span></span>'); this.moth = el('div', 'moth', root);
     this.goal = el('div', 'goal', root); this.hint = el('div', 'hint', root); this.prompt = el('div', 'prompt', root);
     this.banner = el('div', 'banner', root, '<strong></strong><span></span>'); this.fade = el('div', 'fade', root); this.fpsEl = el('div', 'fps', root);
     this.refreshKeys();
@@ -42,8 +50,11 @@ export class Hud {
   refreshKeys() {
     const move = this.device === 'pad' ? '<kbd>Left stick</kbd>' : ['forward', 'left', 'back', 'right'].map((a) => this.key(a as Action)).join('');
     this.hint.innerHTML = [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`].map((s) => `<span>${s}</span>`).join('');
-    this.lastPrompt = ''; this.gearKey = '';
+    this.lastPrompt = ''; this.gearKey = this.mothKey = '';
   }
+  /** Said without stopping anything. */
+  bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
+  hush() { this.barkT = 0; this.barkEl.classList.remove('on'); }
   private buildGear() {
     const p = this.sim.player;
     this.gear.innerHTML = `<div class="wpn">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}</div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${SPELLS[id].mana}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
@@ -71,12 +82,30 @@ export class Hud {
       case 'shieldBreak': this.number('Lid off!', 'word', e.pos.x, e.pos.y + 1.2, e.pos.z, 1.2); break;
       case 'hurt': this.hurtT = 1; if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); break;
       case 'perfectDodge': this.zenT = 1; this.number('Purrfect!', 'crit', e.pos.x, e.pos.y + 1.7, e.pos.z, 1.1); break;
-      case 'campCleared': this.say(`${CAMPS[e.index]!.name} cleared`, TEXT.campCleared[e.index], 2.8); break;
+      case 'campCleared': this.say(`${CAMPS[e.index]!.name} cleared`, CAMPS[e.index]!.done ?? TEXT.campCleared[e.index], 2.8); break;
       case 'lanternReady': this.say('The way is clear', 'Something in the old lantern is stirring.', 3.4); break;
       case 'ambush': this.say('Ambush!', 'The Hollow Night would like a word.', 2.6); break;
-      case 'lanternLit': this.say(TEXT.litBanner, TEXT.litSub, 6.5); break;
+      case 'lanternLit': this.say(`${LANTERN_NAMES[MAP?.id ?? 'meadow']} relit`, MAP ? '' : TEXT.litSub, MAP ? 3.4 : 6.5); break;
       case 'death': this.say('Eight lives left', TEXT.deaths[Math.floor(Math.random() * TEXT.deaths.length)], 2.4); break;
     }
+  }
+
+  private tell(st: Story, dt: number, w: number, h: number) {
+    const s = this.sim, talk = !!st.talk;
+    if (st.s.petals !== this.lastPetals) { if (this.lastPetals >= 0) this.petals.animate([{ scale: 1.16 }, { scale: 1 }], 200); this.lastPetals = st.s.petals; this.petals.lastElementChild!.textContent = String(st.s.petals); this.petals.style.display = st.s.petals || st.has('joined') ? 'flex' : 'none'; }
+    if (this.barkT > 0) { this.barkT -= dt; if (this.barkT <= 0) this.barkEl.classList.remove('on'); }
+    const b = st.bossEnemy; this.boss.classList.toggle('on', !!b && !talk); if (b) { this.boss.firstElementChild!.textContent = b.def.name; this.bossFill.style.transform = `scaleX(${Math.max(0, b.hp / b.def.hp)})`; }
+    // Goal markers, clamped to the edge of the screen when the goal is behind you.
+    const marks = talk || s.inCombat && st.step.do !== 'hold' ? [] : st.marks, p = s.player.pos;
+    this.pins.forEach((q, i) => {
+      const m = marks[i]; if (!m) { q.e.style.display = 'none'; return; }
+      const d = Math.hypot(m.x - p.x, m.z - p.z), y = s.terrain.heightAt(m.x, m.z) + 2.3, ok = this.project(m.x, y, m.z, w, h); let x = this.v.x, Y = this.v.y;
+      if (!ok || x < 40 || x > w - 40 || Y < 70 || Y > h - 60) { const a = -this.rig.bearing({ x: m.x, y: 0, z: m.z }), sx = Math.sin(a), sy = -Math.cos(a), R = Math.min((w / 2 - 44) / Math.max(1e-3, Math.abs(sx)), (h / 2 - 84) / Math.max(1e-3, Math.abs(sy))); x = w / 2 + sx * R; Y = h / 2 + sy * R; }
+      q.e.style.display = d < 3 ? 'none' : 'block'; q.e.style.transform = `translate(${x}px,${Y}px)`; q.d.textContent = `${Math.round(d)} m`;
+    });
+    const sea = MAP?.sea, t = sea && sea.high > sea.low && p.z > 2 ? (s.tideRising ? 'The tide is coming in' : s.sea < sea.low + 0.05 ? `Low tide for ${Math.ceil(s.tideIn)} s` : 'High tide. Wait for it to turn') : ''; if (t !== this.lastTide) this.tide.textContent = this.lastTide = t; this.tide.classList.toggle('soon', s.tideRising || s.tideIn < 12 && s.sea < 0);
+    const f = s.flicker, mk = String(f.known); if (mk !== this.mothKey) { this.mothKey = mk; this.moth.innerHTML = COMMANDS.slice(0, f.known).map((c) => `<div class="slot">${COMMAND_ICON[c]}<u></u>${this.key(c)}</div>`).join(''); this.mothSlots = [...this.moth.querySelectorAll<HTMLElement>('.slot')].map((e) => ({ e, cd: e.querySelector('u')!, k: -1 })); }
+    this.mothSlots.forEach((q, i) => { const c = COMMANDS[i]!, k = Math.ceil((f.cooldown[c] / (COMMAND_INFO[c].cooldown * f.haste)) * 60) / 60; if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.2 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; } q.e.classList.toggle('armed', c === 'veil' && f.veilT > 0); });
   }
 
   /** Project to pixels. Returns false when behind the camera. */
@@ -93,9 +122,10 @@ export class Hud {
       if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.22 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; }
       if (poor !== q.poor) { q.poor = poor; q.e.classList.toggle('poor', poor); }
     }
-    const g = s.objective === 'camps' ? TEXT.camps(CAMPS.length - s.campsLeft) : TEXT[s.objective];
+    const st = this.story; if (st) this.tell(st, dt, w, h);
+    const g = st ? st.goal : s.objective === 'camps' ? TEXT.camps(CAMPS.length - s.campsLeft) : TEXT[s.objective];
     if (g !== this.lastGoal) this.goal.textContent = this.lastGoal = g;
-    const pr = s.canKindle ? `${this.key('interact')} ${TEXT.kindlePrompt}` : '';
+    const pr = s.canKindle ? `${this.key('interact')} ${TEXT.kindlePrompt}` : st && !st.talk && (st.prompt || st.refusal) ? (st.listening > 0 ? `Listening ${'.'.repeat(1 + Math.floor(st.listening * 3))}` : st.refusal || `${this.key('interact')} ${st.prompt}`) : '';
     if (pr !== this.lastPrompt) { this.lastPrompt = pr; if (pr) this.prompt.innerHTML = pr; this.prompt.style.opacity = pr ? '1' : '0'; }
     this.hintT -= dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.banner.classList.remove('on'); }

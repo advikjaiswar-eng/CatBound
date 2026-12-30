@@ -2,9 +2,14 @@
 
 A 3D action RPG about a small cat knight with a sword that is far too big. In the game itself it is still called *Whiskerbound*.
 
-**Playable now:** four weapons, six spells and eleven enemy types in one meadow.
-**Finished art and recorded sound:** Kettle Rise, the hero and the Fluffmite.
-**Still to do:** the other enemies, the rest of the meadow, the menus, and the story.
+**Playable now:** Act 1 of the story, chapters 1 to 5. Five regions, each with its own lantern, two or more
+camps, people to talk to and a side job. Four weapons, six spells, eleven enemy types, two bosses, and
+Flicker, a moth with three commands of her own.
+**Still to do:** Acts 2 and 3, finishers with Flicker, music outside the first meadow, sculpted versions of the
+other enemies, and the rest of the meadow's art.
+
+At each lantern you choose **Blaze** or **Ember**. Both help, both cost something, and you can change your
+mind at the lantern later. Lit lanterns are also how you travel.
 
 ## Run it
 
@@ -23,7 +28,8 @@ npm run dev
 | `src/data` | Every tuning number, weapon, spell, enemy, camp, key binding and line of text |
 | `src/core` | Fixed 60 Hz loop, hit-stop, the simulation, events, maths |
 | `src/player` `src/combat` `src/enemies` | Rules, plus a separate `*View` file for how each looks |
-| `src/world` | Terrain, physics, scenery and lighting |
+| `src/story` | Chapters, dialogue, choices, Flicker, and the people you meet |
+| `src/world` | Terrain, physics, scenery and lighting. `kit.ts` builds the houses, boats and trees |
 | `src/camera` `src/input` `src/ui` `src/audio` `src/vfx` `src/save` | As named |
 | `src/assets` | Sculpted models, the older procedural ones, materials, model registry |
 
@@ -39,7 +45,11 @@ A missing file falls back to the procedural model.
 ## Debugging
 
 Open with `#debug` (always on in dev) and use `wb` in the console. `wb.step(16.7)` advances one
-frame, `wb.resume()` returns to normal, and `wb.sim` is the live simulation.
+frame, `wb.resume()` returns to normal, and `wb.sim` is the live simulation. `#debug,plain` runs the first
+meadow without the story.
+
+After `npx vite build`: `node tools/audit/smoke.cjs` plays the built page, `node tools/audit/shots.cjs <folder> r`
+retakes the ten locked reference views, and `node tools/audit/regions.cjs <folder>` photographs the story regions.
 
 ## How ambiguous parts of the spec were read
 
@@ -57,8 +67,8 @@ frame, `wb.resume()` returns to normal, and `wb.sim` is the live simulation.
 
 ## Plan
 
-3. **RPG loop:** XP, loot, equipment, inventory (I), quests (J), map (M), dialogue.
-4. **World:** more regions, dungeons and lanterns. 5. **Bosses and the Moth King.** 6. **Balance and polish.**
+Act 2 (chapters 6 to 10), then Act 3 (chapters 11 to 15). `LORE.md` holds the whole story and what each chapter
+may reveal. It spoils everything.
 
 ## Art, sound and credits
 

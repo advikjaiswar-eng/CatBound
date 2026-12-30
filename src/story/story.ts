@@ -257,7 +257,9 @@ export class Story {
           e.become(BOSSES[q.boss]); e.yaw = e.prevYaw = yawOf(p.pos.x - q.x, p.pos.z - q.z); e.cooldown = 1.6;
           this.boss = e; sim.emit({ type: 'enemySpawn', pos: { ...e.pos } });
         };
-        if (this.has(met)) start(); else { this.facing = { x: q.x, z: q.z }; this.open(q.before(this.s), () => { this.s.flags[met] = true; this.hooks.save(); start(); }); }
+        start();
+        // Nothing moves while people talk, so the boss can stand there and say its piece.
+        if (!this.has(met)) { this.facing = { x: q.x, z: q.z }; this.open(q.before(this.s), () => { this.s.flags[met] = true; this.hooks.save(); }); }
         break;
       }
       case 'hold': {

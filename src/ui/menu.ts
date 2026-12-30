@@ -22,7 +22,7 @@ export class Menu {
 
   title() {
     this.screen = 'title'; this.root.className = 'on title';
-    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
+    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length || this.save.story.step.meadow ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
     this.on('play', () => this.onPlay()); this.on('settings', () => this.pause(true));
     this.root.querySelector<HTMLElement>('#play')!.focus({ preventScroll: true });
   }

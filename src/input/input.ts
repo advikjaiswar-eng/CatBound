@@ -123,6 +123,9 @@ export class Input {
       const hit = (...c: string[]) => c.some((k) => this.pressed.has(k) || padDown.has(k));
       const up = ly < -0.6 || hit('KeyW', 'ArrowUp', 'Pad12'), down = ly > 0.6 || hit('KeyS', 'ArrowDown', 'Pad13');
       this.talk.move = (up || down) && this.talkArmed ? (down ? 1 : -1) : 0;
+      // The pointer is captured while playing, so a push of the mouse moves the highlight.
+      this.flick = this.flick * Math.exp(-6 * dt) + (this.locked ? this.my : 0);
+      if (Math.abs(this.flick) > 55) { this.talk.move = Math.sign(this.flick); this.flick = 0; }
       this.talkArmed = Math.abs(ly) < 0.3;
       this.talk.pick = [1, 2, 3, 4, 5].findIndex((n) => hit(`Digit${n}`));
       this.talk.go = hit('Space', 'Enter', 'Mouse0', 'Pad0', 'Pad2') || wasPressed('interact');

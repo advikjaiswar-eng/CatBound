@@ -16,3 +16,12 @@ export const WEAPON_ICON: Record<WeaponId, string> = {
   hammer: svg('<path stroke-width="6" d="m20 18-13 17"/><path stroke="#a5694c" stroke-width="2.500" d="m20 18-13 17"/><path fill="#9aa6c4" d="m16 6 18 13-6 9L10 15Z"/>'),
   staff: svg('<path stroke-width="6" d="M24 16 8 36"/><path stroke="#a5694c" stroke-width="2.500" d="M24 16 8 36"/><circle cx="27" cy="11" r="7.500" fill="#8fe8ff"/>'),
 };
+
+const M = (d: string) => `<svg viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+/** Flicker's commands: dust in an eye, a cat that is not there, something going up. */
+export const COMMAND_ICON = {
+  dazzle: M('<path d="M5 20c5-8 25-8 30 0-5 8-25 8-30 0Z" fill="#eef7ea" stroke="#2b1d42" stroke-width="3"/><circle cx="20" cy="20" r="4.5" fill="#2b1d42"/><path d="M9 9l3 3M20 5v4M31 9l-3 3M9 31l3-3M20 35v-4M31 31l-3-3" stroke="#eef7ea" stroke-width="3"/>'),
+  veil: M('<path d="M11 34V17l-1-9 6 5h8l6-5-1 9v17Z" fill="#eef7ea" stroke="#2b1d42" stroke-width="3" stroke-dasharray="4 4"/><path d="M16 21v2M24 21v2" stroke="#2b1d42" stroke-width="3"/>'),
+  lift: M('<path d="M20 5 31 17h-6v10H15V17H9Z" fill="#eef7ea" stroke="#2b1d42" stroke-width="3"/><path d="M11 33c6 3 12 3 18 0" stroke="#eef7ea" stroke-width="3"/>'),
+} as const;
+export const PETAL = '<svg viewBox="0 0 30 30"><path d="M15 3c9 6 10 16 0 24C5 19 6 9 15 3Z" fill="#efe6ff" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round"/><path d="M15 12v9" stroke="#b9a5e0" stroke-width="2.5" stroke-linecap="round"/></svg>';

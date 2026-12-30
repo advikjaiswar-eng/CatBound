@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import { LANTERN, MAP } from '../data/world';
+import { REGIONS, type Dressing, type KitModel, type Mood, type RegionDef } from '../data/regions';
+import { assets, node } from '../assets/registry';
+import { craft, LAYER } from '../assets/craft';
+import { shared } from '../assets/materials';
+import { clamp, damp, lerp, Rng, smooth, TAU } from '../core/math';
+import type { Sim } from '../core/sim';
+import type { Flame } from '../story/state';
+import { grassMaterial, makeSky } from './air';
+import { kitModel, type ModelName } from './kit';
+import { gust, valueNoise as vn, type Terrain } from './terrain';
+
+/** What main.ts needs from any region's scenery. */
+export interface Scenery {
+  readonly sun: THREE.DirectionalLight; grassScale: number; grassRange: number; readonly room: number;
+  readonly kettle: { shock(x: number, z: number, force: number): void; onRattle: (at: THREE.Vector3, force: number) => void };
+  ignite(): void;
+  update(dt: number, time: number, hero: THREE.Vector3, camera: THREE.Camera, campActive: boolean[], kindle: boolean): void;
+}
+
+const C = (h: number) => new THREE.Color(h), tmp = new THREE.Color(), SPAN = 170;
+const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
+
+/** The regions after the meadow, built from Kettle Rise's ground, turf, stone, wood and light. */
+export class PlaceView implements Scenery {
+  readonly sun = new THREE.DirectionalLight(0xffffff, 3);
+  grassScale = 1; grassRange = 62; readonly room = 1;
+  readonly kettle = { shock: () => {}, onRattle: (() => {}) as (at: THREE.Vector3, force: number) => void };
+  private readonly hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2);
+  private readonly glow = new THREE.PointLight(0xffb85a, 0, 26, 1.4); private readonly fire = new THREE.PointLight(0xff8440, 0, 8, 1.7);
+  private readonly fog = new THREE.Fog(0xffffff, 40, 200);
+  private readonly sunDir = new THREE.Vector3(0.7, 0.5, -0.6);
+  private readonly sky: ReturnType<typeof makeSky>; private readonly flameObj: THREE.Object3D;
+  private readonly chunks: { mesh: THREE.InstancedMesh; x: number; z: number; full: number }[] = [];
+  private readonly windows = new THREE.MeshBasicMaterial({ color: 0xffb35c }); private embers: THREE.MeshStandardMaterial | null = null;
+  private readonly sea: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  private readonly wet = { value: -99 };
+  private readonly w = { dark: 1, blaze: 0, ember: 0 }; private burst = 0; private readonly def: RegionDef;
+
+  constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly flame: () => Flame | null) {
+    this.def = REGIONS[MAP!.id as keyof typeof REGIONS]; const t = sim.terrain;
+    scene.fog = this.fog; shared.uLift.value = 1;
+    this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.set(2048, 2048);
+    Object.assign(sc.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 }); sc.bias = -0.0006; sc.normalBias = 0.05;
+    scene.add(this.sun, this.sun.target, this.hemi, this.glow, this.fire);
+    this.sky = makeSky(this.sunDir); scene.add(this.sky, this.makeGround(t));
+    this.makeGrass(t); this.makeDressing(t); this.makeRim(t);
+    if (MAP!.sea) scene.add((this.sea = this.makeSea(t)));
+    const l = assets.create('lantern'), ly = t.heightAt(LANTERN.x, LANTERN.z); l.position.set(LANTERN.x, ly, LANTERN.z); l.rotation.y = 0.7;
+    l.traverse((o) => { if (o.name === 'stone') { (o as THREE.Mesh).material = craft({ surf: [LAYER.rock, 0.9, 0, 0.7], key: 'lantern-stone' }); o.castShadow = true; o.receiveShadow = true; } }); this.flameObj = node(l, 'flame'); scene.add(l); this.glow.position.set(LANTERN.x, ly + 4.3, LANTERN.z);
+    const f = this.state(); this.w.dark = f ? 0 : 1; if (f) this.w[f] = 1;
+  }
+
+  ignite() { this.burst = 1; }
+  private state(): Flame | null { return this.sim.objective === 'lit' ? this.flame() ?? 'blaze' : null; }
+
+  /** 1 on beach and seabed. */
+  private sand(x: number, z: number, y: number) { return MAP!.sea ? 1 - smooth(0.75, 1.5, y + (vn(x / 5, z / 5) - 0.5) * 0.7) : 0; }
+
+  private makeGround(t: Terrain) {
+    const S = 512, d = new Uint8Array(S * S * 4), solids = t.props, cell = 4, near = new Map<string, typeof solids>();
+    for (const p of solids) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = `${Math.floor(p.x / cell) + i},${Math.floor(p.z / cell) + j}`; (near.get(k) ?? near.set(k, []).get(k)!).push(p); }
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const x = ((i + 0.5) / S - 0.5) * SPAN, z = ((j + 0.5) / S - 0.5) * SPAN, r = Math.hypot(x, z), y = t.heightAt(x, z); let shade = 0;
+      for (const p of near.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) { const q = Math.hypot(x - p.x, z - p.z) - p.radius; if (q < 1) shade = Math.max(shade, 0.6 * (1 - clamp((q + 0.1) / 0.8, 0, 1)) ** 1.5); }
+      const square = MAP!.flats?.length ? Math.max(...MAP!.flats.map((f) => 1 - smooth(f.r * 0.25, f.r * 0.62, Math.hypot(x - f.x, z - f.z)))) : 0;
+      d.set([Math.max(t.pathAt(x, z), square * 0.62) * 255, shade * 255, smooth(70, 80, r) * (0.4 + fbm(x * 0.3, z * 0.3) * 0.5) * 200, this.sand(x, z, y) * 255], (j * S + i) * 4);
+    }
+    const mask = new THREE.DataTexture(d, S, S); mask.magFilter = mask.minFilter = THREE.LinearFilter; mask.needsUpdate = true;
+    const n = t.n, pos = new Float32Array(n * n * 3), idx: number[] = [], look = this.def.look;
+    for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) { const i = iz * n + ix; pos.set([ix * t.cell - t.half, t.heights[i]!, iz * t.cell - t.half], i * 3); if (ix < n - 1 && iz < n - 1) idx.push(i, i + n, i + 1, i + 1, i + n, i + n + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = craft({
+      surf: [LAYER.soil, 0.96, 0, 1], world: true, color: 0xffffff, key: 'place-ground',
+      uniforms: { uMask: { value: mask }, uTurf: { value: C(look.turf) }, uDry: { value: C(look.dry) }, uSoil: { value: C(look.soil) }, uRock: { value: C(look.rock) }, uRockD: { value: C(look.rockDark) }, uWet: this.wet },
+      fragmentHead: 'uniform sampler2D uMask; uniform vec3 uTurf, uDry, uSoil, uRock, uRockD; uniform float uWet;',
+      fragment: `vec4 mk = texture2D(uMask, vWPos.xz / ${SPAN.toFixed(1)} + 0.5); vec3 gn = normalize(vCN);
+        float g1 = grain(vWPos, vec3(0.0, 1.0, 0.0), 6.0), g2 = grain(vWPos * 0.21 + 3.0, vec3(0.0, 1.0, 0.0), 5.0), g3 = grain(vWPos * 1.7, vec3(0.0, 1.0, 0.0), 0.0);
+        float bare = smoothstep(0.42, 0.56, max(mk.r, mk.a) + (g1 - 0.5) * 0.75 + (g2 - 0.5) * 0.12);
+        vec3 turf = mix(uTurf, uDry, smoothstep(0.35, 0.95, g2 + (g3 - 0.5) * 0.35) * 0.7) * (0.8 + 0.5 * g3);
+        vec3 soil = mix(uSoil, uSoil * 0.76, smoothstep(0.35, 0.65, g2)); soil = mix(soil, uRock * 0.95, smoothstep(0.7, 0.8, g1) * 0.7 * (1.0 - mk.a));
+        // Ripples the last tide left.
+        soil *= 1.0 - 0.13 * mk.a * smoothstep(0.1, 0.9, sin(vWPos.z * 5.2 + sin(vWPos.x * 0.7) * 1.4 + g2 * 9.0));
+        vec3 gc = mix(turf, soil, bare); gc *= 1.0 - 0.8 * bare * (1.0 - bare);
+        float steep = smoothstep(0.80, 0.66, gn.y + (g2 - 0.5) * 0.16), bed = smoothstep(0.25, 0.6, sin(vWPos.y * 2.3 + sin(vWPos.x * 0.21) * 1.7 + sin(vWPos.z * 0.17) * 1.9 + g2 * 2.6) * 0.5 + 0.5);
+        gc = mix(gc, mix(uRockD, uRock, bed) * (0.72 + 0.62 * grain(vWPos * 0.23 + 1.7, gn, 5.0)), steep);
+        gc = mix(gc, gc * 0.62, mk.b * 0.7); gc *= 1.0 - mk.g; gc *= 1.0 - 0.34 * smoothstep(0.5, 0.05, vWPos.y - uWet);
+        diffuseColor.rgb = gc;`,
+    });
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; return mesh;
+  }
+
+  private makeGrass(t: Terrain) {
+    const rng = new Rng(58), p: number[] = [], h: number[] = [], look = this.def.look, turf = C(look.turf), tip = C(look.grass), dry = C(look.dry), c = new THREE.Color();
+    for (let i = 0; i < 8; i++) {
+      const a = rng.next() * TAU, r = Math.sqrt(rng.next()) * 0.2, x = Math.sin(a) * r, z = Math.cos(a) * r, f = rng.next() * TAU, w = 0.013, cx = Math.cos(f) * w, cz = Math.sin(f) * w, ht = rng.range(0.12, 0.28), lx = Math.sin(f) * ht * 0.45 + ht * 0.3, lz = Math.cos(f) * ht * 0.45, m = [x + lx * 0.3, ht * 0.6, z + lz * 0.3], e = [x + lx, ht * 0.92, z + lz];
+      p.push(x - cx, 0, z - cz, x + cx, 0, z + cz, m[0]! + cx * 0.7, m[1]!, m[2]! + cz * 0.7, x - cx, 0, z - cz, m[0]! + cx * 0.7, m[1]!, m[2]! + cz * 0.7, m[0]! - cx * 0.7, m[1]!, m[2]! - cz * 0.7, m[0]! - cx * 0.7, m[1]!, m[2]! - cz * 0.7, m[0]! + cx * 0.7, m[1]!, m[2]! + cz * 0.7, e[0]!, e[1]!, e[2]!); h.push(0, 0, 0.5, 0, 0.5, 0.5, 0.5, 0.5, 1);
+    }
+    const base = new THREE.BufferGeometry(); base.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); base.setAttribute('normal', new THREE.Float32BufferAttribute(h.flatMap(() => [0, 1, 0]), 3)); base.setAttribute('aTip', new THREE.Float32BufferAttribute(h, 1));
+    const mat = grassMaterial(), size = 10, n = 8, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), solid = t.props.filter((o) => o.radius > 0.25);
+    for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) {
+      const ms: THREE.Matrix4[] = [], cs: THREE.Color[] = [], X = (i + 0.5) * size, Z = (j + 0.5) * size, by = solid.filter((o) => Math.hypot(o.x - X, o.z - Z) < size + o.radius);
+      for (let k = 0; k < 640; k++) {
+        const x = (i + rng.next()) * size, z = (j + rng.next()) * size, y = t.heightAt(x, z), keep = rng.next();
+        if (Math.hypot(x, z) > 79 || this.sand(x, z, y) > keep * 0.7 || t.slopeAt(x, z) > 0.95) continue;
+        const edge = t.pathAt(x, z) + (vn(x * 1.4, z * 1.4) - 0.5) * 0.5; if (edge > 0.42 || vn(x / 2.3 + 8, z / 2.3) * 1.5 < rng.next()) continue;
+        let long = smooth(0.62, 0.8, vn(x / 7 + 3, z / 7)) * 0.75, gap = 9; for (const o of by) gap = Math.min(gap, Math.hypot(x - o.x, z - o.z) - o.radius); if (gap < 0) continue; if (gap < 0.6) long = Math.max(long, 1 - gap / 0.6);
+        const s = lerp(0.5, 0.8, rng.next()) + long * rng.range(0.6, 1.4);
+        ms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.015, z), q.setFromAxisAngle(up, rng.range(-0.9, 0.9)), new THREE.Vector3(s, s * rng.range(0.75, 1.25), s)));
+        cs.push(c.copy(turf).lerp(tip, smooth(0.3, 0.7, vn(x / 6 + 4, z / 6))).lerp(dry, clamp(smooth(0.4, 0.8, vn(x / 4, z / 4)) * 0.6 + long * 0.35 * rng.next(), 0, 1)).multiplyScalar(rng.range(0.7, 0.98)).clone());
+      }
+      if (!ms.length) continue;
+      const mesh = new THREE.InstancedMesh(base, mat, ms.length); ms.forEach((m, k) => { mesh.setMatrixAt(k, m); mesh.setColorAt(k, cs[k]!); }); mesh.receiveShadow = true; mesh.computeBoundingSphere(); this.scene.add(mesh); this.chunks.push({ mesh, x: X, z: Z, full: ms.length });
+    }
+  }
+
+  private readonly mat = craft({ dissolve: true, key: 'piece-solid' });
+  /** Draw many copies of one model, split by map sector so what is behind you costs nothing. */
+  private stamp(model: ModelName, list: { m: THREE.Matrix4; c: THREE.Color }[], shadow = true) {
+    const kit = kitModel(model), parts: { g: THREE.BufferGeometry; mat: THREE.Material; at?: THREE.Matrix4 }[] = [];
+    if (kit) { parts.push({ g: kit.solid, mat: this.mat }); if (kit.lit) parts.push({ g: kit.lit, mat: this.windows }); }
+    else { const o = assets.room()?.getObjectByName(model); if (!o) return; o.updateWorldMatrix(true, true); o.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) parts.push({ g: m.geometry, mat: this.mat, at: new THREE.Matrix4().copy(o.matrix).setPosition(0, o.position.y, 0) }); }); }
+    const S = 34, sectors = new Map<string, typeof list>(), v = new THREE.Vector3();
+    for (const e of list) { v.setFromMatrixPosition(e.m); const k = `${Math.floor(v.x / S)},${Math.floor(v.z / S)}`; (sectors.get(k) ?? sectors.set(k, []).get(k)!).push(e); }
+    for (const l of sectors.values()) for (const part of parts) {
+      const mesh = new THREE.InstancedMesh(part.g, part.mat, l.length); l.forEach((e, i) => { mesh.setMatrixAt(i, part.at ? e.m.clone().multiply(part.at) : e.m); if (part.mat === this.mat) mesh.setColorAt(i, e.c); });
+      mesh.castShadow = shadow && part.mat === this.mat; mesh.receiveShadow = true; mesh.computeBoundingSphere(); this.scene.add(mesh);
+    }
+  }
+  private makeDressing(t: Terrain) {
+    const by = new Map<KitModel, { m: THREE.Matrix4; c: THREE.Color }[]>(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), wood = [0xffffff, 0xf4e8dc, 0xffeae4, 0xe6eedc], swap: Partial<Record<KitModel, ModelName>> = this.def.id === 'hollows' ? { amber: 'tealA', amberB: 'tealB' } : this.def.id === 'harbour' ? { amber: 'saltA' } : {};
+    const floor = (d: Dressing) => { if (!['cottage', 'cottageB', 'barn', 'forge', 'kiln'].includes(d.model)) return t.heightAt(d.x, d.z); let y = 99; for (const s of d.solids ?? []) { const c = Math.cos(d.yaw), n = Math.sin(d.yaw); y = Math.min(y, t.heightAt(d.x + s[0] * c + s[1] * n, d.z + s[1] * c - s[0] * n)); } return y; };
+    for (const d of t.dressing) {
+      const s = d.scale ?? 1, tint = d.tint ?? 0.6, big = d.model === 'amber' || d.model === 'amberB';
+      let y = floor(d) - (d.sink ?? 0); if (d.model === 'pier' || d.model === 'mothship') y = d.model === 'pier' ? 1 : MAP!.sea!.high - 0.55;
+      const item = { m: new THREE.Matrix4().compose(new THREE.Vector3(d.x, y, d.z), q.setFromEuler(e.set(0, d.yaw, d.lean ?? 0)), new THREE.Vector3(s, s * (big ? 0.92 + 0.2 * ((tint * 7) % 1) : 1), s)).clone(), c: (big ? C(wood[Math.floor(tint * wood.length) % wood.length]!) : C(0xffffff)).multiplyScalar(0.88 + 0.2 * ((tint * 13) % 1)) };
+      if (d.model === 'mothship') { this.ship.push(item.m); }
+      (by.get(d.model) ?? by.set(d.model, []).get(d.model)!).push(item);
+      if (d.model === 'hearth' || d.model === 'forge') { const f = d.model === 'forge'; this.fire.position.set(d.x + (f ? -1.15 * Math.cos(d.yaw) - 0.5 * Math.sin(d.yaw) : 0), t.heightAt(d.x, d.z) + (f ? 0.9 : 0.5), d.z + (f ? 1.15 * Math.sin(d.yaw) - 0.5 * Math.cos(d.yaw) : 0)); }
+      if (d.model === 'hearth') { const src = assets.room()?.getObjectByName('embers') as THREE.Mesh | undefined; if (src) { const m = craft({ key: 'ember' }); m.emissive = C(0xc8562a); this.embers = m; const o = new THREE.Mesh(src.geometry, m); o.position.set(d.x, y, d.z); o.rotation.y = d.yaw; o.scale.setScalar(s); this.scene.add(o); } }
+    }
+    for (const [model, list] of by) {
+      if (model === 'mothship') { const k = kitModel(model)!, o = new THREE.Mesh(k.solid, this.mat); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.matrix.copy(list[0]!.m); this.scene.add(o); this.shipMesh = o; continue; }
+      this.stamp(swap[model] ?? model, list, !['reeds', 'rockC', 'sapling'].includes(model));
+    }
+  }
+  private readonly ship: THREE.Matrix4[] = []; private shipMesh: THREE.Mesh | null = null; private shipGone = 0;
+  /** The refugee ship. Once `gone`, it sails until it is out of sight. */
+  sail(gone: boolean, already: boolean) { if (gone && already) this.shipGone = 99; else if (gone && !this.shipGone) this.shipGone = 0.001; }
+
+  /** Boulders at the foot of the hills, so the edge of the world is a place and not a slope. */
+  private makeRim(t: Terrain) {
+    const rng = new Rng(this.def.seed + 5), q = new THREE.Quaternion(), e = new THREE.Euler(), rocks: { m: THREE.Matrix4; c: THREE.Color }[] = [], trees: typeof rocks = [];
+    for (let i = 0; i < 130; i++) {
+      const a = (i / 130) * TAU + rng.range(-0.02, 0.02), r = rng.range(78, 81.5), x = Math.sin(a) * r, z = Math.cos(a) * r; if (MAP!.sea && z > MAP!.sea.shore - 12) continue; if (this.def.gates.some((g) => Math.hypot(g.x * 1.14 - x, g.z * 1.14 - z) < 7)) continue;
+      const s = rng.range(2.4, 5.6), y = t.heightAt(x, z);
+      if (i % 3 === 2) trees.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), q.setFromEuler(e.set(0, rng.next() * TAU, 0)), new THREE.Vector3(1, 1.1, 1).multiplyScalar(rng.range(1.3, 2.1))).clone(), c: C(0xf6ece2) });
+      else rocks.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - s * 0.42, z), q.setFromEuler(e.set(rng.range(-0.3, 0.3), rng.next() * TAU, rng.range(-0.3, 0.3))), new THREE.Vector3(s, s * rng.range(0.9, 1.7), s)).clone(), c: C(0xffffff).multiplyScalar(rng.range(0.8, 1.05)) });
+    }
+    this.stamp('rockA', rocks); this.stamp(({ amberwood: 'amberB', hollows: 'tealA', lowtide: 'saltA', harbour: 'saltA' } as const)[this.def.id as 'hollows'], trees, false);
+  }
+
+  private makeSea(t: Terrain) {
+    const S = 256, h = new Float32Array(S * S); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) h[j * S + i] = t.heightAt(((i + 0.5) / S - 0.5) * 208, ((j + 0.5) / S - 0.5) * 208);
+    const map = new THREE.DataTexture(h, S, S, THREE.RedFormat, THREE.FloatType); map.magFilter = map.minFilter = THREE.NearestFilter; map.needsUpdate = true;
+    const [shallow, deep] = this.def.look.water!, m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uH: { value: map }, uTime: shared.uTime, uShallow: { value: C(shallow) }, uDeep: { value: C(deep) }, uSky: { value: C(0) }, uLight: { value: C(0xffffff) }, uFog: { value: this.fog.color }, uFar: { value: 200 }, uSun: { value: this.sunDir } },
+      vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `varying vec3 vW; uniform sampler2D uH; uniform float uTime, uFar; uniform vec3 uShallow, uDeep, uSky, uLight, uFog, uSun;
+        float hs(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
+        float ground(vec2 p){ vec2 q = clamp(p / 208.0 + 0.5, 0.002, 0.998) * 256.0 - 0.5, i = floor(q), f = fract(q); 
+          return mix(mix(texelFetch(uH, ivec2(i), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,0), 0).r, f.x), mix(texelFetch(uH, ivec2(i) + ivec2(0,1), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,1), 0).r, f.x), f.y); }
+        void main(){
+          float d = vW.y - ground(vW.xz), dist = distance(vW, cameraPosition); vec2 p = vW.xz;
+          float w1 = n(p * vec2(0.35, 0.9) + vec2(uTime * 0.25, -uTime * 0.5)), w2 = n(p * vec2(1.1, 2.4) + vec2(-uTime * 0.4, -uTime * 0.7));
+          vec3 c = mix(uShallow, uDeep, smoothstep(0.2, 2.6, d + (w1 - 0.5) * 0.7));
+          vec3 v = normalize(cameraPosition - vW), nn = normalize(vec3((w1 - 0.5) * 0.5 + (w2 - 0.5) * 0.35, 1.0, (w2 - 0.5) * 0.6));
+          float fr = pow(1.0 - max(0.0, dot(v, nn)), 4.0); c = mix(c, uSky, 0.12 + 0.55 * fr);
+          c *= 0.86 + 0.28 * smoothstep(0.35, 0.75, w1 * 0.6 + w2 * 0.4);
+          // Broken crests, only where the water is moving over something shallow.
+          float line = smoothstep(0.62, 0.7, n(vec2(p.x * 0.5, d * 5.0 + uTime * 0.7 + w1 * 1.5))) * smoothstep(0.95, 0.15, d);
+          float foam = max(line * 0.8, smoothstep(0.13 + 0.1 * w2, 0.04, d)); c = mix(c, vec3(0.97, 0.97, 0.94), foam * 0.85);
+          c *= uLight; c += vec3(1.0, 0.92, 0.75) * 0.5 * smoothstep(0.985, 0.995, dot(reflect(-v, nn), uSun)) * step(0.3, d);
+          float a = max(smoothstep(0.0, 1.5, d) * 0.42 + 0.5, foam) * smoothstep(0.0, 0.03, d);
+          gl_FragColor = vec4(mix(c, uFog, smoothstep(40.0, uFar, dist)), a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const g = new THREE.PlaneGeometry(700, 420).rotateX(-Math.PI / 2).translate(0, 0, 190), mesh = new THREE.Mesh(g as THREE.BufferGeometry, m); mesh.frustumCulled = false; mesh.renderOrder = 1; return mesh;
+  }
+
+  private mood(get: (m: Mood) => number, out: THREE.Color) { const l = this.def.look, w = this.w; out.setRGB(0, 0, 0); for (const k of ['dark', 'blaze', 'ember'] as const) { tmp.set(get(l[k])); out.r += tmp.r * w[k]; out.g += tmp.g * w[k]; out.b += tmp.b * w[k]; } return out; }
+  private num(get: (m: Mood) => number) { const l = this.def.look, w = this.w; return get(l.dark) * w.dark + get(l.blaze) * w.blaze + get(l.ember) * w.ember; }
+
+  update(dt: number, time: number, hero: THREE.Vector3, camera: THREE.Camera) {
+    const f = this.state(), k = damp(0.9, dt), w = this.w; for (const q of ['dark', 'blaze', 'ember'] as const) w[q] += ((q === (f ?? 'dark') ? 1 : 0) - w[q]) * k; const sum = w.dark + w.blaze + w.ember; w.dark /= sum; w.blaze /= sum; w.ember /= sum;
+    this.burst = Math.max(0, this.burst - dt * 0.6); shared.uLift.value = 1;
+    const u = this.sky.material.uniforms; this.mood((m) => m.top, u.uTop!.value); this.mood((m) => m.mid, u.uMid!.value); this.mood((m) => m.low, u.uLow!.value); u.uMood!.value = w.blaze;
+    this.mood((m) => m.fog, this.fog.color); this.fog.far = this.num((m) => m.far); this.mood((m) => m.sun, this.sun.color); this.mood((m) => m.sky, this.hemi.color); this.mood((m) => m.ground, this.hemi.groundColor);
+    this.sun.intensity = this.num((m) => m.sunI); this.hemi.intensity = this.num((m) => m.hemi); this.sunDir.set(this.num((m) => m.dir[0]), this.num((m) => m.dir[1]), this.num((m) => m.dir[2])).normalize();
+    const texel = 60 / this.sun.shadow.mapSize.x, sx = Math.round(hero.x / texel) * texel, sz = Math.round(hero.z / texel) * texel, sy = hero.y; this.sun.target.position.set(sx, sy, sz); this.sun.position.copy(this.sunDir).multiplyScalar(70).add(this.sun.target.position);
+
+    this.flameObj.visible = !!f; const low = f === 'ember' ? 0.72 : 1, wind = gust(time), lick = vn(time * 7.3, 2) - 0.5;
+    this.flameObj.scale.set(low * (1 + lick * 0.1), low * (1 + (vn(time * 5.1, 8) - 0.5) * 0.24 + this.burst), low * (1 - lick * 0.08)); this.glow.color.set(f === 'ember' ? 0xff9a48 : 0xffc878); this.glow.intensity = f ? (f === 'ember' ? 9 : 8) * (1 + lick * 0.16) + this.burst * 22 : 0;
+    const heat = 0.72 + wind * 0.5 + (vn(time * 5.3, 4) - 0.5) * 0.22; this.fire.intensity = this.fire.position.x || this.fire.position.z ? 10 * heat : 0; if (this.embers) this.embers.emissiveIntensity = 0.95 * heat;
+    this.windows.color.set(0xffb35c).lerp(tmp.set(0xffe2ae), w.blaze * 0.7).multiplyScalar(1.05 - 0.25 * w.blaze);
+
+    if (this.sea) {
+      this.sea.position.y = this.wet.value = this.sim.sea + 0.03 * Math.sin(time * 0.7); const s = this.sea.material.uniforms; this.mood((m) => m.mid, s.uSky!.value); s.uFar!.value = this.fog.far; this.mood((m) => m.sun, s.uLight!.value).lerp(tmp.set(0xffffff), 0.35).multiplyScalar(0.92 + 0.12 * w.blaze);
+    }
+    if (this.shipMesh) {
+      if (this.shipGone && this.shipGone < 90) this.shipGone += dt; const g = this.shipGone, go = 0.35 * g * g / (1 + g * 0.06), rock = (vn(time * 0.35, 6) - 0.5) * 0.09;
+      this.shipMesh.matrix.copy(this.ship[0]!).premultiply(tmpM.makeTranslation(go * 0.95, 0.06 * (vn(time * 0.5, 1) - 0.5), go * 0.5)).multiply(tmpM.makeRotationZ(rock)); this.shipMesh.visible = go < 150; this.shipMesh.matrixWorldNeedsUpdate = true;
+    }
+    for (const c of this.chunks) { const d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); c.mesh.visible = d < this.grassRange + 7; c.mesh.count = Math.ceil(c.full * this.grassScale * (d < 15 ? 1 : d < 25 ? 0.62 : d < 38 ? 0.32 : 0.16)); }
+  }
+}
+const tmpM = new THREE.Matrix4();

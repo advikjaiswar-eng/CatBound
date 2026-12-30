@@ -131,7 +131,7 @@ const LOWTIDE: RegionDef = {
   gates: [{ to: 'hollows', x: 0, z: -69, name: 'the Hollows', back: true }, { to: 'harbour', x: 62, z: -28, name: 'Bristle Harbour' }],
   night: { id: 'night', name: 'Night walkers', x: 24, z: -38, radius: 8, spawns: [at('snagmole', 0, 0), at('snagmole', 4, 2), at('kettleback', -4, 0)] },
   look: {
-    turf: 0x7cae58, dry: 0xd8bf72, soil: 0xe4c48e, rock: 0xb8a6c4, rockDark: 0x8e7aa6, grass: 0xa6b45e, water: [0x2f9c98, 0x3a6fae],
+    turf: 0x7cae58, dry: 0xd8bf72, soil: 0xe4c48e, rock: 0xb8a6c4, rockDark: 0x8e7aa6, grass: 0xa6b45e, water: [0x6fd3c4, 0x4f9fcf],
     dark: { top: 0x5a72b8, mid: 0xb4b4d8, low: 0xffd0b0, fog: 0xc2b6cc, far: 190, sun: 0xffdcb0, sunI: 3.4, sky: 0xc4ccff, ground: 0xa09478, hemi: 1.9, dir: SUN },
     blaze: { top: 0x2f86e6, mid: 0x86cdf8, low: 0xf6f8de, fog: 0xc8e6f0, far: 230, sun: 0xfff2d0, sunI: 4.8, sky: 0xcbe9ff, ground: 0xb8b080, hemi: 2.3, dir: SUN },
     ember: { top: 0x464e9a, mid: 0xb090bc, low: 0xffb48a, fog: 0xb498b4, far: 170, sun: 0xffb884, sunI: 3.5, sky: 0xacaef0, ground: 0x8e7a6c, hemi: 1.8, dir: LOW_SUN },
@@ -146,7 +146,7 @@ const HARBOUR: RegionDef = {
     { id: 'saltpans', name: 'The Salt Pans', x: -46, z: -2, radius: 9, done: 'Seasoned, and swept.', spawns: [at('snagmole', 0, 0), at('puffspitter', -4, 3), at('puffspitter', 4, 3), at('fizzbug', 0, -5), at('hushbell', 2, 4)] },
   ],
   ambush: [at('kettleback', 8, 0), at('kettleback', -8, 0), at('knitwitch', 0, -10), at('fizzbug', 8, 8), at('fizzbug', -8, 8), at('snagmole', 0, 10), at('puffspitter', 11, -4)],
-  flats: [{ x: 2, z: 0, r: 23, h: 1.5 }, { x: 10, z: 19, r: 9, h: 1.3 }],
+  flats: [{ x: 2, z: 0, r: 23, h: 1.5 }, { x: 10, z: 19, r: 9, h: 1.3 }, { x: 10, z: 27, r: 4.5, h: 1.28 }],
   trails: [[0, -64, 0, -8], [0, -8, 10, 20], [-24, -34, 0, -10], [0, -8, 36, -36], [0, -8, -46, -2]],
   sea: { low: -0.35, high: -0.35, ebb: 1e9, flood: 1, turn: 1, shore: 34, floor: -3 },
   npcs: [
@@ -160,7 +160,7 @@ const HARBOUR: RegionDef = {
   gates: [{ to: 'lowtide', x: 0, z: -71, name: 'the shore road', back: true }],
   night: { id: 'night', name: 'Night walkers', x: 22, z: -50, radius: 8, spawns: [at('kettleback', 0, 0), at('snagmole', 4, 2), at('hushbell', -4, 2)] },
   look: {
-    turf: 0x74a656, dry: 0xcdb76c, soil: 0xcfae86, rock: 0xb09cc0, rockDark: 0x8a74a6, grass: 0x98ae5a, water: [0x2a8f96, 0x31609e],
+    turf: 0x74a656, dry: 0xcdb76c, soil: 0xcfae86, rock: 0xb09cc0, rockDark: 0x8a74a6, grass: 0x98ae5a, water: [0x62c8c2, 0x458fc4],
     dark: { top: 0x545ea8, mid: 0xb09cc8, low: 0xffb898, fog: 0xb8a2be, far: 170, sun: 0xffc89a, sunI: 3.3, sky: 0xbcbcff, ground: 0x94806e, hemi: 1.85, dir: LOW_SUN },
     blaze: { top: 0x2f86e6, mid: 0x8ed0f6, low: 0xfaf6da, fog: 0xcce4ea, far: 220, sun: 0xfff0cc, sunI: 4.8, sky: 0xcde6ff, ground: 0xb2a67c, hemi: 2.3, dir: SUN },
     ember: { top: 0x3e468e, mid: 0xa684b4, low: 0xffa880, fog: 0xa88cac, far: 150, sun: 0xffac7c, sunI: 3.3, sky: 0xa4a8ee, ground: 0x826e66, hemi: 1.75, dir: LOW_SUN },
@@ -254,6 +254,8 @@ const FIXED: Record<Exclude<RegionId, 'meadow'>, readonly Dressing[]> = {
   harbour: [
     put('cottage', -12.5, -7.5, 1.25), put('cottageB', -14, 3.5, 1.65), put('cottage', 13.6, -9, -1.1), put('cottageB', 15, 2.6, -1.5), put('cottage', -7.6, -15.4, 0.4, { scale: 0.95 }), put('stall', 6.4, -3.6, -0.5), put('jars', 6.4, -3.6, -0.5),
     put('pier', 10, 24, 0), put('winch', 7, 19.4, 0.3), put('mothship', 10, 38.5, Math.PI / 2 + 0.06), put('barrel', 14.6, 17.6, 0), put('crate', 5.2, 16.4, 0.4), put('crate', 4.4, 17.6, 1.2, { scale: 0.8 }), put('net', 0, 16.6, 0.4), put('boat', -7.4, 17.2, 0.9),
+    put('cottage', -21.5, -14, 1), put('cottageB', -23, 10, 1.9), put('cottageB', 23.5, -14.5, -1.1, { scale: 1.05 }), put('barn', 25.5, 9, -1.75), put('cottage', 7.4, -21.6, -0.45, { scale: 0.92 }),
+    put('crate', 18.4, -5.2, 0.5), put('crate', 18.8, -4.4, 1.1, { scale: 0.75 }), put('barrel', -10.2, 7.4, 0), put('stump', -9.2, 8.2, 0), put('table', -17.6, 9.6, 1.9), put('net', -18.8, 15.8, 1.1), put('crate', 21, 5.4, 0.3), put('barrel', 20.6, 12.6, 0), put('barrel', 19.8, 13.2, 1), put('net', 20, 18, -0.5),
     put('boat', -14.5, 20.5, 1.3, { scale: 0.9 }), put('post', -1.6, -0.6, 0.4, { scale: 1.3 }), put('bench', 1.6, 4.8, 2.7), put('barrel', 17.6, -4, 0.2), put('crate', 32, -40, 0.4), put('barrel', 40, -32, 0), put('sign', 2.6, -58, 0.1),
   ],
 };

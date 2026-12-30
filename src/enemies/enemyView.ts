@@ -187,6 +187,8 @@ export class EnemyViews {
         break;
       }
     }
+    // Down on one knee, and staying there.
+    if (e.yielded) { pitch = 0.5; lift = -0.22; roll = 0.08; n.footL.position.z += 0.25; n.footR.position.z -= 0.35; n.arm.rotation.set(0.95, 0.1, 0); }
     if (e.frozen) { lift = 0; sy = 1 + v.sq; } else if (e.state === 'stagger') { roll = Math.sin(time * 13) * 0.2; pitch = 0.18; lift = 0; sy *= 0.9; }
     else if (e.state === 'alert') { lift += Math.sin(clamp(e.stateT / 0.3, 0, 1) * Math.PI) * 0.4; }
     let scale = smooth(0, 0.25, v.spawnT);
@@ -200,6 +202,7 @@ export class EnemyViews {
     n.body.rotation.x = (e.def.id === 'puffspitter' ? n.body.rotation.x : pitch) + lz * v.tilt; n.body.rotation.z = roll - lx * v.tilt;
     n.body.position.y += lift;
     const f = 1 / Math.sqrt(sy);
+    scale *= e.def.scale ?? 1;
     v.root.scale.set(f * wide * scale, sy * scale, f * wide * scale);
     v.fx.flash(e.def.id === 'fluffmite' ? (e.state === 'telegraph' ? 0.35 * smooth(0.8, 0.95, w) : 0) : clamp(v.flash + (e.state === 'telegraph' ? 0.22 * smooth(0.8, 0.95, w) : 0), 0, 1));
     const hot = e.burning ? 0.3 + 0.14 * Math.sin(now * 17) : 0;
@@ -207,8 +210,8 @@ export class EnemyViews {
     v.root.visible = !e.buried;
     if (e.buried) { this.props.mound(x, this.sim.terrain.heightAt(x, z), z, 0.62 + 0.5 * w + Math.sin(now * 38) * 0.05 * w); return; }
     if (e.frozen) this.props.ice(x, y, z, e.def.radius * 1.3 + 0.12, e.def.height * 1.12, v.root.rotation.y);
-    if (e.def.id === 'fluffmite') this.soft.add(x, this.sim.terrain.heightAt(x, z) + 0.04, z, e.def.radius * 1.9 * scale);
-    else this.blobs.add(x, this.sim.terrain.heightAt(x, z) + 0.05, z, e.def.radius * 1.15 * scale);
+    if (e.def.id === 'fluffmite') this.soft.add(x, this.sim.terrain.heightAt(x, z) + 0.04, z, e.def.radius * 1.9 * scale / (e.def.scale ?? 1));
+    else this.blobs.add(x, this.sim.terrain.heightAt(x, z) + 0.05, z, e.def.radius * 1.15 * scale / (e.def.scale ?? 1));
   }
 }
 

@@ -238,6 +238,7 @@ class SpellFx {
 const LINT = [0xbe80de, 0x9558c0, 0xe2b0f2];
 const MEADOW_DUST = [0xf5e6c8, 0xe6d3ac, 0xfff6e0], ROOM_DUST = [0xd8b080, 0xc6935c, 0xe6c79c];
 
+const MOTHDUST = [0xcfe4d4, 0xe9f3e6, 0xa9c9b4] as const;
 export class Vfx {
   readonly parts: Particles; private readonly rings: Rings; private readonly trail: Trail; private readonly markers: Markers; private ambient = 0; private readonly spells: SpellFx; private emitT = 0;
   constructor(scene: THREE.Scene, private readonly sim: Sim) {
@@ -293,6 +294,15 @@ export class Vfx {
       case 'burrow': case 'emerge': this.burst(e.type === 'emerge' ? 24 : 12, e.pos.x, e.pos.y + 0.2, e.pos.z, { speed: e.type === 'emerge' ? 6 : 3, size: 0.18, life: 0.6, color: [0x8a6244, 0x6d4a32, 0x7fb04a], grav: 14, up: 7 }); break;
       case 'blast': this.rings.add(e.pos.x, e.pos.y, e.pos.z, e.radius, 0.35, 0xff8a3c, 1.1); this.burst(46, e.pos.x, e.pos.y + 0.5, e.pos.z, { speed: 10, size: 0.24, life: 0.5, color: [0xff6f52, 0xffc04a, 0x5a4a66], drag: 4, up: 3, end: 0.03, glow: 1.2 }); break;
       case 'evade': this.dust(7, e.pos, 2.6); break;
+      // Flicker's dust is matt: it catches the light, it does not make any.
+      case 'dazzle': this.rings.add(e.pos.x, e.pos.y, e.pos.z, e.radius, 0.45, 0xcfe8d4, 0.95); this.burst(44, e.pos.x, e.pos.y + 1.1, e.pos.z, { speed: 7, size: 0.1, life: 0.9, color: MOTHDUST, drag: 3.2, up: 1.5, end: 0.03 }); break;
+      case 'veil': this.burst(20, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 2.2, size: 0.09, life: 1.1, color: MOTHDUST, drag: 2.4, up: 1.2, end: 0.03 }); break;
+      case 'decoy': this.burst(30, e.pos.x, e.pos.y + 0.6, e.pos.z, { speed: 3.6, size: 0.13, life: 0.9, color: MOTHDUST, drag: 3.5, up: 1, end: 0.03 }); break;
+      case 'lift': this.rings.add(e.pos.x, e.pos.y, e.pos.z, e.radius, 0.4, 0xcfe8d4, 0.95); this.burst(34, e.pos.x, e.pos.y + 0.2, e.pos.z, { speed: 3, size: 0.12, life: 0.9, color: MOTHDUST, drag: 1.6, up: 9, end: 0.03 }); break;
+      case 'swept': this.burst(40, e.pos.x, e.pos.y + 0.6, e.pos.z, { speed: 6, size: 0.14, life: 0.8, color: [0xf4f8f4, 0x9fd4cf, 0x5fb0ac], grav: 12, up: 7 }); break;
+      case 'phase': this.rings.add(e.pos.x, e.pos.y, e.pos.z, 5, 0.5, 0xffe3a0, 1); this.dust(26, e.pos, 8, 0.3); break;
+      case 'yield': this.burst(36, e.pos.x, e.pos.y + 1.2, e.pos.z, { speed: 2.4, size: 0.12, life: 1.6, color: MOTHDUST, drag: 2, grav: 1.2, end: 0.04 }); break;
+      case 'petals': this.burst(Math.min(10, 2 + e.amount), e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 2.4, size: 0.085, life: 0.9, color: [0xf3ecff, 0xd9ccf2, 0xffffff], grav: 5, up: 5, drag: 1.5 }); break;
       case 'enemySpawn': this.burst(16, e.pos.x, e.pos.y + 0.4, e.pos.z, { speed: 3.4, size: 0.28, life: 0.7, color: [0x4b3a78, 0x7a5fc0], drag: 3, up: 2 }); break;
       case 'lanternLit': for (let i = 0; i < 4; i++) this.rings.add(e.pos.x, e.pos.y - 3.8, e.pos.z, 9 + i * 8, 1 + i * 0.35, 0xffc04a, 0.95); this.burst(90, e.pos.x, e.pos.y, e.pos.z, { speed: 9, size: 0.12, life: 1.7, color: [0xffd66b, 0xfff3b0, 0xff9a3d], glow: 1.6, drag: 1.5, up: 5 }); break;
     }

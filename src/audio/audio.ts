@@ -4,6 +4,7 @@ import type { Settings } from '../save/save';
 import { clamp, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
 import { HEARTH, roomAt } from '../data/room';
+import { MAP } from '../data/world';
 import { MAGIC } from '../data/spells';
 import { gust } from '../world/terrain';
 import { Recordings } from './recordings';
@@ -28,7 +29,13 @@ export class Audio {
   rec: Recordings | null = null;
   private voiceAt = -9; private stepN = 0; private room = 0; private crowAt = 14; private sheepAt = 31; private emberAt = 1; private hush = 0;
 
-  constructor(private settings: () => Settings, private readonly sim: Sim) {}
+  constructor(private settings: () => Settings, private sim: Sim) {}
+  /** The game moved to another region. */
+  follow(sim: Sim) { this.sim = sim; this.mites.clear(); }
+  /** Bright lanterns get the full tune. Low ones get a slower, sparser one. */
+  low = false;
+  /** A page of talk. Nobody has a recorded voice, so only cloth moves. */
+  page() { this.rec?.play('cloth', { rank: 'step', gain: 0.22 }); }
 
   /** Call from a user gesture; safe to call repeatedly. */
   unlock() {
@@ -139,6 +146,13 @@ export class Audio {
       case 'stagger': if (!this.isMite(e.enemy)) return false; r.play('rustle', { rank: 'voice', gain: 0.4, at: e.pos }); return true;
       case 'spell': if (e.spell !== 'purr') return false; r.purr(true, MAGIC.purr.time); return true;
       case 'purrStop': r.purr(false); return !e.broken;
+      case 'dazzle': r.play('rustle', { rank: 'hit', gain: 0.7, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.6, in: 0.04, at: e.pos }); return true;
+      case 'veil': case 'decoy': r.play('cloth', { rank: 'hit', gain: 0.6, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.5, in: 0.05, at: e.pos }); return true;
+      case 'lift': r.play('swing', { rank: 'hit', gain: 0.6, rate: 0.8, at: e.pos }); r.play('lint', { rank: 'hit', gain: 0.5, at: e.pos }); return true;
+      case 'petals': r.play('lint', { rank: 'step', gain: 0.3 }); return true;
+      case 'phase': r.play('land', { rank: 'hit', gain: 1.1, rate: 0.7, at: e.pos }); r.play('lid', { rank: 'hit', gain: 0.7, at: e.pos }); return true;
+      case 'yield': r.play('land', { rank: 'hit', gain: 0.8, at: e.pos }); r.play('strap', { rank: 'hit', gain: 0.6, in: 0.1, at: e.pos }); return true;
+      case 'swept': r.play('roll', { rank: 'hit', gain: 0.8 }); r.play('cloth', { rank: 'step', gain: 0.6, in: 0.06 }); return true;
     }
     return false;
   }
@@ -154,11 +168,11 @@ export class Audio {
     const r = this.rec; if (!r?.ready) return;
     this.hush = Math.max(0, this.hush - dt); r.space(room);
     const w = room * (this.hush > 0 ? 0.15 : 1), hearth = { x: HEARTH.x, y: this.sim.terrain.heightAt(HEARTH.x, HEARTH.z) + 1, z: HEARTH.z };
-    r.bed('wind', w * (0.16 + 0.5 * gust(time))); r.bed('boil', w * 0.4, hearth);
+    r.bed('wind', w * (0.16 + 0.5 * gust(time))); r.bed('boil', MAP ? 0 : w * 0.4, hearth);
     if (w < 0.5) return;
-    if ((this.emberAt -= dt) < 0) { this.emberAt = Math.random() < 0.4 ? 0.06 + Math.random() * 0.2 : 0.7 + Math.random() * 3.6; r.play('ember', { rank: 'ambience', gain: 0.1 + Math.random() * 0.22, at: hearth, size: 2.5 }); }
-    if ((this.crowAt -= dt) < 0) { this.crowAt = 28 + Math.random() * 60; const a = -0.4 + Math.random() * 1.1; r.play('crow', { rank: 'ambience', gain: 0.45, at: { x: Math.sin(a) * 88, y: 26, z: Math.cos(a) * 88 }, size: 14, wet: 1 }); }
-    if ((this.sheepAt -= dt) < 0) { this.sheepAt = 50 + Math.random() * 90; r.play('sheep', { rank: 'ambience', gain: 0.4, at: { x: -70, y: 22, z: 96 }, size: 12, wet: 1 }); }
+    if (!MAP && (this.emberAt -= dt) < 0) { this.emberAt = Math.random() < 0.4 ? 0.06 + Math.random() * 0.2 : 0.7 + Math.random() * 3.6; r.play('ember', { rank: 'ambience', gain: 0.1 + Math.random() * 0.22, at: hearth, size: 2.5 }); }
+    if (!(MAP && this.low) && (this.crowAt -= dt) < 0) { this.crowAt = 28 + Math.random() * 60; const a = -0.4 + Math.random() * 1.1; r.play('crow', { rank: 'ambience', gain: 0.45, at: { x: Math.sin(a) * 88, y: 26, z: Math.cos(a) * 88 }, size: 14, wet: 1 }); }
+    if (!MAP && (this.sheepAt -= dt) < 0) { this.sheepAt = 50 + Math.random() * 90; r.play('sheep', { rank: 'ambience', gain: 0.4, at: { x: -70, y: 22, z: 96 }, size: 12, wet: 1 }); }
   }
 
   handle(e: SimEvent) {
@@ -263,14 +277,14 @@ export class Audio {
     this.music.gain.setTargetAtTime(this.settings().music * 0.5 * (1 - this.room), c.currentTime, 0.4);
     if (playing) this.ambience(dt, time, this.room);
     this.intensity += ((inCombat ? 1 : 0) - this.intensity) * Math.min(1, dt * 2);
-    const len = 60 / 112 / 2;
+    const len = 60 / (this.low ? 78 : 112) / 2;
     if (this.nextBeat < c.currentTime - 0.5) this.nextBeat = c.currentTime;
     while (this.nextBeat < c.currentTime + 0.12) {
       const at = this.nextBeat - c.currentTime, b = this.beat++, bar = Math.floor(b / 8), bus = this.music;
       const root = [0, 2, 3, 1][bar % 4]!;
       if (b % 8 === 0) this.tone({ f: degree(root) / 2, t: 1.6, g: 0.22, wave: 'triangle', at, bus, attack: 0.02 });
       const pat = [0, 2, 4, 2, 5, 4, 2, 1][b % 8]!;
-      if ((b * 7 + bar * 3) % 5 !== 0) this.tone({ f: degree(root + pat + 5), t: 0.45, g: 0.12, wave: 'triangle', at, bus });
+      if ((b * 7 + bar * 3) % 5 !== 0 && !(this.low && b % 2)) this.tone({ f: degree(root + pat + 5), t: 0.45, g: 0.12, wave: 'triangle', at, bus });
       const k = this.intensity;
       if (k > 0.15) {
         if (b % 4 === 0) this.tone({ f: 130, to: 42, t: 0.18, g: 0.6 * k, at, bus });

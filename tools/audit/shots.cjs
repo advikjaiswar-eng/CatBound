@@ -60,7 +60,7 @@ const SHOTS = {
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const url = `http://localhost:${server.address().port}/#debug`;
+  const url = `http://localhost:${server.address().port}/#debug,plain`;
   const names = Object.keys(SHOTS).filter((n) => !only || only.some((o) => n.startsWith(o)));
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const one = async (name) => {

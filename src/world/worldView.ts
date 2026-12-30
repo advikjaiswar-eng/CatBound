@@ -3,6 +3,7 @@ import { CAMPS, LANTERN, WORLD } from '../data/world';
 import { assets, node } from '../assets/registry';
 import { shared, toon } from '../assets/materials';
 import { clamp, damp, Rng, smooth, TAU } from '../core/math';
+import { grassMaterial, makeSky } from './air';
 import { RoomView, roomGrass } from './room';
 import { HEARTH, roomAt } from '../data/room';
 import { valueNoise, type PropKind, type Terrain } from './terrain';
@@ -53,15 +54,15 @@ export class WorldView {
   private readonly sunDir = SUN_DIR.clone();
   grassScale = 1; grassRange = 62;
 
-  constructor(private readonly scene: THREE.Scene, private readonly terrain: Terrain, private readonly lit: () => boolean) {
+  constructor(private readonly scene: THREE.Scene, private readonly terrain: Terrain, private readonly lit: () => boolean, /** How bright a lit morning gets. An Ember lantern keeps some of the evening. */ private readonly bright: () => number = () => 1) {
     scene.fog = this.fog;
     this.sun.castShadow = true;
     const sc = this.sun.shadow; sc.mapSize.set(2048, 2048);
     Object.assign(sc.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 }); sc.bias = -0.0006; sc.normalBias = 0.05;
     scene.add(this.sun, this.sun.target, this.hemi, this.glow);
-    this.mood = lit() ? 1 : 0;
+    this.mood = lit() ? bright() : 0;
 
-    this.sky = this.makeSky(); scene.add(this.sky);
+    this.sky = makeSky(this.sunDir); scene.add(this.sky);
     scene.add(this.makeGround());
     this.kettle = new RoomView(scene, terrain);
     this.makeGrass(); this.makeFlowers(); this.makeProps();
@@ -75,36 +76,6 @@ export class WorldView {
   }
 
   ignite() { this.burst = 1; }
-
-  private makeSky() {
-    const m = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: this.sunDir }, uTime: shared.uTime, uMood: { value: 0 } },
-      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun; uniform float uTime, uMood;
-        float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-        float fbm(vec2 p){ return n(p)*0.55 + n(p*2.1+3.0)*0.28 + n(p*4.3+7.0)*0.17; }
-        void main(){
-          vec3 d = normalize(vD); float y = d.y;
-          vec3 c = mix(uLow, uMid, smoothstep(-0.02, 0.24, y)); c = mix(c, uTop, smoothstep(0.18, 0.8, y));
-          float s = max(0.0, dot(d, uSun)); c += vec3(1.0, 0.85, 0.6) * (pow(s, 22.0) * 0.22 + smoothstep(0.9976, 0.9982, s) * 1.6);
-          if (y > 0.02) {
-            vec2 u = d.xz / (y + 0.28) * 1.25 + vec2(uTime * 0.006, 0.0);
-            float f = fbm(u * 1.6), a = smoothstep(0.52, 0.565, f) * smoothstep(0.03, 0.22, y);
-            float lit = smoothstep(0.02, 0.07, f - fbm(u * 1.6 + uSun.xz * 0.12));
-            c = mix(c, mix(mix(uMid, vec3(1.0), 0.45), vec3(1.0, 0.985, 0.95), 0.35 + 0.65 * lit), a * 0.9);
-          }
-          float star = step(0.9965, h(floor(d.xz / (abs(y) + 0.3) * 90.0))) * smoothstep(0.35, 0.7, y) * (1.0 - uMood);
-          c += star * 0.6 * (0.6 + 0.4 * sin(uTime * 3.0 + d.x * 90.0));
-          gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 20), m);
-    mesh.frustumCulled = false; mesh.renderOrder = -10;
-    return mesh;
-  }
 
   private makeGround() {
     const t = this.terrain, n = t.n, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), idx: number[] = [], c = new THREE.Color();
@@ -134,29 +105,7 @@ export class WorldView {
     base.setAttribute('normal', new THREE.Float32BufferAttribute(h.flatMap(() => [0, 1, 0]), 3));
     base.setAttribute('aTip', new THREE.Float32BufferAttribute(h, 1));
 
-    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-    mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uTime: shared.uTime, uHero: shared.uHero, uPress: shared.uPress });
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aTip; varying float vTip; uniform float uTime; uniform vec3 uHero; uniform vec4 uPress[6];')
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
-        .replace('#include <begin_vertex>', `vec3 transformed = position; vTip = aTip;
-          vec3 o = instanceMatrix[3].xyz;
-          float gust = sin(o.x * 0.22 + o.z * 0.16 + uTime * 1.5) * 0.5 + 0.5;
-          transformed.x += aTip * (sin(uTime * 2.6 + o.x * 1.7 + o.z) * 0.035 + gust * 0.13); transformed.z += aTip * gust * 0.06;
-          vec2 away = o.xz - uHero.xz; float near = 1.0 - smoothstep(0.2, 1.05, length(away));
-          transformed.xz += aTip * near * normalize(away + 0.001) * 0.32; transformed.y *= 1.0 - near * 0.55;
-          float press = 0.0;
-          for (int i = 0; i < 6; i++) press = max(press, uPress[i].w * (1.0 - smoothstep(uPress[i].z, uPress[i].z + 0.5, distance(o.xz, uPress[i].xy))));
-          transformed.y *= 1.0 - press * 0.92;
-          transformed *= 1.0 - smoothstep(46.0, 60.0, distance(o, cameraPosition));
-          transformed *= smoothstep(1.0, 3.2, distance(o, cameraPosition));`);
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vTip;')
-        // Light both faces the same, so blades never flicker dark.
-        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.12, 1.75, vTip);');
-    };
+    const mat = grassMaterial();
     const size = 13, half = Math.ceil(WORLD.rimStart / size), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     for (let cx = -half; cx < half; cx++) for (let cz = -half; cz < half; cz++) {
       const mats: THREE.Matrix4[] = [], cols: THREE.Color[] = [];
@@ -236,7 +185,7 @@ export class WorldView {
 
   update(dt: number, time: number, hero: THREE.Vector3, camera: THREE.Camera, campActive: boolean[], kindle: boolean) {
     const lit = this.lit();
-    this.mood += ((lit ? 1 : 0) - this.mood) * damp(0.9, dt);
+    this.mood += ((lit ? this.bright() : 0) - this.mood) * damp(0.9, dt);
     this.burst = Math.max(0, this.burst - dt * 0.6);
     const k = this.mood, a = MOODS.dim, b = MOODS.lit, mix = (o: THREE.Color, x: number, y: number) => o.set(x).lerp(tmp.set(y), k);
     const u = this.sky.material.uniforms;
