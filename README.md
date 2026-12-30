@@ -25,7 +25,8 @@ Without that folder the game still runs, but has no music.
 ## On a phone
 
 Open the same page. The left thumb is a stick that appears where you put it, the right thumb looks, and everything else is a
-button. It works sideways or upright; sideways shows more. Phones start on low graphics, which can be changed in Settings.
+button. It works sideways or upright; sideways shows more. Settings can keep it sideways even when the phone's rotation is locked,
+and can swap the control pad to the right. Phones start on low graphics, which can be changed in Settings.
 `src/input/touch.ts` reads the fingers, `src/ui/thumbs.ts` draws the buttons, and the last part of `style.css` moves the rest.
 `node tools/audit/phone.cjs <folder> "iPhone 13 landscape"` plays the built page with emulated fingers and takes pictures.
 

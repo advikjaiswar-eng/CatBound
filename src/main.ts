@@ -29,6 +29,7 @@ import { Menu } from './ui/menu';
 import { TalkBox } from './ui/talk';
 import { Vfx } from './vfx/vfx';
 import { PHONE } from './core/device';
+import { measure, VIEW } from './core/view';
 import { Thumbs } from './ui/thumbs';
 import { Arrival } from './story/arrival';
 import { RESTS } from './story/rests';
@@ -106,7 +107,9 @@ async function boot() {
   // --- quality and dynamic resolution ---
   let scale = 1;
   const resize = () => {
-    const w = innerWidth, h = innerHeight, high = save.settings.quality === 'high', cap = PHONE ? (high ? 2 : 1.5) : high ? 1.5 : 1;
+    // A finger that was down before the phone turned is now somewhere else.
+    if (measure(input.device === 'touch', save.settings.screen === 'wide', save.settings.pad === 'right')) input.touch.clear();
+    const { w, h } = VIEW, high = save.settings.quality === 'high', cap = PHONE ? (high ? 2 : 1.5) : high ? 1.5 : 1;
     const ratio = Math.min(devicePixelRatio, cap) * scale, cam = L.rig.camera;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio); composer.setSize(w, h);
@@ -117,7 +120,7 @@ async function boot() {
     bloom.enabled = high; world.grassScale = high ? 1 : 0.4; world.grassRange = high ? 62 : 36;
     const size = high ? 2048 : 1024;
     if (world.sun.shadow.mapSize.x !== size) { world.sun.shadow.mapSize.set(size, size); world.sun.shadow.map?.dispose(); world.sun.shadow.map = null; }
-    rig.shakeScale = s.shake; hud.showNumbers = s.damageNumbers; hud.device = input.device; hud.refreshKeys(); audio.applyVolumes(); resize(); writeSave(save);
+    rig.shakeScale = s.shake; hud.showNumbers = s.damageNumbers; audio.applyVolumes(); resize(); hud.device = input.device; hud.refreshKeys(); writeSave(save);
   };
   addEventListener('resize', resize);
   // Phones report the new size late when they are turned.
@@ -128,8 +131,13 @@ async function boot() {
   const arriveBanner = () => {
     const { hud, sim } = L; hud.say(sim.objective === 'lit' ? 'Welcome back' : 'Lantern Meadow', sim.objective === 'lit' ? 'The lantern kept your spot warm.' : TEXT.intro, 5);
   };
-  /** Where the phone allows it, the whole screen, held sideways. iPhones do not, and neither do some embedded pages. */
-  const wide = () => { if (input.device !== 'touch' || !PHONE || document.fullscreenElement) return; try { void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {}); } catch { /* not here */ } };
+  /** The whole screen where the phone allows it, and held sideways if asked. iPhones allow neither, so `measure` turns the page instead. */
+  const wide = () => {
+    if (input.device !== 'touch' || !PHONE) return;
+    const o = screen.orientation as unknown as { lock?: (o: string) => Promise<void>; unlock?: () => void } | undefined;
+    const hold = () => { try { if (save.settings.screen === 'wide') void o?.lock?.('landscape')?.catch(() => {}); else o?.unlock?.(); } catch { /* not here */ } };
+    if (document.fullscreenElement) hold(); else try { void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(hold).catch(() => {}); } catch { /* not here */ }
+  };
   const play = () => {
     wide();
     playing = input.playing = true; menu.close(); L.hud.setVisible(!intro && !arrival.on); input.clear(); audio.unlock(); input.grab(); canvas.focus({ preventScroll: true });
@@ -140,7 +148,7 @@ async function boot() {
   input.onLoadout = openLoadout;
   menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; writeSave(save); };
   input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
-  input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); L.hud.device = input.device; L.hud.refreshKeys(); };
+  input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); resize(); L.hud.device = input.device; L.hud.refreshKeys(); };
   input.onFirstGesture = () => { audio.unlock(); menu.wake(); };
   menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
   menu.onReset = () => { const f = freshSave(); save.progress = f.progress; save.story = f.story; writeSave(save); location.reload(); };
@@ -225,7 +233,7 @@ async function boot() {
   let rise = 0;
   const fit = (cam: THREE.PerspectiveCamera, dt: number, up: boolean) => {
     // Held upright, the thumbs cover the bottom half, so everything worth seeing moves above them.
-    rise += ((up && cam.aspect < 0.9 ? 0.15 : 0) - rise) * damp(5, dt); if (rise > 0.002) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * rise, innerWidth, innerHeight);
+    rise += ((up && cam.aspect < 0.9 ? 0.15 : 0) - rise) * damp(5, dt); if (rise > 0.002) cam.setViewOffset(VIEW.w, VIEW.h, 0, VIEW.h * rise, VIEW.w, VIEW.h);
     if (cam.aspect >= 1.25) return; const v = cam.fov, k = clamp(1.25 / cam.aspect, 1, 1.6); cam.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(v) / 2) * k)); cam.updateProjectionMatrix(); cam.fov = v; };
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
@@ -268,7 +276,7 @@ async function boot() {
       c.position.set(pos.x + Math.sin(t) * 3.4, pos.y + 0.85, pos.z + Math.cos(t) * 3.4);
       c.position.y = Math.max(c.position.y, sim.terrain.heightAt(c.position.x, c.position.z) + 0.5);
       c.lookAt(pos.x, pos.y + 0.98, pos.z);
-      const off = innerWidth > innerHeight * 1.25 && innerWidth > 560 ? -innerWidth * 0.27 : 0; c.setViewOffset(innerWidth, innerHeight, off, 0, innerWidth, innerHeight);
+      const off = VIEW.w > VIEW.h * 1.25 && VIEW.w > 560 ? -VIEW.w * 0.27 : 0; c.setViewOffset(VIEW.w, VIEW.h, off, 0, VIEW.w, VIEW.h);
     } else {
       if (rig.camera.view) { rig.camera.clearViewOffset(); }
       const k = sim.lockEnemy;

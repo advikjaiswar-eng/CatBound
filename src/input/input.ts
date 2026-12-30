@@ -1,6 +1,7 @@
 import { CAMERA } from '../data/tuning';
 import { ACTIONS, type Action, type Bindings, type Device } from '../data/bindings';
 import { Touch } from './touch';
+import { VIEW } from '../core/view';
 import { PHONE } from '../core/device';
 import type { Settings } from '../save/save';
 import { clamp } from '../core/math';
@@ -159,7 +160,7 @@ export class Input {
     (['spell1', 'spell2', 'spell3', 'spell4'] as const).forEach((a, k) => { if (wasPressed(a)) i.castSlot = k; });
     (['dazzle', 'veil', 'lift'] as const).forEach((a, k) => { if (wasPressed(a)) i.command = k; });
     // A thumb crosses a small screen in a short swipe, so the smaller the screen the more each pixel turns.
-    const gain = clamp(1150 / Math.min(innerWidth, innerHeight), 1.4, 3.2); this.mx += tc.lookX * gain; this.my += tc.lookY * gain * 0.8;
+    const gain = clamp(1150 / Math.min(VIEW.w, VIEW.h), 1.4, 3.2); this.mx += tc.lookX * gain; this.my += tc.lookY * gain * 0.8;
     const lean = this.device === 'touch' && !tc.looking && !lockedOn ? tc.x : 0;
     this.pressed.clear(); tc.spent();
 

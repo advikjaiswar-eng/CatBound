@@ -1,3 +1,4 @@
+import { VIEW } from '../core/view';
 import { ACTION_LABELS, ACTIONS, codeName, keyName, DEFAULT_BINDINGS, type Action } from '../data/bindings';
 import { TEXT } from '../data/text';
 import { SPELL_IDS, SPELLS, type SpellId } from '../data/spells';
@@ -12,7 +13,7 @@ const SLIDERS: [NumKey, string, number, number][] = [
 ];
 
 /** A phone has nothing to rebind, so it gets told what the thumbs do. */
-const THUMBS = `<section><h3>Controls</h3><dl class="thumbs"><dt>Left side</dt><dd>Drag to move. Push further to gallop.</dd><dt>Right side</dt><dd>Drag to look, even from a button.</dd><dt>Attack</dt><dd>Tap for quick swings. Hold to charge. In the air, slam.</dd><dt>Dodge</dt><dd>Roll the way you are moving.</dd><dt>Lock</dt><dd>Keep facing one enemy. Swipe to change which.</dd><dt>Weapon</dt><dd>Tap the picture of it to swap.</dd><dt>Bag</dt><dd>Choose weapons and spells.</dd><dt>In a scene</dt><dd>Tap for the next line. Hold to skip.</dd></dl><div class="row" style="margin-top:12px"><button id="defaults">Reset settings</button></div></section>`;
+const thumbs = (swap: boolean) => `<section><h3>Controls</h3><dl class="thumbs"><dt>${swap ? 'Right' : 'Left'} side</dt><dd>Drag to move. Push further to gallop.</dd><dt>${swap ? 'Left' : 'Right'} side</dt><dd>Drag to look, even from a button.</dd><dt>Attack</dt><dd>Tap for quick swings. Hold to charge. In the air, slam.</dd><dt>Dodge</dt><dd>Roll the way you are moving.</dd><dt>Lock</dt><dd>Keep facing one enemy. Swipe to change which.</dd><dt>Weapon</dt><dd>Tap the picture of it to swap.</dd><dt>Bag</dt><dd>Choose weapons and spells.</dd><dt>In a scene</dt><dd>Tap for the next line. Hold to skip.</dd></dl><div class="row" style="margin-top:12px"><button id="defaults">Reset settings</button></div></section>`;
 
 export class Menu {
   screen: 'title' | 'pause' | 'loadout' | 'none' = 'none';
@@ -63,6 +64,8 @@ export class Menu {
     const s = this.save.settings;
     this.root.innerHTML = `<div class="panel" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button></div></header>
       <div class="cols"><section><h3>Settings</h3>
+      ${this.input.device === 'touch' ? `<label class="set">Screen<select id="set-screen"><option value="auto" ${s.screen === 'auto' ? 'selected' : ''}>Turns with phone</option><option value="wide" ${s.screen === 'wide' ? 'selected' : ''}>Always sideways</option></select></label>
+      <label class="set">Control pad<select id="set-pad"><option value="left" ${s.pad === 'left' ? 'selected' : ''}>Left</option><option value="right" ${s.pad === 'right' ? 'selected' : ''}>Right</option></select></label>` : ''}
       ${SLIDERS.map(([k, label, lo, hi]) => `<label class="set">${label}<input type="range" id="set-${k}" min="${lo}" max="${hi}" step="0.05" value="${s[k]}"><output id="out-${k}">${Math.round(s[k] * 100)}%</output></label>`).join('')}
       <label class="set">Invert look<input type="checkbox" id="set-invertY" ${s.invertY ? 'checked' : ''}></label>
       <label class="set">Damage numbers<input type="checkbox" id="set-damageNumbers" ${s.damageNumbers ? 'checked' : ''}></label>
@@ -70,7 +73,7 @@ export class Menu {
       <label class="set">Graphics<select id="set-quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>High</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>Low</option></select></label>
       <p class="note">Resolution drops automatically if the frame rate falls.</p>
       <div class="row" style="margin-top:14px"><button id="progress">Restart adventure</button></div></section>
-      ${this.input.device === 'touch' ? THUMBS : `<section><h3>Controls</h3><div class="keys">${ACTIONS.map((a) => `<div>${ACTION_LABELS[a]}<button data-a="${a}" data-d="kb">${codeName(this.save.bindings[a].kb)}</button><button data-a="${a}" data-d="pad">${codeName(this.save.bindings[a].pad)}</button></div>`).join('')}</div>
+      ${this.input.device === 'touch' ? thumbs(s.pad === 'right') : `<section><h3>Controls</h3><div class="keys">${ACTIONS.map((a) => `<div>${ACTION_LABELS[a]}<button data-a="${a}" data-d="kb">${codeName(this.save.bindings[a].kb)}</button><button data-a="${a}" data-d="pad">${codeName(this.save.bindings[a].pad)}</button></div>`).join('')}</div>
       <p class="note">Select a control, then press the new key or button. Left stick moves and right stick looks.</p><div class="row" style="margin-top:12px"><button id="defaults">Reset to defaults</button></div></section>`}</div></div>`;
     const back = () => (fromTitle ? this.title() : this.onPlay());
     this.on('resume', back);
@@ -78,9 +81,15 @@ export class Menu {
       const i = this.root.querySelector<HTMLInputElement>(`#set-${k}`)!;
       i.oninput = () => { s[k] = Number(i.value); this.root.querySelector(`#out-${k}`)!.textContent = `${Math.round(s[k] * 100)}%`; this.onChange(); };
       i.onchange = () => this.onSound();
+      // Browsers only follow a finger that slides across the glass, which on a turned page is up and down the slider.
+      i.addEventListener('touchstart', (e) => { if (VIEW.turned) e.preventDefault(); }, { passive: false });
+      const slide = (e: PointerEvent) => { if (!VIEW.turned || e.pointerType === 'mouse') return; const r = i.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientY - r.top - 9) / (r.height - 18))); i.value = String(Number(i.min) + f * (Number(i.max) - Number(i.min))); i.dispatchEvent(new Event('input')); };
+      i.addEventListener('pointerdown', slide); i.addEventListener('pointermove', slide); i.addEventListener('pointerup', () => { if (VIEW.turned) this.onSound(); });
     }
     for (const k of ['invertY', 'damageNumbers', 'autoplay'] as const) { const i = this.root.querySelector<HTMLInputElement>(`#set-${k}`)!; i.onchange = () => { s[k] = i.checked; this.onChange(); }; }
     const q = this.root.querySelector<HTMLSelectElement>('#set-quality')!; q.onchange = () => { s.quality = q.value as Settings['quality']; this.onChange(); };
+    const pick = (id: string, set: (v: string) => void) => { const e = this.root.querySelector<HTMLSelectElement>(id); if (e) e.onchange = () => { set(e.value); this.onChange(); this.pause(fromTitle); this.root.querySelector<HTMLElement>(id)?.focus({ preventScroll: true }); }; };
+    pick('#set-screen', (v) => { s.screen = v as Settings['screen']; }); pick('#set-pad', (v) => { s.pad = v as Settings['pad']; });
     this.on('defaults', () => { Object.assign(s, DEFAULT_SETTINGS); Object.assign(this.save.bindings, structuredClone(DEFAULT_BINDINGS)); this.onChange(); this.pause(fromTitle); });
     this.on('progress', (b) => { if (b.dataset.sure) this.onReset(); else { b.dataset.sure = '1'; b.textContent = 'Lose progress? Press again'; } });
     this.root.querySelectorAll<HTMLButtonElement>('.keys button').forEach((b) => {

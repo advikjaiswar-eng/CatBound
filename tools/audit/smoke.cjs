@@ -25,7 +25,9 @@ let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(
   };
   const old = async () => {
     const p = await page({ version: 1, progress: { lanternLit: true, camps: ['lint', 'warren', 'unravel', 'chapel', 'kettle', 'circle'] }, gear: { weapon: 'sword' } });
-    check('old save opens at the shutters', await p.evaluate("wb.story.step.id") === 'choose'); await p.evaluate("document.querySelector('#menu button').click()"); await p.evaluate('wb.sim.player.spawn(0, -5, 0)'); await p.waitForFunction('wb.story.talk', null, { timeout: 60000 });
+    check('old save opens at the shutters', await p.evaluate("wb.story.step.id") === 'choose'); await p.evaluate("document.querySelector('#menu button').click()"); await p.evaluate('wb.sim.player.spawn(0, -5, 0)');
+    // Drawn in software at full quality, the arrival alone takes about a minute. Nothing is looked at until it ends, so nothing is drawn.
+    await p.evaluate('window.__draw = wb.renderer.render; wb.renderer.render = () => {}'); const t0 = Date.now(); await p.waitForFunction('wb.story.talk', null, { timeout: 60000 }); console.log('      arrival and walk', ((Date.now() - t0) / 1000).toFixed(1), 's'); await p.evaluate('wb.renderer.render = window.__draw');
     await toChoice(p); console.log('     ', (await p.evaluate("[...document.querySelectorAll('#talk button')].map(b=>b.innerText.replace(/\\n/g,' ')).join(' / ')")));
     await p.waitForTimeout(400); await p.keyboard.press('Digit2'); await p.waitForFunction("wb.story.flame === 'ember'", null, { timeout: 25000 }).catch(() => {}); check('shutters set from the keyboard', await p.evaluate("wb.story.flame") === 'ember', await p.evaluate("wb.story.flame"));
     check('no page errors (old save)', !p.errs.length, p.errs.join(' | ')); await p.close();

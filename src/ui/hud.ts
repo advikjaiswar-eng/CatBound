@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { keyName, type Action, type Bindings, type Device } from '../data/bindings';
 import { TEXT } from '../data/text';
+import { VIEW } from '../core/view';
 import { CAMPS, MAP } from '../data/world';
 import { COMMAND_INFO, COMMANDS } from '../story/flicker';
 import { LANTERN_NAMES, NAMES, type Who } from '../story/script';
@@ -49,7 +50,7 @@ export class Hud {
   private key(a: Action) { return `<kbd>${keyName(this.binds(), a, this.device)}</kbd>`; }
   refreshKeys() {
     const move = this.device === 'pad' ? '<kbd>Left stick</kbd>' : ['forward', 'left', 'back', 'right'].map((a) => this.key(a as Action)).join('');
-    this.hint.innerHTML = this.device === 'touch' ? '<span>Left thumb moves. Push further to gallop.</span><span>Right thumb looks around.</span><span>Hold Attack to charge it.</span>' : [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`].map((s) => `<span>${s}</span>`).join('');
+    this.hint.innerHTML = this.device === 'touch' ? `<span>${VIEW.swap ? 'Right' : 'Left'} thumb moves. Push further to gallop.</span><span>${VIEW.swap ? 'Left' : 'Right'} thumb looks around.</span><span>Hold Attack to charge it.</span>` : [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`].map((s) => `<span>${s}</span>`).join('');
     this.lastPrompt = ''; this.gearKey = this.mothKey = '';
   }
   /** Said without stopping anything. */
@@ -112,7 +113,7 @@ export class Hud {
   private project(x: number, y: number, z: number, w: number, h: number) { this.v.set(x, y, z).project(this.rig.camera); this.v.x = (this.v.x * 0.5 + 0.5) * w; this.v.y = (0.5 - this.v.y * 0.5) * h; return this.v.z < 1; }
 
   update(dt: number, alpha: number, fps: number) {
-    const s = this.sim, p = s.player, w = innerWidth, h = innerHeight;
+    const s = this.sim, p = s.player, w = VIEW.w, h = VIEW.h;
     if (p.hp !== this.lastHp) { this.lastHp = p.hp; const k = p.hp / p.maxHp; this.fill.style.transform = this.ghost.style.transform = `scaleX(${k})`; this.hpText.textContent = String(Math.ceil(p.hp)); }
     if (p.mana !== this.lastMana) { this.lastMana = p.mana; this.mana.style.transform = `scaleX(${p.mana / MANA.max})`; }
     this.manaT = Math.max(0, this.manaT - dt * 3); this.manaBox.style.translate = `${Math.sin(this.manaT * 20) * 6 * this.manaT}px`;

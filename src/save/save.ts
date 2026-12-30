@@ -10,11 +10,12 @@ export interface Settings {
   shake: number; sensitivity: number; invertY: boolean;
   master: number; sfx: number; music: number;
   quality: 'high' | 'low'; damageNumbers: boolean; /** Scenes move on by themselves, or wait for a button. */ autoplay: boolean;
+  /** Phones: turn with the phone, or stay sideways even if its rotation is locked. */ screen: 'auto' | 'wide'; /** Phones: which thumb moves. */ pad: 'left' | 'right';
 }
 export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean; camps: string[] }; gear: { weapon: WeaponId; spells: Loadout }; story: StoryState }
 
 export const DEFAULT_SETTINGS: Settings = {
-  shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: PHONE ? 'low' : 'high', damageNumbers: true, autoplay: true,
+  shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: PHONE ? 'low' : 'high', damageNumbers: true, autoplay: true, screen: 'auto', pad: 'left',
 };
 const KEY = 'whiskerbound.save';
 export const freshSave = (): SaveData => ({
@@ -38,6 +39,8 @@ export function parseSave(raw: string | null): SaveData {
   if (typeof s.damageNumbers === 'boolean') to.damageNumbers = s.damageNumbers;
   if (typeof s.autoplay === 'boolean') to.autoplay = s.autoplay;
   if (s.quality === 'high' || s.quality === 'low') to.quality = s.quality;
+  if (s.screen === 'auto' || s.screen === 'wide') to.screen = s.screen;
+  if (s.pad === 'left' || s.pad === 'right') to.pad = s.pad;
   for (const a of ACTIONS) {
     const b = d.bindings?.[a];
     if (typeof b?.kb === 'string' && b.kb) out.bindings[a].kb = b.kb;

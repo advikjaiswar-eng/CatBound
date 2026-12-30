@@ -1,12 +1,13 @@
 import type { Action } from '../data/bindings';
 import { clamp } from '../core/math';
+import { local, VIEW } from '../core/view';
 
 /** Millimetres would be better, but pixels are what browsers give: how far the thumb travels for a full run, and for a gallop. */
 const FULL = 46, GALLOP = 78;
 interface Finger { kind: 'stick' | 'look' | 'act' | 'talk'; act: Action | null; x: number; y: number; ox: number; oy: number }
 
 /**
- * Thumbs. The left side of the screen is a stick that appears where you put it, and everything else turns the camera.
+ * Thumbs. One side of the screen, the left unless it is swapped, is a stick that appears where you put it, and everything else turns the camera.
  * Anything marked `data-act` is a button, and a finger on one can still drag to look, so you can aim while holding a charge.
  */
 export class Touch {
@@ -42,19 +43,19 @@ export class Touch {
   private down(e: PointerEvent) {
     if (e.pointerType === 'mouse') { this.took = false; return; }
     this.last = performance.now(); this.on.touched(); this.took = this.on.playing(); if (!this.took) return;
-    const at = e.target instanceof Element ? e.target : null, f: Finger = { kind: 'look', act: null, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY };
+    const at = e.target instanceof Element ? e.target : null, { x, y } = local(e), f: Finger = { kind: 'look', act: null, x, y, ox: x, oy: y };
     if (this.on.talking()) {
       const o = at?.closest<HTMLElement>('#talk .opts button'); if (o) this.pick = Number(o.dataset.i); else if (!this.on.asking()) { f.kind = 'talk'; this.tap = true; }
     } else {
       const act = at?.closest<HTMLElement>('[data-act]')?.dataset.act as Action | undefined;
       if (act) { f.kind = 'act'; f.act = act; this.held.add(act); this.pressed.add(act); }
-      else if (e.clientX < innerWidth * 0.45 && ![...this.fingers.values()].some((q) => q.kind === 'stick')) { f.kind = 'stick'; this.onStick(true, f.ox, f.oy, 0, 0, false); }
+      else if ((VIEW.swap ? VIEW.w - x : x) < VIEW.w * 0.45 && ![...this.fingers.values()].some((q) => q.kind === 'stick')) { f.kind = 'stick'; this.onStick(true, f.ox, f.oy, 0, 0, false); }
     }
     this.fingers.set(e.pointerId, f);
   }
   private move(e: PointerEvent) {
     const f = this.fingers.get(e.pointerId); if (!f) return; this.last = performance.now();
-    const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+    const { x, y } = local(e), dx = x - f.x, dy = y - f.y; f.x = x; f.y = y;
     if (f.kind === 'look' || f.kind === 'act') { this.lookX += clamp(dx, -120, 120); this.lookY += clamp(dy, -120, 120); return; }
     if (f.kind !== 'stick') return;
     let sx = f.x - f.ox, sy = f.y - f.oy; const d = Math.hypot(sx, sy);
