@@ -105,7 +105,11 @@ export class Fx {
   /** Things that go on for as long as something lasts, a few at a time. */
   private linger(t: number) {
     const { wick: w, keeper: k, storm: s, star: q } = this.duel, ember = (x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, wide: number, tint: Tint) => this.sparks.ember(t, V(x, y, z), V(vx, vy, vz), life, wide, tint);
-    if (w.purr > 0) { if (t % 2 === 0) { const a = t * 0.21 + (t % 4 ? Math.PI : 0); ember(w.x + Math.sin(a) * 0.6, 0.1 + (t % 40) * 0.028, w.z + Math.cos(a) * 0.6, Math.cos(a) * 0.9, 1.5, -Math.sin(a) * 0.9, 60, rnd(0.032, 0.02), 'mint'); } if (w.purr % 44 === 0) { const p = V(w.x, 0.035, w.z); this.rings.ring(t, p, V(0, 1, 0), 1.5, 30, 'dust', 'mint'); this.lights.light(t, V(w.x, 0.7, w.z), 'mint', 0.7, 34); } }
+    if (w.purr > 0) {
+      // Two strands of it climb round him for as long as he is mending, with a slow pulse underneath.
+      for (const side of [0, Math.PI]) { const a = t * 0.17 + side; ember(w.x + Math.sin(a) * 0.62, 0.1 + ((t * 0.022) % 0.9), w.z + Math.cos(a) * 0.62, Math.cos(a) * 0.7, rnd(1.9, 1.3), -Math.sin(a) * 0.7, 54, rnd(0.05, 0.028), 'mint'); }
+      if (w.purr % 44 === 0) { const p = V(w.x, 0.035, w.z); this.rings.ring(t, p, V(0, 1, 0), 1.5, 30, 'dust', 'mint'); this.lights.light(t, V(w.x, 0.7, w.z), 'mint', 0.9, 34); }
+    }
     if (w.state === 'attack' && w.charge > 0 && !w.full && t % 3 === 0) { const h = this.on(0, this.reach(0)[1]); this.sparks.mote(t, V(h.x + rnd(0.7, -0.7), h.y + rnd(0.7, -0.4), h.z + rnd(0.7, -0.7)), V(0, 0.2, 0), 18, 0.01, 'gold', 0); }
     if (w.braced && t % 6 === 0) { const h = this.on(0, w.arm.meet); ember(h.x, h.y, h.z, rnd(0.5, -0.5), 2, rnd(0.5, -0.5), 40, 0.009, 'gold'); }
     if (k.burn > 0 && t % 4 === 0) ember(k.x + rnd(0.35, -0.35), k.y + rnd(1.7, 0.4), k.z + rnd(0.35, -0.35), rnd(0.4, -0.4), rnd(4, 2), rnd(0.4, -0.4), rnd(70, 40), rnd(0.02, 0.01), 'gold');

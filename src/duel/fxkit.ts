@@ -81,6 +81,8 @@ export class Sparks extends Pool {
         // White hot, then orange, then dark red, then nothing. Some go out sooner.
         float h = vMode == 1 ? clamp(0.62 - vK * 0.62, 0.0, 1.0) * (0.82 + 0.18 * sin(uNow * (0.16 + vSeed * 0.2) + vSeed * 40.0) * uFlash) : 1.0 - vK; h = pow(h, 0.75 + vSeed * 0.7) * (0.45 + 0.55 * y);
         vec3 c = mix(vec3(0.16, 0.012, 0.006), vec3(1.5, 0.16, 0.022), smoothstep(0.05, 0.34, h)); c = mix(c, vec3(5.4, 1.75, 0.30), smoothstep(0.30, 0.62, h)); c = mix(c, vec3(10.0, 7.8, 4.9), smoothstep(0.62, 0.95, h)); c = mix(c, HOT[vTint] * dot(c, vec3(0.4)), vTint == 0 ? 0.12 : vMode == 1 ? 0.0 : 0.72 * smoothstep(0.25, 0.8, h)); if (vTint == 4) c *= 0.22;
+        // Magic does not burn. It keeps its own colour to the end, and only fades.
+        if (vMode == 1 && (vTint == ${tint('mint')} || vTint == ${tint('rose')})) c = pow(HOT[vTint], vec3(2.0)) * (0.25 + 2.6 * (1.0 - vK)) * (0.7 + 0.3 * vSeed);
         gl_FragColor = vec4(c * body * vFade * mix(0.55, 1.0, uFlash) * (1.0 - smoothstep(0.92, 1.0, vK)), 0.0); }`.replace('mode0(y)', '(vMode == 1 ? 1.0 - abs(y * 2.0 - 1.0) * 0.86 : pow(max(y, 0.0), 0.7) * (1.0 - smoothstep(0.86, 1.0, y) * 0.8))'), 8);
     this.mesh.material.vertexShader = this.mesh.material.vertexShader.replace('uniform float uNow, uPixel;', 'varying vec3 vAir; uniform float uNow, uPixel;').replace(/gl_Position = projectionMatrix \* vec4\(q, 1\.0\);/, 'gl_Position = projectionMatrix * vec4(q, 1.0); vAir = (vec4(q, 0.0) * viewMatrix).xyz;');
   }
