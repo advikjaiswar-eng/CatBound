@@ -11,6 +11,7 @@ import type { SimEvent } from '../core/events';
 import type { Acting } from '../story/acting';
 import { gust, valueNoise } from '../world/terrain';
 import { Chain, Ribbon, Tube } from './cloth';
+import { Tunic } from './drape';
 import { Limb } from './limb';
 import { softDisc } from '../assets/soft';
 
@@ -54,7 +55,7 @@ export class HeroView {
   private readonly arms: Record<WeaponId, { o: THREE.Object3D; tip: THREE.Object3D; base: THREE.Object3D }>;
   /** The claws come as a pair; this one belongs to the left paw. */
   private readonly offClaw: { o: THREE.Object3D; tip: THREE.Object3D; base: THREE.Object3D };
-  private readonly limbs: { limb: Limb; from: THREE.Vector3; to: THREE.Object3D }[] = [];
+  private readonly limbs: { limb: Limb; from: THREE.Vector3; to: THREE.Object3D }[] = []; private readonly tunic: Tunic;
   private readonly mine: CraftMaterial[] = [];
   private idle = 0; private stance = 0; private stanceT = 4; private hipX = 0; private hipY = 0; private shoulder = 0; private readonly look = V(); private restW = 0;
   private readonly feet = { L: V(0.13, 0, 0), R: V(-0.13, 0, 0) }; private flick = 0; private flickT = 2.2; private flickEar = 1;
@@ -92,6 +93,7 @@ export class HeroView {
       const limb = new Limb(look, skin); if (look === leg) limb.mesh.add(this.hair(limb.mesh, hair));
       model.add(limb.mesh); this.limbs.push({ limb, from, to });
     }
+    this.tunic = new Tunic(this.n.body, this.n.torso as THREE.Mesh, this.limbs.flatMap((l) => (l.from.y < 0.5 ? l.limb : []))); keep(this.tunic.material);
     const f: [number, number, number, number] = [LAYER.fur / 16, 0.95, 0, 0.9], w: [number, number, number, number] = [LAYER.knit / 16, 1, 0, 1];
     this.tail = new Tube(new Chain(12, 0.075, 2.1), (t) => lerp(0.046, 0.05, t) * (t > 0.99 ? 0.3 : t > 0.9 ? 0.8 : 1), skin, (t) => (t > 0.86 ? c.copy(BAR) : bars(t, 34)), f);
     this.tail.mesh.add(this.hair(this.tail.mesh, hair));
@@ -377,6 +379,7 @@ export class HeroView {
       const to = this.b.copy(l.to.position); to.y += isLeg ? 0.12 : 0.05; if (isLeg) to.z -= 0.025;
       if (!isLeg) to.addScaledVector(this.c.copy(to).sub(from).normalize(), 0.01); l.limb.update(from, to);
     }
+    this.tunic.update(q ? 1 - smooth(0.5, 1, q.sit) : 1);
 
     this.root.updateMatrixWorld(true);
     main.tip.getWorldPosition(this.tip); main.base.getWorldPosition(this.base);

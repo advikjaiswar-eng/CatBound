@@ -7,8 +7,8 @@ import { softDisc } from '../assets/soft';
 import { angleDelta, clamp, damp, lerp, smooth } from '../core/math';
 import { stirAt, wind } from './air';
 import { Chain, Ribbon, Tube } from '../player/cloth';
+import { Drape, Tunic } from '../player/drape';
 import { Limb, type LimbLook } from '../player/limb';
-import { Drape } from './drape';
 import type { Duel, Keeper, Wick } from './duel';
 import type { Foot } from './feet';
 import { KEEPER } from './keeper';
@@ -51,7 +51,7 @@ const COAT = new THREE.Color(0x5e6c9c), BAR = new THREE.Color(0x2c3460), LINEN =
 /** The same cat as in the story, moved by the fight's own poses. */
 export class WickView extends Figure {
   private readonly n: Record<string, THREE.Object3D>; readonly sword: THREE.Object3D; private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
-  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Drape; private readonly thighs: THREE.Vector4[]; private blink = 2; /** White for an instant when struck. */ flash = 0;
+  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Tunic; private blink = 2; /** White for an instant when struck. */ flash = 0;
   constructor(scene: THREE.Scene, private readonly me: Wick) {
     super(scene, me, 1.25); const model = assets.create('hero'); this.sword = assets.create('sword'); this.fx = [personalise(model, false), personalise(this.sword, false)];
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)]));
@@ -61,9 +61,7 @@ export class WickView extends Figure {
     const sleeve: LimbLook = { r0: 0.074, r1: 0.05, bend: 0.4, pole: V(0, -0.35, -0.9), layer: (t) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t) => (t < 0.62 ? c.copy(LINEN).lerp(HEM, smooth(0.4, 0.62, t) * 0.8).multiplyScalar(0.92 + 0.08 * Math.cos(t * 26)) : bars(t, 40)) };
     const leg: LimbLook = { r0: 0.09, tuck: 0.5, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t) => bars(t, 22) };
     for (const [from, to, look] of [[V(0.17, 0.66, 0), 'handL', sleeve], [V(-0.17, 0.66, 0), 'handR', sleeve], [V(0.08, 0.36, 0), 'footL', leg], [V(-0.08, 0.36, 0), 'footR', leg]] as const) { const limb = new Limb(look, skin); if (look === leg) furry(limb.mesh); model.add(limb.mesh); this.limbs.push({ limb, from, hand: look === sleeve, to: this.n[to]! }); }
-    // His tunic goes round his knees. The leg's fur stands a little off the leg, so the cloth stands further off still.
-    const torso = this.n.torso as THREE.Mesh, y = torso.position.y; this.tunic = new Drape(torso.geometry, { top: 0.43 - y, drop: 0.13, radius: (d) => 0.182 + d * 0.14, wide: 1, deep: 1.05, clear: 0.02, give: 0.16 });
-    torso.geometry = this.tunic.geometry; torso.material = keep(craft({ rest: true })); torso.frustumCulled = false; this.thighs = this.limbs.flatMap((l) => (l.hand ? [] : l.limb.line.slice(0, 8)));
+    this.tunic = new Tunic(this.n.body!, this.n.torso as THREE.Mesh, this.limbs.flatMap((l) => (l.hand ? [] : l.limb))); keep(this.tunic.material);
     this.tail = new Tube(new Chain(12, 0.075, 2.1), (t) => lerp(0.046, 0.05, t) * (t > 0.99 ? 0.3 : t > 0.9 ? 0.8 : 1), skin, (t) => (t > 0.86 ? c.copy(BAR) : bars(t, 34)), [LAYER.fur / 16, 0.95, 0, 0.9]); furry(this.tail.mesh);
     const cloth = keep(craft({ rest: true, doubleSide: true })), dye = (t: number) => c.copy(MADDER).lerp(MADDER_WORN, 0.35 + 0.65 * t), w: [number, number, number, number] = [LAYER.knit / 16, 1, 0, 1];
     this.scarf = [new Ribbon(new Chain(10, 0.1, 0.25), 0.15, cloth, dye, w), new Ribbon(new Chain(7, 0.095, 0.25), 0.13, cloth, dye, w)];
@@ -85,7 +83,7 @@ export class WickView extends Figure {
       const from = this.a.copy(l.from).applyMatrix4(body.matrix), to = this.b.copy(l.to.position); to.y += l.hand ? 0.05 : 0.12;
       if (l.hand) to.addScaledVector(this.c.copy(to).sub(from).normalize(), 0.01); else to.z -= 0.025; l.limb.update(from, to);
     }
-    n.torso!.updateMatrix(); this.tunic.update(this.m.multiplyMatrices(body.matrix, n.torso!.matrix).invert(), this.thighs);
+    this.tunic.update();
     this.root.updateMatrixWorld(true); this.tip.set(0, WICK.blade[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, WICK.blade[0], 0); this.sword.localToWorld(this.base);
     // Cloth follows, always a little late.
     const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4, st = stirAt(this.x, this.z, this.air);
@@ -127,8 +125,8 @@ export class KeeperView extends Figure {
     this.head.position.set(0, 1.78, 0.07); this.body.add(this.head);
     // The skirt of the coat goes round his knees, so it is cut finer than the rest, and its pattern is pinned to the cloth.
     const cut: [number, number][] = []; for (let i = 0; i <= 16; i++) cut.push([FLARE((i / 16) * 0.63), (i / 16) * -0.63]); for (let i = 0; i <= 8; i++) cut.push([FLARE(0.63 - (i / 8) * 0.33) - 0.012, -0.635 + (i / 8) * 0.33]);
-    this.drape = new Drape(new Shape().add(lathe(cut, 64), WAX, { s: [1.02, 1, 0.9] }).box(WAX_PATCH, 0.19, 0.2, 0.02, { p: [-0.16, -0.38, 0.262], r: [-0.2, -0.4, -0.1] }).geometry(), { top: 0, drop: 0.63, radius: FLARE, wide: 1.02, deep: 0.9, clear: 0.014, give: 0.7 });
-    const hem = new THREE.Mesh(this.drape.geometry, mat(LAYER.linen, 0.6, 0, 1.1, true, { key: 'folds', fragment: folds, rest: true })); hem.castShadow = hem.receiveShadow = true; hem.frustumCulled = false; this.skirt.add(hem); this.root.add(this.skirt);
+    this.drape = new Drape({ top: 0, drop: 0.63, radius: FLARE, wide: 1.02, deep: 0.9, clear: 0.014, give: 0.7 }, new Shape().add(lathe(cut, 64), WAX, { s: [1.02, 1, 0.9] }).box(WAX_PATCH, 0.19, 0.2, 0.02, { p: [-0.16, -0.38, 0.262], r: [-0.2, -0.4, -0.1] }).geometry());
+    const hem = new THREE.Mesh(this.drape.cloth[0], mat(LAYER.linen, 0.6, 0, 1.1, true, { key: 'folds', fragment: folds, rest: true })); hem.castShadow = hem.receiveShadow = true; hem.frustumCulled = false; this.skirt.add(hem); this.root.add(this.skirt);
     // The pole: snuffer at one end, an iron foot at the other.
     add(this.pole, new Shape().tube(WOOD, 0.027, 0.031, 2.35, { p: [0, 0.13, 0] }, 10).ring(STRAP, 0.031, 0.012, { r: [Math.PI / 2, 0, 0], p: [0, 0.12, 0] }).ring(STRAP, 0.031, 0.012, { r: [Math.PI / 2, 0, 0], p: [0, -0.1, 0] }), wood);
     const bell = new Shape().add(lathe([[0.04, 1.14], [0.075, 1.17], [0.1, 1.27], [0.125, 1.45], [0.165, 1.62], [0.215, 1.74], [0.225, 1.78], [0.2, 1.78], [0.15, 1.62], [0.1, 1.4], [0, 1.32]], 22), IRON).ring(TIN, 0.21, 0.018, { p: [0, 1.755, 0], r: [Math.PI / 2, 0, 0] }).ring(TIN, 0.115, 0.012, { p: [0, 1.37, 0], r: [Math.PI / 2, 0, 0] }).cone(IRON, 0.04, 0.16, { p: [0, -1.08, 0], r: [Math.PI, 0, 0] }, 8).ring(IRON_LIT, 0.035, 0.012, { p: [0, 1.12, 0], r: [Math.PI / 2, 0, 0] });
