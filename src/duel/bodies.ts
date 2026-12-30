@@ -35,7 +35,7 @@ abstract class Figure {
   protected blend(k: number, dt: number) {
     const w = this.who, p = this.p, ox = this.x, oz = this.z; mix(p, w.was, w.pose, k); this.x = lerp(w.px, w.x, k); this.z = lerp(w.pz, w.z, k); this.yaw = w.pyaw + angleDelta(w.pyaw, w.yaw) * k;
     if (dt > 0) { const q = damp(12, dt); this.speedX += ((this.x - ox) / dt - this.speedX) * q; this.speedZ += ((this.z - oz) / dt - this.speedZ) * q; }
-    this.root.position.set(this.x, 0, this.z); this.root.rotation.y = this.yaw; this.blob.position.x = this.x; this.blob.position.z = this.z;
+    const up = lerp(w.oy, w.y, k); this.root.position.set(this.x, up, this.z); this.blob.material.opacity = 0.45 / (1 + up * 1.1); this.blob.scale.setScalar(1 + up * 0.35); this.root.rotation.y = this.yaw; this.blob.position.x = this.x; this.blob.position.z = this.z;
     // Feet are kept in the world; the body turns over them.
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     this.steps.forEach((f, i) => { const o = this.foot[i]!; o.lerpVectors(f.a, f.b, k); const x = o.x - this.x, z = o.z - this.z; o.set(c * x - s * z, o.y, s * x + c * z); this.footYaw[i] = angleDelta(this.yaw, f.ya + angleDelta(f.ya, f.yb) * k); });
@@ -51,7 +51,7 @@ const COAT = new THREE.Color(0x5e6c9c), BAR = new THREE.Color(0x2c3460), LINEN =
 /** The same cat as in the story, moved by the fight's own poses. */
 export class WickView extends Figure {
   private readonly n: Record<string, THREE.Object3D>; readonly sword: THREE.Object3D; private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
-  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Tunic; private blink = 2; /** White for an instant when struck. */ flash = 0;
+  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Tunic; private blink = 2; /** White for an instant when struck. */ flash = 0; /** The blade, hot from a parry: 1 for a sharp one. Set `spark`, and it lights on the frame the two are drawn touching. */ private glow = 0; spark = 0; private aged = false;
   constructor(scene: THREE.Scene, private readonly me: Wick) {
     super(scene, me, 1.25); const model = assets.create('hero'); this.sword = assets.create('sword'); this.fx = [personalise(model, false), personalise(this.sword, false)];
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)]));
@@ -67,6 +67,7 @@ export class WickView extends Figure {
     this.scarf = [new Ribbon(new Chain(10, 0.1, 0.25), 0.15, cloth, dye, w), new Ribbon(new Chain(7, 0.095, 0.25), 0.13, cloth, dye, w)];
     scene.add(this.tail.mesh, ...this.scarf.map((s) => s.mesh));
   }
+  override tick(fresh = false) { super.tick(fresh); this.aged = this.spark > 0; }
   update(k: number, dt: number, time: number) {
     this.blend(k, dt); const p = this.p, n = this.n, body = n.body!, hip = 0.36, sy = 1 + p.sq;
     body.rotation.set(p.lean, p.twist, p.tip); body.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy)); this.b.set(0, hip, 0).applyEuler(body.rotation);
@@ -89,7 +90,7 @@ export class WickView extends Figure {
     const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4, st = stirAt(this.x, this.z, this.air);
     this.tail.update(cd, body.localToWorld(this.a.set(0, 0.36, -0.17)), this.b.set(bx - bz * sway + wind.x * 0.25 + st.x * 0.5, -0.1 + sway * 0.3 - Math.min(0.3, sp * 0.05), bz + bx * sway + wind.z * 0.25 + st.z * 0.5));
     this.scarf.forEach((s, i) => { const wav = (Math.sin(time * (2.3 + i) + i * 2) * 0.2 + Math.sin(time * 5.1 + i) * 0.1) * (0.35 + wind.k), at = body.localToWorld(this.a.set(i ? -0.07 : 0.05, 0.72 - i * 0.03, -0.185)); s.update(cd, at, this.b.set(bx * 0.34 - this.speedX * 0.16 + bz * wav + wind.x * 0.5 + st.x * 0.9, -0.85 + Math.min(0.6, sp * 0.08) + wind.k * 0.12, bz * 0.34 - this.speedZ * 0.16 - bx * wav + wind.z * 0.5 + st.z * 0.9), this.c.set(bz, 0.12, -bx)); });
-    this.flash = Math.max(0, this.flash - dt * 9); for (const f of this.fx) f.flash(this.flash); for (const m of this.mine) m.userData.uFlash.value = this.flash;
+    this.flash = Math.max(0, this.flash - dt * 9); if (this.spark && (this.aged || k >= 0.999)) { this.glow = Math.max(this.glow, this.spark); this.spark = 0; this.aged = false; } this.glow = Math.max(0, this.glow - dt * (0.7 + this.glow * 3.4)); this.fx[0]!.flash(this.flash); const g = this.glow * this.glow; this.fx[1]!.flash(this.flash + g * 1.5); this.fx[1]!.tint(1, 0.5, 0.1, Math.min(0.5, g * 0.9)); for (const m of this.mine) m.userData.uFlash.value = this.flash;
   }
 }
 

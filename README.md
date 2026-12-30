@@ -92,13 +92,16 @@ The new combat lives in `src/duel/` and on its own page, `combat.html`. The stor
 
 - `npm run dev`, then open `/combat.html`. `npm run build:room` makes one file, `dist-room/combat.html`.
 - `pose.ts` holds one set of poses that both the fight and the picture read, `duel.ts` the fight itself, `wick.ts` and `keeper.ts` every number.
-- `tests/duel.test.ts` checks parry windows, cancels, equal results at 30, 60 and 144 frames a second, and five kinds of button mashing.
+- `director.ts` picks his next move from distance, what he did lately and what the player keeps doing. It never sees a button press. `snuffer.ts` and `body.ts` hold his poses for each move.
+- `settings.ts` is the controls page and the tap-to-the-beat test.
+- `node tools/bots/run.mjs [fights] [names]` plays the balance bots and prints the table. `tools/bots/minds.ts` says how each one plays; the human ones are guesses, not measurements.
+- `tests/duel.test.ts` checks parry windows, cancels, equal results at 30, 60 and 144 frames a second, button mashing, the director's limits and every attack's answer.
 - `node tools/audit/duel.cjs measure | keys | page | sheet <move> <out.jpg>` looks at the drawn result.
 
 The fight stands in the Court of the First Lantern. Nothing in this list can change a hit: the picture only listens to the fight.
 
 - `air.ts` is the sky, haze, wind and candlelight that every surface shares. `dusk()` puts a material under them.
-- `court.ts` builds the ruin, the lantern, the cliffs and the ash. `ground.ts` paints the wet floor. `candles.ts` runs the 24 candles: a perfect parry lights one, a hit blows out two. They light the floor through one small map, not 24 lights.
+- `court.ts` builds the ruin, the lantern, the cliffs and the ash. `ground.ts` paints the wet floor. `candles.ts` runs the 24 candles: a sharp parry lights one, a hit blows out two. They light the floor through one small map, not 24 lights.
 - `lens.ts` takes the scene to the screen: dark corners, glow from true light sources only, light shafts, tone, grading, edge smoothing. `TIERS` holds what Low, Medium and High draw.
 - `gauge.ts` is the "Time this computer" button. It times the fight and what each effect costs on the machine it runs on.
 - `node tools/audit/views.cjs <folder>` takes the same five pictures every time, `python3 tools/audit/readable.py <folder>` scores how clearly the fighters stand out in grey, and `node tools/audit/court.cjs candles | timing | edges <out.jpg> | gauge` checks the rest.

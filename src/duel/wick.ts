@@ -6,12 +6,16 @@ export const WICK = {
   /** Metres a second. */ walk: 4.4, run: 6.6, /** Frames to full speed, and to a stop. */ gather: 5, stop: 4,
   /** The part of the sword that cuts, from the hand. */ blade: [0.32, 1.5] as const, thick: 0.07,
   buffer: 8, blend: 3,
-  parry: { windows: [9, 6, 4], guard: 24, recover: 14, again: 20, arc: 200 },
-  dodge: { total: 30, safe: [3, 13] as const, far: 3.5, parry: 15, attack: 19, walk: 24 },
+  /** `windows`: how early is good enough, first try, second, third. `sharp`: the best of it. A miss costs `recover` frames, and trying again within `again` frames of one shrinks the window. */
+  parry: { windows: [9, 4, 2], sharp: 5, guard: 24, recover: 22, total: 32, again: 50, arc: 200, /** A press this soon after being hit was for that blow. It is spent, and does not come out later as a miss. */ late: 5 },
+  /** What a good parry earns: Sparks for him, Scorch on the other. */ sparks: 3, earn: { sharp: [1, 14], clean: [0.5, 6] },
+  dodge: { total: 30, safe: [3, 13] as const, far: 3.5, parry: 15, jump: 16, attack: 19, walk: 24 },
+  /** Off the floor after `up` frames, for `air` frames. Anything low passes under him while he is higher than `clear`. */
+  jump: { up: 3, air: 25, high: 0.98, clear: 0.42, act: 29, total: 36, drift: 4.2 },
   hurt: { total: 22, act: 8, push: 0.8 },
   block: { act: 4, attack: 12, total: 18, push: 0.55 },
   fray: 180, turnMax: Math.PI / 3,
-  stop_: { light: 3, perfect: 5, guard: 3, hurt: 4 },
+  stop_: { light: 3, sharp: 5, clean: 3, guard: 3, hurt: 4 },
 } as const;
 
 /** Ready: feet apart, blade up on the right, both paws on it. */
@@ -61,8 +65,10 @@ const guardPose = (side: 1 | -1): Partial<Pose> => ({ py: -0.1, pz: 0.03, lean: 
 export const PARRY = [1, -1].map((s) => track(READY, [
   { f: 2, p: guardPose(s as 1 | -1) },
   { f: 9, e: 'io', p: { pz: 0.05 } },
-  { f: 14, e: 'io', p: { gy: 0.5, py: -0.06, be: 0.4, ba: 0.9 * s } },
-  { f: 26, e: 'io', p: { ...READY } },
+  // Missed: the blade carries on past him and has to be brought back.
+  { f: 14, e: 'io', p: { gy: 0.44, py: -0.09, be: 0.12, ba: 0.55 * s, ga: -0.2 * s, gr: 0.44, lean: 0.24, twist: 0.2 * s, eye: 0.9 } },
+  { f: 22, e: 'io', p: { gy: 0.42, be: 0.16, ba: 0.6 * s } },
+  { f: 32, e: 'io', p: { ...READY } },
 ]));
 /** The blade meets it and throws it off. */
 export const DEFLECT = [1, -1].map((s) => track(READY, [
@@ -91,3 +97,13 @@ export const dodgeTrack = (s: number, a: number): Track[] => track(READY, [
   { f: 19, e: 'io', p: { py: -0.21, lean: 0.24 - 0.18 * a, tip: -0.16 * s, twist: 0.1 * s, hx: 0, lift: 0, flx: 0.16 + 0.16 * Math.max(0, s), flz: 0.2 * a + 0.06, frx: -0.16 + 0.16 * Math.min(0, s), frz: 0.2 * a - 0.1, sq: -0.05, eye: 1 } },
   { f: 30, e: 'io', p: { ...READY } },
 ]);
+/** Straight up off both feet, knees to his chest, and down again. */
+export const JUMP = track(READY, [
+  { f: 2, p: { py: -0.2, lean: 0.34, twist: -0.1, ga: -0.9, gy: 0.36, gr: 0.36, ba: -1.9, be: -0.1, two: 0, la: 1.2, ly: 0.32, lr: 0.36, sq: -0.13, ear: 0.4, eye: 0.7 } },
+  { f: 5, e: 'lin', p: { py: 0.04, lean: 0.06, sq: 0.13, ly: 0.78, gy: 0.62, lift: 1, ear: -0.7 } },
+  { f: 15, e: 'io', p: { py: 0.06, lean: 0.42, hx: 0.25, gy: 0.72, gr: 0.42, ba: -2.0, be: 0.45, la: 1.5, ly: 0.7, lr: 0.44, sq: 0, flx: 0.13, flz: 0.1, frx: -0.13, frz: -0.02, eye: 1 } },
+  { f: 26, e: 'io', p: { py: 0.0, lean: 0.12, hx: 0.3, sq: 0.05, be: 0.6, ear: 0.6 } },
+  { f: 29, e: 'out', p: { py: -0.22, lean: 0.4, hx: 0, gy: 0.42, sq: -0.14, lift: 0, flx: 0.18, flz: 0.14, frx: -0.18, frz: -0.12, ear: 0.1 } },
+  { f: 36, e: 'io', p: { ...READY } },
+]);
+export const parried = (r: string): r is 'sharp' | 'clean' => r === 'sharp' || r === 'clean';

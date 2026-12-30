@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { lerp, type V3 } from '../core/math';
 import { air } from './air';
 import type { KeeperView, WickView } from './bodies';
-import { ATTACK, DODGE, grow, LAND, MEET, SWINGS, TINTS, TREAD, WHIFF, type Cue, type Spot, type Tint } from './cues';
-import type { Duel, DuelEvent, Keeper, Wick } from './duel';
-import { Chips, FINE, Flashes, kit, Lights, Marks, Ribbon, Rings, Smoke, Sparks } from './fxkit';
-import { KEEPER } from './keeper';
+import { ATTACK, DODGE, FLOOR, grow, HOP, LAND, LANDED, LEAP, MEET, SCRAPE, SWINGS, TINTS, TREAD, WHIFF, type Cue, type Spot, type Tint } from './cues';
+import { parried, type Duel, type DuelEvent, type Keeper, type Wick } from './duel';
+import { Chips, FINE, Flashes, kit, Lights, Marks, Ribbon, Rings, Smoke, Sparks, WAVE } from './fxkit';
+import { KEEPER, ringAt } from './keeper';
 import type { Lens } from './lens';
 import { mix, onBlade, REST, type Pose } from './pose';
 import { WICK } from './wick';
@@ -27,14 +27,14 @@ export class Fx {
   private readonly queue: { at: number; cue: Cue; s: Scene }[] = []; private readonly live: [Cue & { kind: 'trail' } | null, Cue & { kind: 'trail' } | null] = [null, null]; private readonly next = [0, 0]; private landed = false; private pull: { cue: Cue & { kind: 'pull' }; who: 0 | 1 } | null = null; private pullK = 0; private pullWas = 0; private blast = -1e6; private readonly shapes: THREE.Group; private readonly swords: THREE.Mesh[]; private readonly tmp: Pose = { ...REST };
   constructor(scene: THREE.Scene, warp: THREE.Scene, private readonly duel: Duel, private readonly views: { wick: WickView; keeper: KeeperView }) {
     this.marks = new Marks(scene); this.rings = new Rings(scene); this.chips = new Chips(scene); this.smoke = new Smoke(scene); this.sparks = new Sparks(scene); this.ribbons = [new Ribbon(scene, warp), new Ribbon(scene, warp)]; this.flashes = new Flashes(scene);
-    const wire = (c: number) => new THREE.MeshBasicMaterial({ color: c, wireframe: true, depthTest: false, transparent: true, opacity: 0.6 }), post = (r: number, h: number, c: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14, 1, true), wire(c)); m.position.y = h / 2; m.renderOrder = 19; return m; };
+    const wire = (c: number) => new THREE.MeshBasicMaterial({ color: c, wireframe: true, depthTest: false, transparent: true, opacity: 0.6 }), post = (r: number, h: number, c: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14, 1, true), wire(c)); m.position.y = m.userData.up = h / 2; m.renderOrder = 19; return m; };
     this.swords = [new THREE.Mesh(new THREE.CylinderGeometry(WICK.thick, WICK.thick, 1, 8), wire(0xff3b30)), new THREE.Mesh(new THREE.CylinderGeometry(KEEPER.thick, KEEPER.thick, 1, 8), wire(0xff3b30))]; for (const s of this.swords) s.renderOrder = 19;
     this.shapes = new THREE.Group(); this.shapes.add(post(WICK.radius, WICK.height, 0x1d6bff), post(KEEPER.radius, KEEPER.height, 0x1d6bff), ...this.swords); this.shapes.visible = false; scene.add(this.shapes);
   }
   set show(v: boolean) { this.shapes.visible = v; }
   /** Dimmer contacts and lights, and no leaping. */ set reduced(v: boolean) { kit.uFlash.value = v ? 0.25 : 1; }
   get reduced() { return kit.uFlash.value < 1; }
-  clear() { for (const p of [this.sparks, this.smoke, this.marks, this.flashes, this.rings, this.chips, this.lights, ...this.ribbons]) p.clear(); this.queue.length = 0; this.live[0] = this.live[1] = this.stain[0] = this.stain[1] = null; this.met = -99; this.pull = null; this.pullK = this.pullWas = 0; this.blast = -1e6; air.uBlast.value.w = 0; }
+  clear() { for (const p of [this.sparks, this.smoke, this.marks, this.flashes, this.rings, this.chips, this.lights, ...this.ribbons]) p.clear(); this.queue.length = 0; this.live[0] = this.live[1] = this.stain[0] = this.stain[1] = null; this.met = this.floorT = -99; this.pull = null; this.pullK = this.pullWas = 0; this.blast = -1e6; air.uBlast.value.w = 0; }
 
   private body(i: 0 | 1): Wick | Keeper { return i ? this.duel.keeper : this.duel.wick; }
   /** A point on a weapon where the fight has it now. */
@@ -53,11 +53,18 @@ export class Fx {
       case 'cut': this.landed = true; this.views.keeper.flash = 0.45 * calm; this.cue(LAND[e.heavy ? 'heavy' : 'light'], this.stage(0, e.at)); return;
       case 'blow': {
         // A blow that met something leaves its ribbon hanging there. Only one that met nothing goes on.
-        if (e.ruling !== 'dodged') { this.stopped = true; this.met = this.duel.t; } if (e.ruling === 'hit') this.views.wick.flash = 0.35 * calm;
-        this.cue(MEET[e.ruling], this.stage(1, e.at, e.ruling === 'perfect' ? grow(e.n, e.last, k.attack.blows.length > 1) : 1)); return;
+        if (e.ruling === 'sharp' || e.ruling === 'clean') this.views.wick.spark = (e.ruling === 'sharp' ? 1 : 0.3) * calm;
+        // Struck by the same landing that broke the floor: one bright shape is enough, and it belongs to him.
+        if (this.floorT === this.duel.t) for (let i = this.queue.length; i--; ) if (this.queue[i]!.cue.stage === 'contact') this.queue.splice(i, 1);
+        if (e.ruling !== 'dodged' && e.ruling !== 'jumped' && !e.ring) { this.stopped = true; this.met = this.duel.t; } if (e.ruling === 'hit') this.views.wick.flash = 0.35 * calm;
+        this.cue(MEET[e.ruling], this.stage(1, e.at, parried(e.ruling) ? grow(e.n, e.last, e.many) : 1)); return;
       }
       // The same blow, going on into the floor a moment after it met him: dust and stone, but one bright shape is enough.
-      case 'floor': this.cue(this.duel.t - this.met < 12 ? MEET.floor.filter((c) => c.stage !== 'contact') : MEET.floor, this.stage(1, { ...e.at, y: 0.05 })); return;
+      case 'floor': { const l = FLOOR[e.attack] ?? MEET.floor; this.floorT = this.duel.t; this.cue(this.duel.t - this.met < 12 ? l.filter((c) => c.stage !== 'contact') : l, this.stage(1, { ...e.at, y: 0.05 })); return; }
+      case 'ring': this.rings.ring(this.duel.t, V(e.at.x, 0.03, e.at.z), V(0, 1, 0), 9.5, WAVE, 'wave', 'void'); return;
+      case 'scrape': { const s = this.stage(1, { ...e.at }); s.dir.y = 0; this.cue(SCRAPE[e.hard ? 'hard' : 'soft'], s); return; }
+      case 'leap': this.cue(LEAP, { ...this.stage(1, { x: k.x, y: 0, z: k.z }), dir: V(0, 1, 0) }); return;
+      case 'jump': case 'land': this.cue(e.type === 'jump' ? HOP : LANDED, { ...this.stage(0, { x: w.x, y: 0, z: w.z }), dir: V(0, 1, 0) }); return;
       case 'dodge': this.cue(DODGE, { ...this.stage(0, { x: w.x, y: 0, z: w.z }), dir: V(w.vx, 0, w.vz) }); return;
       case 'step': if (e.run) { const b = e.who === 'keeper' ? 1 : 0, f = this.body(b).feet; const q = f.l.y < f.r.y ? f.l : f.r; this.cue(TREAD, this.stage(b, { x: q.x, y: 0, z: q.z }, b ? 1 : 0.7)); } return;
       default:
@@ -75,14 +82,16 @@ export class Fx {
     // The ribbon follows the weapon along the very path it is drawn on, in steps finer than any screen shows.
     for (const i of [0, 1] as const) {
       const b = this.body(i), c = this.live[i], r = this.ribbons[i], f = i ? k.f - k.lag : w.f; if (!c) continue; if (f > c.till) { this.live[i] = null; continue; }
-      for (let j = r.length && this.going[i] ? 1 : 0; j <= FINE; j++) { const q = j / FINE, place = { x: lerp(b.px, b.x, q), z: lerp(b.pz, b.z, q), yaw: b.pyaw + Math.atan2(Math.sin(b.yaw - b.pyaw), Math.cos(b.yaw - b.pyaw)) * q }; mix(this.tmp, b.was, b.pose, q); onBlade(this.a, place, this.tmp, REACH[i][1]); onBlade(this.b, place, this.tmp, REACH[i][0]); r.add(t - 1 + q, this.a, this.b); } r.round(); this.going[i] = true; if (i && this.stopped) this.live[1] = null;
+      for (let j = r.length && this.going[i] ? 1 : 0; j <= FINE; j++) { const q = j / FINE, place = { x: lerp(b.px, b.x, q), z: lerp(b.pz, b.z, q), y: lerp(b.oy, b.y, q), yaw: b.pyaw + Math.atan2(Math.sin(b.yaw - b.pyaw), Math.cos(b.yaw - b.pyaw)) * q }; mix(this.tmp, b.was, b.pose, q); onBlade(this.a, place, this.tmp, REACH[i][1]); onBlade(this.b, place, this.tmp, REACH[i][0]); r.add(t - 1 + q, this.a, this.b); } r.round(); this.going[i] = true; if (i && this.stopped) this.live[1] = null;
     }
     this.stopped = false;
     for (const i of [0, 1] as const) if (!this.live[i]) this.going[i] = false;
+    // The wave throws grit up off its front, so it can be seen coming from as low as Wick's eyes are.
+    const ring = this.duel.ring; if (ring) { const r = ringAt(t - ring.t + 1); if (r > 0.4) for (let i = 0; i < 3; i++) { const a = rnd(6.283), x = ring.x + Math.sin(a) * r, z = ring.z + Math.cos(a) * r; if (Math.hypot(x, z) < 9.2) { this.smoke.puff(t, V(x, 0.05, z), Math.sin(a) * 1.6, rnd(0.9, 0.4), Math.cos(a) * 1.6, rnd(30, 18), 0.14, rnd(0.5, 0.3)); if (i === 0) this.sparks.spark(t, V(x, 0.06, z), V(Math.sin(a) * 2, rnd(4.5, 2), Math.cos(a) * 2), rnd(26, 14), 0.008, 0.02, 'void'); } } }
     // Air drawn in while he gathers, let go all at once.
     this.pullWas = this.pullK; const p = this.pull; if (p) { const b = this.body(p.who), f = b.state === 'attack' ? (p.who ? k.f : w.f) : 999, n = (f - p.cue.f) / Math.max(1, p.cue.till - p.cue.f); if (n > 1) this.pull = null; else this.pullK += (p.cue.k * n * n * (3 - 2 * n) - this.pullK) * 0.4; } if (!this.pull) this.pullK *= 0.45;
   }
-  private readonly a = V(); private readonly b = V(); private readonly going = [false, false]; private stopped = false; private met = -99; private readonly stain: [{ at: number; tint: Tint } | null, { at: number; tint: Tint } | null] = [null, null];
+  private readonly a = V(); private readonly b = V(); private readonly going = [false, false]; private stopped = false; private met = -99; private floorT = -99; private readonly stain: [{ at: number; tint: Tint } | null, { at: number; tint: Tint } | null] = [null, null];
 
   private spot(s: Spot, q: Scene) { const b = this.body(q.who); return s === 'touch' ? q.p.clone() : s === 'under' ? V(q.p.x, 0, q.p.z) : s === 'head' ? this.on(q.who, REACH[q.who][1]) : V(q.who || q.dir.y !== 0 ? b.x : q.p.x, 0, q.who || q.dir.y !== 0 ? b.z : q.p.z); }
   /** One cue, on the frame it is due. */
@@ -129,8 +138,8 @@ export class Fx {
     for (const i of [0, 1] as const) { const q = this.stain[i]; if (q && now >= q.at) { this.dye(i, q.tint); this.ribbons[i].look.uSolid.value *= 0.8; this.stain[i] = null; } }
     const b = air.uBlast.value; b.z = now - this.blast; if (b.z > 200) b.w = 0; for (const x of [this.sparks, this.smoke, this.marks, this.flashes, this.rings, this.chips, this.lights, ...this.ribbons]) x.update(now);
     if (this.shapes.visible) {
-      const w = this.duel.wick, k = this.duel.keeper, put = (o: THREE.Object3D, v: { root: THREE.Object3D }) => { o.position.x = v.root.position.x; o.position.z = v.root.position.z; }; put(this.shapes.children[0]!, vw); put(this.shapes.children[1]!, vk);
-      const hot = [w.striking, k.state === 'attack' && k.attack.blows.some((q) => k.f >= q.f && k.f < q.f + k.attack.on)]; [vw, vk].forEach((v, i) => { const s = this.swords[i]!, part = i ? KEEPER.blade : WICK.blade, len = part[1] - part[0], q = V().copy(v.dir).applyQuaternion(v.root.quaternion); s.visible = hot[i]!; s.scale.y = len; s.position.copy(v.tip).addScaledVector(q, -len / 2); s.quaternion.setFromUnitVectors(V(0, 1, 0), q); });
+      const w = this.duel.wick, k = this.duel.keeper, put = (o: THREE.Object3D, v: { root: THREE.Object3D }) => { o.position.x = v.root.position.x; o.position.z = v.root.position.z; o.position.y = o.userData.up + v.root.position.y; }; put(this.shapes.children[0]!, vw); put(this.shapes.children[1]!, vk);
+      const hot = [w.striking, k.state === 'attack' && k.attack.blows.some((q) => k.f >= q.f && k.f < q.f + (q.on ?? 3))]; [vw, vk].forEach((v, i) => { const s = this.swords[i]!, part = i ? KEEPER.blade : WICK.blade, len = part[1] - part[0], q = V().copy(v.dir).applyQuaternion(v.root.quaternion); s.visible = hot[i]!; s.scale.y = len; s.position.copy(v.tip).addScaledVector(q, -len / 2); s.quaternion.setFromUnitVectors(V(0, 1, 0), q); });
     }
   }
   private lastPull: 0 | 1 = 1; private readonly far = kit.uDeep.value;

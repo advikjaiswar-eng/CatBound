@@ -148,19 +148,24 @@ export class Flashes extends Pool {
 }
 
 /** A wave going out: a thin bright line round a bell, or dust driven along the floor. Always broken, never a clean circle. */
+/** Frames the wave runs for: as far as the edge of the court. */
+export const WAVE = 76;
 export class Rings extends Pool {
   constructor(scene: THREE.Scene) {
     super(scene, 5, ['a', 'n', 'c'], QUAD, `uniform float uNow; varying vec2 vU; varying float vK, vZ, vY, vSeed; flat varying int vLook, vTint; varying vec3 vAir;
       void main() { float age = uNow - a.w; vK = age / n.w; if (age < 0.0 || vK >= 1.0) { ${OFF} return; } vLook = int(c.y + 0.5); vTint = int(c.z + 0.5); vSeed = c.w; vU = position.xy * 1.12; vec3 w = normalize(n.xyz), u = normalize(abs(w.y) > 0.9 ? cross(w, vec3(0.0, 0.0, 1.0)) : cross(vec3(0.0, 1.0, 0.0), w)), t = cross(w, u), p = a.xyz + (u * vU.x + t * vU.y) * c.x; vec4 mv = viewMatrix * vec4(p, 1.0); vZ = -mv.z; vY = p.y; vAir = (vec4(mv.xyz, 0.0) * viewMatrix).xyz; gl_Position = projectionMatrix * mv; }`,
-      `${AIR_GLSL} ${BURST_GLSL} ${PAINT} ${COLOURS} varying vec2 vU; varying float vK, vZ, vY, vSeed; flat varying int vLook, vTint;
+      `${AIR_GLSL} ${BURST_GLSL} ${PAINT} ${COLOURS} varying vec2 vU; varying float vK, vZ, vY, vSeed; flat varying int vLook, vTint; const float WAVE = ${WAVE.toFixed(1)}, WIDE = 9.5;
       void main() { float r = length(vU), an = atan(vU.y, vU.x) / 6.2831853, R = 1.0 - pow(1.0 - vK, vLook == 1 ? 2.6 : 3.2); float g = texture2D(uStroke, vec2(an * 3.0 + vSeed, r * 0.35 + vSeed)).r, w = texture2D(uStroke, vec2(an * 2.0 + vSeed * 3.0, 0.3)).g; float near = smoothstep(0.0, 0.10, behind(vZ) + 0.04);
         if (vLook == 0) { // The edge of a struck bell: a few long strokes of light on one curve, thick and thin, that part as it goes.
           float px = fwidth(r), t = an * 6.2831853, gate = 0.5 + 0.34 * sin(t * 2.0 + vSeed * 40.0) + 0.20 * sin(t * 3.0 - vSeed * 71.0) + (g - 0.5) * 0.16, keep = smoothstep(0.38 + vK * 0.5, 0.60 + vK * 0.45, gate), th = max(0.0105 * (0.2 + keep) * (1.0 - vK * 0.6), px * 0.7), off = r - R * 0.96 + (w - 0.5) * 0.014;
           float line = smoothstep(th + px, th * 0.3, abs(off)), veil = smoothstep(-0.34, 0.0, off) * step(off, 0.0) * (0.25 + 0.75 * g) * 0.085; gl_FragColor = vec4(HOT[vTint] * (line * 2.3 + veil) * keep * (1.0 - vK * vK) * near * mix(0.45, 1.0, uFlash), 0.0); return; }
+        if (vLook == 2) { // The wave: the floor going dark, with a torn cold lip. Its front is exactly where the fight says it is.
+          float k = vK * WAVE, at = (k < 22.0 ? 0.88 * pow(k / 22.0, 1.8) : 0.88 + (k - 22.0) * 0.16) / WIDE, d = (r - at) * WIDE, wob = (g - 0.5) * 0.16 + (w - 0.5) * 0.12, wake = smoothstep(-1.1, -0.05, d + wob) * step(d, 0.06 + wob * 0.4), lip = smoothstep(0.10, 0.0, abs(d + wob * 0.35)) * (0.35 + 0.65 * smoothstep(0.35, 0.65, g)), fade = smoothstep(0.0, 0.05, vK) * (1.0 - smoothstep(0.82, 1.0, vK)), al = wake * (0.45 + 0.5 * w) * 0.82 * fade;
+          gl_FragColor = vec4(DEEP[vTint] * al + HOT[vTint] * lip * 0.85 * fade * (0.6 + 0.4 * smoothstep(12.0, 26.0, k)), al); return; }
         // Dust: driven out in uneven tongues, thickest just behind its front, already hollow when it is first seen.
         float lick = texture2D(uStroke, vec2(an * 5.0 + vSeed, r * 0.22 - vK * 0.25)).g, wander = texture2D(uStroke, vec2(an * 2.0 - vSeed, 0.63)).g, d = r - R * (0.74 + 0.20 * wander), front = smoothstep(0.10, -0.05, d) * smoothstep(-0.34 * R - 0.04, -0.03, d), tear = smoothstep(vK * 0.8 - 0.05, vK * 0.8 + 0.5, lick * 0.75 + w * 0.35), a = front * tear * smoothstep(0.0, 0.14, vK) * (1.0 - vK) * 0.55 * near; vec3 c = vec3(0.115, 0.125, 0.140) + burstOn(cameraPosition + vAir, vec3(0.0, 1.0, 0.0)) * 0.22 + vec3(0.10, 0.05, 0.02); gl_FragColor = vec4(airy(min(c, vec3(1.4))) * a, a); }`, 3, {}, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   }
-  ring(now: number, p: THREE.Vector3, n: THREE.Vector3, size: number, frames: number, look: 'bell' | 'dust', t: Tint) { this.put(now + frames, [p.x, p.y, p.z, now], [n.x, n.y, n.z, frames], [size, look === 'bell' ? 0 : 1, tint(t), Math.random()]); }
+  ring(now: number, p: THREE.Vector3, n: THREE.Vector3, size: number, frames: number, look: 'bell' | 'dust' | 'wave', t: Tint) { this.put(now + frames, [p.x, p.y, p.z, now], [n.x, n.y, n.z, frames], [size, look === 'bell' ? 0 : look === 'dust' ? 1 : 2, tint(t), Math.random()]); }
 }
 
 /** Broken stone, thrown wax and shreds of cloth. Real lumps in the real light, that land, lie there, and sink. */

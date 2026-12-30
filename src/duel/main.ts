@@ -6,20 +6,24 @@ import { lerp } from '../core/math';
 import { air, clean, dusk } from './air';
 import { figures } from './bodies';
 import { court } from './court';
-import { Beat, Duel, type Act, type DuelEvent } from './duel';
+import { Beat, Duel, parried, type Act, type DuelEvent } from './duel';
 import { Eye } from './eye';
 import { Fx } from './fx';
 import { loadPaint } from './fxkit';
 import { gauge, words, type Reading, type Rig } from './gauge';
-import { Hands } from './hands';
-import type { Attack } from './keeper';
+import { BINDS, Hands, JOBS, nameOf, type Binds, type Job } from './hands';
+import { ALL, MOVES, type Name } from './keeper';
 import { Lens, TIERS, type Quality } from './lens';
 import { Panel } from './panel';
+import { calibrate, controls } from './settings';
 import { Sound } from './sound';
 
-const KEEP = 'whiskerbound-room', settings = { volume: 0.8, sens: 1, shake: 1, speed: 1, timing: true, shapes: false, calm: false, quality: 'medium' as Quality, only: '' as '' | Attack['name'] };
+const KEEP = 'whiskerbound-room', settings = { volume: 0.8, sens: 1, shake: 1, speed: 1, practice: false, shapes: false, calm: false, quality: 'medium' as Quality, only: '' as '' | Name, offset: 0, binds: structuredClone(BINDS) as Binds };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEEP) ?? '{}')); } catch { /* nothing saved, or not allowed to */ }
+for (const [j] of JOBS) if (!Array.isArray(settings.binds?.[j])) settings.binds = { ...structuredClone(BINDS), ...settings.binds, [j]: [...BINDS[j]] };
+if (settings.only && !(settings.only in MOVES)) settings.only = ''; settings.offset = Math.max(-60, Math.min(60, Number(settings.offset) || 0));
 
+const words60 = (n: number) => n === 0 ? 'none' : `${Math.abs(n)} ms ${n > 0 ? 'earlier' : 'later'}`;
 /** His snuffer is dark iron near the floor and catches the sky as he lifts it, so a raised arm is always the brightest thing about him. */
 const LIFT = 'outgoingLight *= mix(0.42, 1.0, smoothstep(0.8, 1.9, wP.y));';
 
@@ -38,13 +42,13 @@ async function boot() {
   const furs: THREE.InstancedBufferGeometry[] = []; for (const m of movers) m.traverse((o) => { if (o.name === 'fur') furs.push((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry); });
   let scale = 1; const resize = () => { lens.quality = settings.quality; lens.scale = scale; const w = innerWidth, h = innerHeight; lens.size(w, h, Math.min(devicePixelRatio, 1.5)); eye.camera.aspect = w / h; eye.camera.updateProjectionMatrix(); const T = TIERS[settings.quality]; for (const g of furs) g.instanceCount = T.fur; (yard.flakes.geometry as THREE.InstancedBufferGeometry).instanceCount = T.ash; }; addEventListener('resize', resize); resize();
 
-  /** The court answers how well you are doing. A perfect parry lights a candle; a hit blows out two. */
-  const ring = (e: DuelEvent) => { if (e.type === 'begin') yard.candles.set(0); else if (e.type === 'blow' && e.ruling === 'perfect') yard.candles.light(eye.yaw); else if (e.type === 'blow' && e.ruling === 'hit') yard.candles.snuff(2, eye.yaw); };
+  /** The court answers how well you are doing. A sharp parry lights a candle; a hit blows out two. */
+  const ring = (e: DuelEvent) => { if (e.type === 'begin') yard.candles.set(0); else if (e.type === 'blow' && e.ruling === 'sharp') yard.candles.light(eye.yaw); else if (e.type === 'blow' && e.ruling === 'hit') yard.candles.snuff(2, eye.yaw); };
   /** What the camera does about it. Ordinary cuts hardly move it. */
-  const look = (e: DuelEvent) => { ring(e); if (e.type === 'cut') eye.kick(e.heavy ? 0.03 : 0.008); else if (e.type === 'blow') { if (e.ruling === 'perfect') eye.kick(e.last ? 0.045 : 0.03, e.n % 2 ? -0.7 : 0.7, 0.5); else if (e.ruling === 'guard') eye.kick(0.04); else if (e.ruling === 'hit') eye.kick(0.09, 0.5, -0.8); } else if (e.type === 'floor') eye.kick(0.05); else if (e.type === 'won') eye.kick(0.08); };
+  const look = (e: DuelEvent) => { ring(e); if (e.type === 'cut') eye.kick(e.heavy ? 0.03 : 0.008); else if (e.type === 'blow') { if (parried(e.ruling)) eye.kick(e.ruling === 'clean' ? 0.016 : e.last ? 0.045 : 0.03, e.n % 2 ? -0.7 : 0.7, 0.5); else if (e.ruling === 'guard') eye.kick(0.04); else if (e.ruling === 'hit') eye.kick(0.09, 0.5, -0.8); } else if (e.type === 'floor') eye.kick(e.attack === 'Bell Drop' ? 0.12 : 0.05); else if (e.type === 'leap') eye.kick(0.03, 0, 1); else if (e.type === 'won') eye.kick(0.08); };
   fx.onSound = (c, who) => sound.cue(c.cut, c.take, c.gain, who);
   const hear = () => { for (const e of duel.events) { fx.handle(e); sound.handle(e); panel.handle(e); look(e); } duel.events.length = 0; };
-  let moveX = 0, moveZ = 0; const step = (press: Act[]) => { duel.tick({ x: moveX, z: moveZ, press }); view.wick.tick(); view.keeper.tick(); hear(); fx.tick(); };
+  let moveX = 0, moveZ = 0; const step = (press: Act[], ago = 0) => { duel.tick({ x: moveX, z: moveZ, press, ago }); view.wick.tick(); view.keeper.tick(); hear(); fx.tick(); };
   const beat = new Beat(step), hands = new Hands(canvas, beat); let paused = true, time = 0, last = 0;
   const begin = () => { duel.begin(); view.wick.tick(true); view.keeper.tick(true); beat.clear(); hear(); eye.snap(duel); };
   const again = () => { if (panel.ready) begin(); };
@@ -53,17 +57,20 @@ async function boot() {
   hands.onAny = () => { sound.wake(); if (duel.ended > (duel.result === 'won' ? 130 : 60)) again(); };
   hud.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.end button')) { again(); hands.grab(); } });
 
-  const apply = () => { sound.level(settings.volume); hands.sens = settings.sens; eye.shakeScale = settings.shake; beat.speed = settings.speed; panel.timing = settings.timing; fx.show = settings.shapes; fx.reduced = yard.candles.reduced = settings.calm; if (lens.quality !== settings.quality) { scale = 1; resize(); } duel.keeper.only = settings.only || null; try { localStorage.setItem(KEEP, JSON.stringify(settings)); } catch { /* not allowed here */ } };
+  const apply = () => { sound.level(settings.volume); hands.sens = settings.sens; eye.shakeScale = settings.shake; beat.speed = settings.speed; beat.lead = settings.offset; duel.grace = beat.grace; hands.bind(settings.binds); panel.retry = { keys: nameOf(settings.binds.retry[0]!), pad: nameOf(settings.binds.retry[2]!) }; panel.timing = settings.practice; fx.show = settings.shapes; fx.reduced = yard.candles.reduced = settings.calm; if (lens.quality !== settings.quality) { scale = 1; resize(); } duel.keeper.only = settings.only || null; try { localStorage.setItem(KEEP, JSON.stringify(settings)); } catch { /* not allowed here */ } };
   const page = (first: boolean) => {
-    const touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches, key = (n: string, k: string[], p: string) => `<div>${n}<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')} or <kbd>${p}</kbd></span></div>`, range = (id: string, n: string, lo: number, hi: number, st: number) => `<label>${n}<input type="range" data-k="${id}" min="${lo}" max="${hi}" step="${st}" value="${settings[id as 'volume']}"></label>`, tick = (id: string, n: string) => `<label class="tick"><input type="checkbox" data-k="${id}" ${settings[id as 'timing'] ? 'checked' : ''}>${n}</label>`;
-    menu.innerHTML = `<div class="card"><h1>${first ? 'The Court of the First Lantern' : 'Paused'}</h1><p>${touch ? 'This room needs a keyboard and mouse, or a gamepad. It has no touch buttons yet.' : first ? 'Combat test. One man, two attacks. Parry just before the blow lands and a candle catches. Get hit and two go out.' : 'The fight waits for you.'}</p>
-      <div class="keys">${key('Attack, three in a row', ['Left click', 'J'], 'X')}${key('Parry', ['Right click', 'F', 'K'], 'LB')}${key('Dodge', ['Space', 'Shift', 'L'], 'B')}${key('Move', ['W A S D'], 'Left stick')}${key('Lock on, or let go', ['Q', 'Tab'], 'R3')}${key('Start the fight over', ['R'], 'Y')}</div>
-      <div class="opts">${range('volume', 'Sound', 0, 1, 0.05)}${range('shake', 'Camera shake', 0, 1, 0.1)}${range('sens', 'Mouse and stick speed', 0.3, 2.5, 0.1)}${tick('timing', 'Show parry timing')}${tick('shapes', 'Show hit shapes')}${tick('calm', 'Reduce flashes and flicker')}</div>
-      <div class="opts"><div>His attacks<div class="pick" data-p="only">${[['', 'Both'], ['Knock', 'Only Knock'], ['Two-Step', 'Only Two-Step']].map(([v, n]) => `<button data-v="${v}" class="${settings.only === v ? 'on' : ''}">${n}</button>`).join('')}</div></div><div>Game speed<div class="pick" data-p="speed">${[1, 0.75, 0.5, 0.25].map((v) => `<button data-v="${v}" class="${settings.speed === v ? 'on' : ''}">${v * 100}%</button>`).join('')}</div></div><div>Picture<div class="pick" data-p="quality">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([v, n]) => `<button data-v="${v}" class="${settings.quality === v ? 'on' : ''}">${n}</button>`).join('')}</div></div></div>
-      <div class="row"><button class="go">${first ? 'Fight' : 'Carry on'}</button><button class="time plain">Time this computer</button></div><div class="reading" aria-live="polite"></div></div>`;
+    const touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches, range = (id: string, n: string, lo: number, hi: number, st: number) => `<label>${n}<input type="range" data-k="${id}" min="${lo}" max="${hi}" step="${st}" value="${settings[id as 'volume']}"></label>`, tick = (id: string, n: string) => `<label class="tick"><input type="checkbox" data-k="${id}" ${settings[id as 'practice'] ? 'checked' : ''}>${n}</label>`;
+    const key = (n: string, jobs: Job[]) => `<div>${n}<span>${jobs.flatMap((j) => settings.binds[j].slice(0, jobs.length > 1 ? 1 : 2)).filter(Boolean).map((c) => `<kbd>${nameOf(c)}</kbd>`).join('')} or <kbd>${jobs.length > 1 ? 'Left stick' : nameOf(settings.binds[jobs[0]!][2]!)}</kbd></span></div>`;
+    const pick = (p: 'only' | 'speed' | 'quality', n: string, l: [string | number, string][]) => `<div>${n}<div class="pick" data-p="${p}">${l.map(([v, t]) => `<button data-v="${v}" class="${settings[p] === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
+    menu.innerHTML = `<div class="card"><h1>${first ? 'The Court of the First Lantern' : 'Paused'}</h1><p>${touch ? 'This room needs a keyboard and mouse, or a gamepad. It has no touch buttons yet.' : first ? 'Combat test. The Snuffer, first form: the Keeper. A cold glint and a chime means parry. Black with a steel scrape means jump. Black with a drum means dodge.' : 'The fight waits for you.'}</p>
+      <div class="keys">${key('Attack, three in a row', ['attack'])}${key('Parry', ['parry'])}${key('Jump', ['jump'])}${key('Dodge', ['dodge'])}${key('Walk', ['forward', 'left', 'back', 'right'])}${key('Lock on, or let go', ['lock'])}${key('Start the fight over', ['retry'])}</div>
+      <div class="row act"><button class="go">${first ? 'Fight' : 'Carry on'}</button><button class="binds plain">Change controls</button><button class="tap plain">Set timing by tapping</button><button class="time plain">Time this computer</button></div><div class="reading" aria-live="polite"></div>
+      <div class="opts">${range('volume', 'Sound', 0, 1, 0.05)}${range('shake', 'Camera shake', 0, 1, 0.1)}${range('sens', 'Mouse and stick speed', 0.3, 2.5, 0.1)}<label><span>Parry timing offset: <output>${words60(settings.offset)}</output></span><input type="range" data-k="offset" min="-60" max="60" step="5" value="${settings.offset}"></label>${tick('practice', 'Show my parry timing')}${tick('shapes', 'Show hit shapes')}${tick('calm', 'Reduce flashes and flicker')}</div>
+      <div class="opts wide">${pick('only', 'His attacks', [['', 'All of them'], ...ALL.map((m): [string, string] => [m.name, `Only ${m.name}`])])}</div><div class="opts">${pick('speed', 'Game speed', [1, 0.75, 0.5, 0.25].map((v) => [v, `${v * 100}%`]))}${pick('quality', 'Picture', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}</div></div>`;
     menu.classList.add('on'); hud.classList.add('off'); (menu.querySelector('.go') as HTMLElement).focus();
   };
-  menu.addEventListener('input', (e) => { const i = e.target as HTMLInputElement, k = i.dataset.k; if (!k) return; Object.assign(settings, { [k]: i.type === 'checkbox' ? i.checked : Number(i.value) }); apply(); });
+  menu.addEventListener('input', (e) => { const i = e.target as HTMLInputElement, k = i.dataset.k; if (!k) return; Object.assign(settings, { [k]: i.type === 'checkbox' ? i.checked : Number(i.value) }); if (k === 'offset') menu.querySelector('output')!.textContent = words60(settings.offset); apply(); });
+  const back = () => { hands.catch = null; page(duel.t < 2); };
   const pause = () => { if (paused) return; paused = true; hands.live = false; hands.release(); sound.sleep(true); page(false); };
   const go = (grab: boolean) => { paused = false; hands.live = true; menu.classList.remove('on'); hud.classList.remove('off'); sound.wake(); sound.sleep(false); beat.rest(); canvas.focus(); if (grab) hands.grab(); };
   /** Times this computer and says so in plain words, with a copy to paste. */
@@ -76,8 +83,8 @@ async function boot() {
     const ok = r.mean < 13 && r.slow < 0.05 ? `${r.quality[0]!.toUpperCase()}${r.quality.slice(1)} holds 60 frames a second here.` : r.mean < 16.7 ? 'Close to 60 frames a second here, with some slower frames. It will draw fewer pixels when it has to.' : `Too slow for 60 frames a second at this setting${r.quality === 'low' ? '' : '. Try a lower one'}.`;
     box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: ok }), Object.assign(document.createElement('pre'), { textContent: words(r) })); const c = document.createElement('button'); c.className = 'plain'; c.textContent = 'Copy these numbers'; c.onclick = () => { navigator.clipboard?.writeText(words(r!)).then(() => { c.textContent = 'Copied'; }, () => { getSelection()?.selectAllChildren(box.querySelector('pre')!); c.textContent = 'Selected. Press Ctrl+C'; }) ?? getSelection()?.selectAllChildren(box.querySelector('pre')!); }; box.append(c);
   };
-  menu.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.classList.contains('time')) { void measure(); return; } if (timing) halt = true; const p = b.parentElement!.dataset.p; if (p) { Object.assign(settings, { [p]: p === 'speed' ? Number(b.dataset.v) : b.dataset.v }); for (const o of b.parentElement!.children) o.classList.toggle('on', o === b); apply(); } else if (b.classList.contains('go') && !timing) go(e.detail > 0); });
-  let escT = 0; hands.onPause = () => { const n = performance.now(); if (!paused) { pause(); escT = n; } else if (n - escT > 250 && hud.childElementCount && !menu.querySelector('.wait')) go(false); };
+  menu.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.classList.contains('time')) { void measure(); return; } if (b.classList.contains('binds') && !timing) { controls(menu, hands, settings, apply, back); return; } if (b.classList.contains('tap') && !timing) { calibrate(menu, hands, sound, settings, apply, back); return; } if (timing) halt = true; const p = b.parentElement!.dataset.p; if (p) { Object.assign(settings, { [p]: p === 'speed' ? Number(b.dataset.v) : b.dataset.v }); for (const o of b.parentElement!.children) o.classList.toggle('on', o === b); apply(); } else if (b.classList.contains('go') && !timing) go(e.detail > 0); });
+  let escT = 0; hands.onPause = () => { const n = performance.now(); if (!paused) { pause(); escT = n; } else if (n - escT > 250 && hud.childElementCount && menu.querySelector('.go')) go(false); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   const draw = (alpha: number, dt: number) => {

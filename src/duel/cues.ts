@@ -1,6 +1,6 @@
 import type { Cut } from '../audio/recordings';
 import type { Ruling } from './duel';
-import type { Attack } from './keeper';
+import type { Answer, Name } from './keeper';
 
 /**
  * What every blow looks like, as data. Nothing here can touch the fight: the fight is worked out first, and these play over it.
@@ -40,16 +40,19 @@ export type Cue = { f: number; stage: Stage } & Layers;
 export const TELL = 16;
 /** A follow-up in a string can be as little as 14 frames after the last, so its warning is shorter, but always the same. */
 export const TELL_NEXT = 10;
-/** One small high chime, always the same recording at the same pitch, so it can be learned by ear. */
-const tell = (hit: number, next = false): Cue[] => { const f = hit - (next ? TELL_NEXT : TELL); return [{ f, stage: 'tell', kind: 'glint', tint: 'iron', size: next ? 0.62 : 0.8 }, { f, stage: 'tell', kind: 'sound', cut: 'chime', take: 3, gain: next ? 0.4 : 0.55 }]; };
+/**
+ * A warning says which answer it wants, by colour and by sound, and it is the same recording every time so it can be learned.
+ * Cold light and a small high chime: parry it. Violet-black and scraped steel: it is low, jump. Violet-black and one deep drum: get out from under it.
+ */
+const SAY = { parry: ['iron', 'chime', 3, 0.55], jump: ['void', 'steel', 1, 0.6], dodge: ['void', 'drum', 2, 0.85] } as const satisfies Record<Answer, readonly [Tint, Cut, number, number]>;
+const tell = (hit: number, next = false, answer: Answer = 'parry'): Cue[] => { const f = hit - (next ? TELL_NEXT : TELL), [tint, cut, take, gain] = SAY[answer]; return [{ f, stage: 'tell', kind: 'glint', tint, size: answer === 'parry' ? (next ? 0.62 : 0.8) : 1.15 }, { f, stage: 'tell', kind: 'sound', cut, take, gain: gain * (next ? 0.73 : 1) }]; };
+/** Knock and False Knock share this to the letter, or the false one would give itself away. */
+const RISE: Cue[] = [{ f: 2, stage: 'gather', kind: 'pull', till: 26, k: 1, motes: 38 }, { f: 4, stage: 'gather', kind: 'dust', n: 6, size: 0.5, speed: -1.1, spot: 'feet' }];
 
 /** From the first frame of each of his attacks, whether or not it lands. */
-export const ATTACK: Record<Attack['name'], Cue[]> = {
-  Knock: [
-    { f: 2, stage: 'gather', kind: 'pull', till: 26, k: 1, motes: 38 }, { f: 4, stage: 'gather', kind: 'dust', n: 6, size: 0.5, speed: -1.1, spot: 'feet' },
-    ...tell(34),
-    { f: 29, stage: 'swing', kind: 'trail', till: 39, tint: 'iron', edge: 1, body: 0.8 },
-  ],
+export const ATTACK: Record<Name, Cue[]> = {
+  Knock: [...RISE, ...tell(34), { f: 29, stage: 'swing', kind: 'trail', till: 39, tint: 'iron', edge: 1, body: 0.8 }],
+  'False Knock': [...RISE, { f: 38, stage: 'gather', kind: 'pull', till: 52, k: 1.2, motes: 26 }, ...tell(58), { f: 53, stage: 'swing', kind: 'trail', till: 63, tint: 'iron', edge: 1.1, body: 0.95 }],
   'Two-Step': [
     { f: 2, stage: 'gather', kind: 'pull', till: 21, k: 0.8, motes: 28 }, { f: 4, stage: 'gather', kind: 'dust', n: 4, size: 0.45, speed: -0.9, spot: 'feet' },
     ...tell(30),
@@ -58,6 +61,33 @@ export const ATTACK: Record<Attack['name'], Cue[]> = {
     ...tell(48, true),
     { f: 43, stage: 'swing', kind: 'trail', till: 55, tint: 'iron', edge: 1, body: 0.8 },
   ],
+  // Every stride kicks up its own dust, and the quiet before the fourth is the loudest thing in it.
+  'Long Walk': [
+    { f: 3, stage: 'gather', kind: 'dust', n: 4, size: 0.45, speed: 0.8, spot: 'feet' }, { f: 4, stage: 'gather', kind: 'pull', till: 22, k: 0.6, motes: 18 },
+    ...tell(30), { f: 26, stage: 'swing', kind: 'trail', till: 34, tint: 'iron', edge: 0.8, body: 0.5 }, { f: 31, stage: 'gather', kind: 'dust', n: 3, size: 0.45, speed: 1, spot: 'feet' },
+    ...tell(46, true), { f: 42, stage: 'swing', kind: 'trail', till: 50, tint: 'iron', edge: 0.8, body: 0.6 }, { f: 47, stage: 'gather', kind: 'dust', n: 3, size: 0.45, speed: 1, spot: 'feet' },
+    ...tell(62, true), { f: 58, stage: 'swing', kind: 'trail', till: 65, tint: 'iron', edge: 1, body: 0.25 },
+    { f: 67, stage: 'gather', kind: 'pull', till: 82, k: 1, motes: 30 }, ...tell(88), { f: 83, stage: 'swing', kind: 'trail', till: 93, tint: 'iron', edge: 1.1, body: 0.9 },
+  ],
+  'Low Sweep': [
+    { f: 3, stage: 'gather', kind: 'dust', n: 7, size: 0.55, speed: -1, spot: 'feet' }, { f: 4, stage: 'gather', kind: 'pull', till: 30, k: 0.7, motes: 20 },
+    ...tell(40, false, 'jump'), { f: 34, stage: 'swing', kind: 'trail', till: 50, tint: 'void', edge: 0.5, body: 1.3 }, { f: 40, stage: 'swing', kind: 'shove', power: 0.7 },
+  ],
+  // He is the weapon, so there is no ribbon: the ground gives way behind him instead.
+  Shoulder: [
+    { f: 3, stage: 'gather', kind: 'dust', n: 4, size: 0.5, speed: -0.8, spot: 'feet' }, ...tell(28),
+    ...[18, 21, 24, 27].map((f): Cue => ({ f, stage: 'swing', kind: 'dust', n: 3, size: 0.62, speed: 1.3, spot: 'feet' })), { f: 24, stage: 'swing', kind: 'shove', power: 0.8 },
+  ],
+  Snuff: [
+    { f: 2, stage: 'gather', kind: 'dust', n: 8, size: 0.6, speed: -1.5, spot: 'feet' }, { f: 4, stage: 'gather', kind: 'pull', till: 47, k: 1.6, motes: 64 },
+    ...tell(52, false, 'dodge'), { f: 47, stage: 'swing', kind: 'trail', till: 56, tint: 'void', edge: 0.55, body: 1.3 },
+  ],
+  'Bell Drop': [
+    { f: 3, stage: 'gather', kind: 'dust', n: 8, size: 0.6, speed: -1.3, spot: 'feet' }, { f: 4, stage: 'gather', kind: 'pull', till: 24, k: 1, motes: 30 },
+    ...tell(56, false, 'dodge'), { f: 48, stage: 'swing', kind: 'trail', till: 58, tint: 'void', edge: 0.55, body: 1.3 },
+  ],
+  // Next to nothing. It is over before it has begun.
+  Swat: [{ f: 2, stage: 'gather', kind: 'dust', n: 2, size: 0.35, speed: 0.8, spot: 'feet' }, ...tell(28), { f: 25, stage: 'swing', kind: 'trail', till: 34, tint: 'iron', edge: 1.1, body: 0.28 }],
 };
 /** Wick's three swings, from their first frame. Quick ones are only an edge. The big one takes a breath first. */
 export const SWINGS: Cue[][] = [
@@ -87,10 +117,16 @@ export const LAND: Record<'light' | 'heavy', Cue[]> = {
 };
 /** From the frame one of his blows is settled, by what it came to. */
 export const MEET: Record<Ruling | 'floor', Cue[]> = {
-  perfect: [
+  sharp: [
     { f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.52, frames: 3, power: 12 }, { f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 2.1, frames: 9 },
     { f: 1, stage: 'burst', kind: 'ring', look: 'bell', tint: 'gold', size: 1.15, frames: 9 }, { f: 1, stage: 'burst', kind: 'sparks', n: 32, speed: 14, tint: 'gold', wide: 0.62 }, { f: 1, stage: 'burst', kind: 'dust', n: 7, size: 0.55, speed: 2.5, spot: 'under' }, { f: 1, stage: 'burst', kind: 'shove', power: 1 },
     { f: 2, stage: 'scar', kind: 'mark', look: 'scorch', tint: 'gold', size: 1.1, frames: 230, spot: 'under' }, { f: 2, stage: 'scar', kind: 'embers', n: 10, tint: 'gold' },
+  ],
+  // Just in time. Gold, because it worked, but half the size of the real thing, and nothing rings.
+  clean: [
+    { f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.38, frames: 3, power: 6 }, { f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 0.8, frames: 5 },
+    { f: 1, stage: 'burst', kind: 'sparks', n: 18, speed: 9.5, tint: 'gold', wide: 0.45 }, { f: 1, stage: 'burst', kind: 'dust', n: 4, size: 0.48, speed: 1.8, spot: 'under' }, { f: 1, stage: 'burst', kind: 'shove', power: 0.5 },
+    { f: 2, stage: 'scar', kind: 'mark', look: 'scorch', tint: 'gold', size: 0.6, frames: 185, spot: 'under' }, { f: 2, stage: 'scar', kind: 'embers', n: 3, tint: 'gold' },
   ],
   // Dull on purpose: no ring and no light, so it can never be taken for the good one.
   guard: [
@@ -104,12 +140,35 @@ export const MEET: Record<Ruling | 'floor', Cue[]> = {
     { f: 3, stage: 'scar', kind: 'mark', look: 'slash', tint: 'red', size: 1.2, frames: 240, spot: 'under' },
   ],
   dodged: [{ f: 0, stage: 'burst', kind: 'shove', power: 0.35 }, { f: 0, stage: 'burst', kind: 'dust', n: 3, size: 0.5, speed: 1.6, spot: 'under' }],
+  jumped: [{ f: 0, stage: 'burst', kind: 'shove', power: 0.3 }],
   floor: [
     { f: 0, stage: 'contact', kind: 'flash', tint: 'iron', size: 0.42, frames: 2, power: 4.5 }, { f: 0, stage: 'contact', kind: 'light', tint: 'iron', power: 0.75, frames: 6 },
     { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 2.3, frames: 18 }, { f: 1, stage: 'burst', kind: 'chips', n: 13, of: 'stone', speed: 3.6, spot: 'touch' }, { f: 1, stage: 'burst', kind: 'sparks', n: 14, speed: 10, tint: 'iron', wide: 0.8 }, { f: 1, stage: 'burst', kind: 'dust', n: 9, size: 0.75, speed: 2.7, spot: 'touch' }, { f: 1, stage: 'burst', kind: 'shove', power: 0.9 },
     { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'iron', size: 1.9, frames: 330, spot: 'touch' }, { f: 3, stage: 'scar', kind: 'embers', n: 5, tint: 'gold' },
   ],
 };
+/** What each of the heavy ones does to the stone. The rest leave it alone. */
+export const FLOOR: Partial<Record<Name, Cue[]>> = {
+  Knock: MEET.floor, 'False Knock': MEET.floor,
+  // It closes. Light goes in under the rim, and a black ring is left where it stood.
+  Snuff: [
+    { f: 0, stage: 'contact', kind: 'light', tint: 'void', power: 0.7, frames: 7 }, { f: 0, stage: 'burst', kind: 'dust', n: 9, size: 0.7, speed: -1.6, spot: 'under' }, { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 1.6, frames: 16 }, { f: 1, stage: 'burst', kind: 'shove', power: 0.6 }, { f: 1, stage: 'burst', kind: 'chips', n: 5, of: 'stone', speed: 2.2, spot: 'under' },
+    { f: 1, stage: 'scar', kind: 'mark', look: 'scorch', tint: 'void', size: 1.7, frames: 340, spot: 'under' }, { f: 6, stage: 'scar', kind: 'mark', look: 'wax', tint: 'wax', size: 0.9, frames: 300, spot: 'under' },
+  ],
+  'Bell Drop': [
+    { f: 0, stage: 'contact', kind: 'flash', tint: 'iron', size: 0.6, frames: 3, power: 6 }, { f: 0, stage: 'contact', kind: 'light', tint: 'iron', power: 1.5, frames: 10 },
+    { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 3.1, frames: 22 }, { f: 1, stage: 'burst', kind: 'chips', n: 26, of: 'stone', speed: 5, spot: 'under' }, { f: 1, stage: 'burst', kind: 'sparks', n: 22, speed: 11, tint: 'iron', wide: 1 }, { f: 1, stage: 'burst', kind: 'dust', n: 14, size: 1, speed: 3.2, spot: 'under' }, { f: 1, stage: 'burst', kind: 'shove', power: 1.4 },
+    { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'iron', size: 3.4, frames: 360, spot: 'under' }, { f: 3, stage: 'scar', kind: 'embers', n: 6, tint: 'gold' },
+  ],
+};
+/** The bell along the stone: soft while he drags it, hard in the sweep. */
+export const SCRAPE: Record<'soft' | 'hard', Cue[]> = {
+  soft: [{ f: 0, stage: 'burst', kind: 'sparks', n: 3, speed: 2.6, tint: 'iron', wide: 0.8 }],
+  hard: [{ f: 0, stage: 'burst', kind: 'sparks', n: 8, speed: 6.5, tint: 'iron', wide: 0.6 }, { f: 0, stage: 'burst', kind: 'dust', n: 2, size: 0.5, speed: 1.2, spot: 'under' }],
+};
+export const LEAP: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 9, size: 0.75, speed: 2.4, spot: 'feet' }, { f: 0, stage: 'burst', kind: 'chips', n: 6, of: 'stone', speed: 2.6, spot: 'feet' }, { f: 0, stage: 'burst', kind: 'shove', power: 0.8 }];
+export const HOP: Cue[] = [{ f: 2, stage: 'burst', kind: 'dust', n: 3, size: 0.3, speed: 1, spot: 'feet' }];
+export const LANDED: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 4, size: 0.34, speed: 1.2, spot: 'feet' }];
 /** Feet. */
 export const DODGE: Cue[] = [{ f: 1, stage: 'burst', kind: 'dust', n: 4, size: 0.34, speed: 1.1, spot: 'feet' }, { f: 1, stage: 'burst', kind: 'shove', power: 0.25 }];
 export const TREAD: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 1, size: 0.3, speed: 0.6, spot: 'feet' }];

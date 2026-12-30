@@ -41,9 +41,9 @@ export function sample(out: Pose, t: Track[], f: number, from: Pose): Pose {
   return set(out, a);
 }
 
-export interface Place { x: number; z: number; yaw: number }
+export interface Place { x: number; z: number; yaw: number; /** Off the floor. */ y?: number }
 /** From the body's own space to the world. */
-export const toWorld = (out: V3, at: Place, x: number, y: number, z: number): V3 => { const s = Math.sin(at.yaw), c = Math.cos(at.yaw); out.x = at.x + c * x + s * z; out.y = y; out.z = at.z - s * x + c * z; return out; };
+export const toWorld = (out: V3, at: Place, x: number, y: number, z: number): V3 => { const s = Math.sin(at.yaw), c = Math.cos(at.yaw); out.x = at.x + c * x + s * z; out.y = (at.y ?? 0) + y; out.z = at.z - s * x + c * z; return out; };
 /** The point `d` metres along the weapon from the hand. */
 export const onBlade = (out: V3, at: Place, p: Pose, d: number): V3 => { const flat = Math.cos(p.be) * d; return toWorld(out, at, p.px + Math.sin(p.ga) * p.gr + Math.sin(p.ba) * flat, p.py + p.gy + Math.sin(p.be) * d, p.pz + Math.cos(p.ga) * p.gr + Math.cos(p.ba) * flat); };
 
