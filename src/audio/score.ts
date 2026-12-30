@@ -57,7 +57,10 @@ export class Score {
   /** A short phrase over everything. `hold` keeps the region quiet until it has been heard. */
   sting(name: Piece, gain = 1, hold = 0) {
     if (hold) this.quietUntil = Math.max(this.quietUntil, this.ctx.currentTime + hold);
-    const asked = this.ctx.currentTime; void this.load(name).then((b) => { if (!b || this.ctx.currentTime - asked > 1.5) return; const g = this.ctx.createGain(); g.gain.value = gain; g.connect(this.one); this.start(b, this.ctx.currentTime + 0.02, g, name); });
+    const play = (b: AudioBuffer) => { const g = this.ctx.createGain(); g.gain.value = gain; g.connect(this.one); this.start(b, this.ctx.currentTime + 0.02, g, name); };
+    // What is loaded starts now. A promise would wait until this frame is drawn, and a slow frame would then count as a slow download.
+    const b = this.got.get(name); if (b) { play(b); return; }
+    const asked = this.ctx.currentTime; void this.load(name).then((late) => { if (late && this.ctx.currentTime - asked <= 1.5) play(late); });
   }
   hush(secs: number) { this.quietUntil = Math.max(this.quietUntil, this.ctx.currentTime + secs); }
 
