@@ -17,12 +17,28 @@ export const air = {
   /** Where the arches and the lantern block the sun. Worked out once. */ uStill: { value: blank(255) as THREE.Texture },
   /** The court seen from its middle, for reflections. Drawn once. */ uAround: { value: null as THREE.CubeTexture | null },
   uGold: { value: new THREE.Color(1.0, 0.47, 0.135) },
+  /** Two brief lights thrown by a blow: where, and how strong. A strength of 0 costs nothing. */ uFx: { value: [new THREE.Vector4(0, -9, 0, 0), new THREE.Vector4(0, -9, 0, 0)] }, uFxC: { value: [new THREE.Color(), new THREE.Color()] },
+  /** Air drawn towards a weapon before it strikes: where, and how hard. */ uPull: { value: new THREE.Vector4() },
+  /** Air thrown outwards by a blow: x, z, frames since, how hard. */ uBlast: { value: new THREE.Vector4(0, 0, 999, 0) },
 };
 /** One wind. Cloth, chains, flames, ash and mist all ask this. */
 export const wind = {
   x: 0, z: 0, k: 0,
   update(dt: number, t: number) { const a = 1.15 + (valueNoise(t * 0.06, 9) - 0.5) * 1.2; this.k = 0.22 + 0.78 * gust(t); this.x = Math.sin(a) * this.k; this.z = Math.cos(a) * this.k; const w = air.uWind.value; w.x = this.x; w.y = this.z; w.z += this.x * dt; w.w += this.z * dt; },
 };
+
+/** What a weapon is doing to the air at one spot, in the same units as the wind. Cloth asks here; flames and ash ask the same question in STIR_GLSL. */
+export function stirAt(x: number, z: number, out: { x: number; z: number }) {
+  const b = air.uBlast.value, p = air.uPull.value, dx = x - b.x, dz = z - b.y, d = Math.hypot(dx, dz) || 1e-3, a = b.z - d * 1.6, k = a > 0 ? (b.w * 2.4 * Math.min(1, a / 1.5) * Math.exp(-a / 8)) / (1 + d * 0.35) : 0, px = p.x - x, pz = p.z - z, q = Math.hypot(px, pz) || 1e-3, g = (p.w * 1.1 * Math.min(1, q)) / (1 + q * 0.5);
+  out.x = (dx / d) * k + (px / q) * g; out.z = (dz / d) * k + (pz / q) * g; return out;
+}
+export const STIR_GLSL = `
+  uniform vec4 uPull, uBlast;
+  vec2 stirAt(vec2 p) { vec2 o = p - uBlast.xy, q = uPull.xz - p; float d = max(length(o), 1e-3), a = uBlast.z - d * 1.6, l = max(length(q), 1e-3); return o / d * (a > 0.0 ? uBlast.w * 2.4 * min(1.0, a / 1.5) * exp(-a / 8.0) / (1.0 + d * 0.35) : 0.0) + q / l * uPull.w * 1.1 * min(1.0, l) / (1.0 + l * 0.5); }`;
+/** Light from a blow, for a surface facing n. Skipped entirely while nothing is lit. */
+export const BURST_GLSL = `
+  uniform vec4 uFx[2]; uniform vec3 uFxC[2];
+  vec3 burstOn(vec3 p, vec3 n) { vec3 s = vec3(0.0); for (int i = 0; i < 2; i++) if (uFx[i].w > 0.002) { vec3 l = uFx[i].xyz - p; float d2 = dot(l, l), d = sqrt(d2); s += uFxC[i] * uFx[i].w * max(dot(n, l) / max(d, 0.05) + 0.12, 0.0) * smoothstep(6.0, 0.5, d) / (0.20 + d2); } return s; }`;
 
 export const SKY_GLSL = `
   uniform vec3 uSun, uRay, uMoon, uGold; uniform float uWarm; uniform vec4 uWind;
@@ -60,7 +76,7 @@ export function dusk<T extends THREE.Material>(m: T, o: Dusk = {}): T {
   m.onBeforeCompile = (s, r) => {
     first(s, r); Object.assign(s.uniforms, air, o.uniforms);
     s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', `varying vec3 vAir; ${o.vertexHead ?? ''}`).replace('#include <fog_vertex>', `vAir = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz; ${o.vertex ?? ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${AIR_GLSL} ${lit ? `${LAMP_GLSL} ${o.still ? STILL_GLSL : ''} uniform samplerCube uAround;` : ''} ${o.extraHead ?? ''}`).replace('#include <fog_fragment>', `gl_FragColor.rgb = airy(gl_FragColor.rgb);${m.transparent ? '' : ` gl_FragColor.a = ${(o.body ?? 0).toFixed(2)};`}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${AIR_GLSL} ${lit ? `${LAMP_GLSL} ${BURST_GLSL} ${o.still ? STILL_GLSL : ''} uniform samplerCube uAround;` : ''} ${o.extraHead ?? ''}`).replace('#include <fog_fragment>', `gl_FragColor.rgb = airy(gl_FragColor.rgb);${m.transparent ? '' : ` gl_FragColor.a = ${(o.body ?? 0).toFixed(2)};`}`);
     if (!lit) return;
     // Thin cloth folds back on itself. Where it does, its normal can vanish or point away from the eye, which would light it white or black.
     const face = (m as unknown as THREE.Material).side === THREE.DoubleSide ? 'if (!(dot(normal, normal) > 0.2)) normal = normalize(vViewPosition); if (dot(normal, vViewPosition) < 0.0) normal = -normal;\n' : '';
@@ -73,6 +89,7 @@ export function dusk<T extends THREE.Material>(m: T, o: Dusk = {}): T {
         vec3 fr = f0 + (max(vec3(1.0 - roughnessFactor), f0) - f0) * pow(1.0 - nv, 5.0);
         outgoingLight += textureLod(uAround, rR, roughnessFactor * 5.0).rgb * fr * ${(1.25 * (o.gain ?? 1)).toFixed(2)};
         float lampK = lampOn(wP, wN); outgoingLight += uGold * lampK * (dif * ${o.rim && o.thin === 5 ? '0.45' : '1.0'} + fr * 0.35) * 2.1;
+        outgoingLight += burstOn(wP, wN) * (mix(dif, vec3(dot(dif, vec3(0.3, 0.5, 0.2))), 0.6) + fr * 0.6); // Half its own colour: gold light on blue-black cloth would only turn it green.
         outgoingLight += vec3(0.115, 0.155, 0.205) * max(dot(wN, uMoon) + 0.15, 0.0) * dif * ${(o.fill ?? 0.9).toFixed(2)};
         ${o.rim ? `{ // The bright edge takes its colour from the sky behind, and its strength from need: full against dark stone, little against bright haze.
           vec3 bk = skyAt(normalize(vec3(aD.x, 0.07, aD.z)), 0.55); float lum = dot(bk, vec3(0.3, 0.6, 0.1)), over = smoothstep(-0.09, 0.03, aD.y) * smoothstep(0.07, 0.24, lum), e = pow(1.0 - nv, ${(o.thin ?? 3).toFixed(1)}) * smoothstep(-0.9, 0.2, wN.y);

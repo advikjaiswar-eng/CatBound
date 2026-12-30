@@ -1,4 +1,4 @@
-import { Recordings } from '../audio/recordings';
+import { Recordings, type Cut } from '../audio/recordings';
 import type { V3 } from '../core/math';
 import type { Duel, DuelEvent } from './duel';
 
@@ -16,6 +16,9 @@ export class Sound {
   listen(p: V3, f: V3) { this.r?.listen(p, f); }
   /** Milliseconds between asking for a sound and it leaving the machine, as far as the browser knows. */
   get late() { return this.ctx ? Math.round((this.ctx.baseLatency + (this.ctx.outputLatency || 0)) * 1000) : null; }
+
+  /** A sound that belongs to an effect: always the same recording, so it can be learned. */
+  cue(cut: Cut, take: number, gain: number, who: 0 | 1) { const b = who ? this.duel.keeper : this.duel.wick; this.r?.play(cut, { rank: who ? 'danger' : 'step', gain, take, at: { x: b.x, y: 1.8, z: b.z }, size: 8 }); }
 
   handle(e: DuelEvent) {
     const r = this.r; if (!r) return; const k = this.duel.keeper, foe = { x: k.x, y: 1.3, z: k.z }, near = { at: foe, size: 6 } as const;

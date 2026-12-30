@@ -4,7 +4,7 @@ import { craft, LAYER } from '../assets/craft';
 import { Shape } from '../assets/shape';
 import { clamp, damp, lerp, Rng, smooth, TAU } from '../core/math';
 import { valueNoise } from '../world/terrain';
-import { air, AIR_GLSL, dusk, RAY, SKY_GLSL, wind } from './air';
+import { air, AIR_GLSL, dusk, RAY, SKY_GLSL, STIR_GLSL, wind } from './air';
 import { CANDLES, candleAt, Candles, RING } from './candles';
 import { floor, stillShade } from './ground';
 
@@ -123,8 +123,10 @@ function ash(n: number) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -0.5, 0, 0.1, -0.9, 0, 1, 0.1, 0, 0.25, 0.95, 0, -0.7, 0.55, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4]); g.instanceCount = n;
   const rng = new Rng(77), a = new Float32Array(n * 4), b = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a.set([rng.next() * 15, rng.next() * 5.4, rng.next() * 15, rng.next() * 6.28], i * 4); b.set([0.0055 + rng.next() ** 4 * 0.014, 0.5 + rng.next(), rng.next(), rng.next()], i * 4); } g.setAttribute('a', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('b', new THREE.InstancedBufferAttribute(b, 4));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { ...air, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() } },
-    vertexShader: `attribute vec4 a, b; uniform vec4 uWind; uniform float uTime; uniform vec3 uEye; varying vec3 vAir, vN; varying float vA;
+    vertexShader: `attribute vec4 a, b; uniform vec4 uWind; uniform float uTime; uniform vec3 uEye; varying vec3 vAir, vN; varying float vA; ${STIR_GLSL}
       void main() { float t = uTime * b.y; vec3 box = vec3(15.0, 5.4, 15.0), p = a.xyz + vec3(uWind.z * (0.42 + b.z * 0.3), -uTime * (0.055 + 0.07 * b.w), uWind.w * (0.42 + b.z * 0.3)) + vec3(sin(t * 0.9 + a.w), sin(t * 0.7 + a.w * 2.0) * 0.6, cos(t * 0.8 + a.w)) * 0.24; vec3 o = uEye - box * vec3(0.5, 0.0, 0.5); o.y = 0.0; p = o + mod(p - o, box);
+        // Drawn in and wound round the weapon before a blow, then thrown out by it. It always drifts back.
+        vec3 c = uPull.xyz - p; float near = exp(-dot(c, c) * 0.16) * uPull.w; p += c * near * 0.55 + vec3(-c.z, 0.0, c.x) * near * 0.35; vec3 away = p - vec3(uBlast.x, 0.9, uBlast.y); float ad = max(length(away), 0.05), ag = uBlast.z - ad * 1.6; if (ag > 0.0) p += away / ad * uBlast.w * 1.1 * (1.0 - exp(-ag / 4.0)) * exp(-ag / 46.0) / (1.0 + ad * 0.55);
         float c1 = cos(t * 1.7 + a.w), s1 = sin(t * 1.7 + a.w), c2 = cos(t * 1.1), s2 = sin(t * 1.1); vec3 q = position * vec3(b.x * 1.15, b.x * 0.5, 0.0); q = vec3(q.x * c1, q.y, q.x * s1); q = vec3(q.x, q.y * c2 - q.z * s2, q.y * s2 + q.z * c2); vN = vec3(-s1, 0.0, c1); vec3 w = p + q; vAir = w - cameraPosition; vec3 e = abs(p - uEye) / (box * 0.5); vA = smoothstep(1.0, 0.7, max(e.x, e.z)) * smoothstep(0.5, 1.4, length(vAir)) * smoothstep(5.4, 4.0, p.y) * smoothstep(0.0, 0.3, p.y); gl_Position = vA > 0.01 ? projectionMatrix * viewMatrix * vec4(w, 1.0) : vec4(0.0, 0.0, 2.0, 0.0); }`,
     fragmentShader: `${AIR_GLSL} varying vec3 vN; varying float vA; void main() { vec3 d = normalize(vAir); float th = pow(max(dot(d, uSun), 0.0), 5.0), f = 0.5 + 0.5 * abs(dot(vN, normalize(uRay))); vec3 c = vec3(0.085, 0.100, 0.108) * (0.5 + 0.6 * f) + vec3(0.42, 0.19, 0.08) * th * f + uGold * uWarm * 0.16 * f; gl_FragColor = vec4(airy(c), vA * 0.75); }` })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'ash'; return m;
 }

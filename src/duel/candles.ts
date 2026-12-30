@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { angleDelta, clamp, damp, TAU } from '../core/math';
-import { air, AIR_GLSL, LAMP_HALF, wind } from './air';
+import { air, AIR_GLSL, LAMP_HALF, wind, STIR_GLSL } from './air';
 
 export const CANDLES = 24, RING = 9.82;
 /** Height of each flame. Set by hand so neighbours never match. */
@@ -27,11 +27,11 @@ export class Candles {
     const cards = quad(CANDLES * 3), a2 = new Float32Array(CANDLES * 12), kind = new Float32Array(CANDLES * 3); for (let i = 0; i < CANDLES * 3; i++) { a2.set(at.subarray((i % CANDLES) * 4, (i % CANDLES) * 4 + 4), i * 4); kind[i] = Math.floor(i / CANDLES); }
     cards.setAttribute('at', new THREE.InstancedBufferAttribute(a2, 4)); cards.setAttribute('kind', new THREE.InstancedBufferAttribute(kind, 1));
     const f = new THREE.Mesh(cards, new THREE.ShaderMaterial({ uniforms: { ...air, uStrip, uTime: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute vec4 at; attribute float kind; uniform sampler2D uStrip; uniform vec4 uWind; uniform float uTime; varying vec2 vU; varying vec4 vS; varying float vK, vI; varying vec3 vAir;
-        void main() { vS = texelFetch(uStrip, ivec2(int(at.w), 0), 0); vK = kind; vI = at.w; vU = position.xy; bool on = kind > 1.5 ? vS.b < 2.6 : vS.r > 0.01; vec3 p = at.xyz, right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])); float u = position.y * 0.5 + 0.5;
-          if (kind < 0.5) { p += right * position.x * 0.105 * (0.8 + 0.2 * vS.r) + vec3(0.0, u * 0.44 * (0.3 + 0.7 * vS.r) - 0.03, 0.0) + vec3(uWind.x, 0.0, uWind.y) * u * u * (0.13 + 0.03 * sin(uTime * 9.0 + at.w * 2.4)); }
+      vertexShader: `attribute vec4 at; attribute float kind; uniform sampler2D uStrip; uniform vec4 uWind; uniform float uTime; varying vec2 vU; varying vec4 vS; varying float vK, vI; varying vec3 vAir; ${STIR_GLSL}
+        void main() { vS = texelFetch(uStrip, ivec2(int(at.w), 0), 0); vK = kind; vI = at.w; vU = position.xy; bool on = kind > 1.5 ? vS.b < 2.6 : vS.r > 0.01; vec3 p = at.xyz, right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])); float u = position.y * 0.5 + 0.5; vec2 st = stirAt(at.xz); st *= 1.0 / (1.0 + length(st));
+          if (kind < 0.5) { p += right * position.x * 0.105 * (0.8 + 0.2 * vS.r) + vec3(0.0, u * 0.44 * (0.3 + 0.7 * vS.r) - 0.03, 0.0) + vec3(uWind.x, 0.0, uWind.y) * u * u * (0.13 + 0.03 * sin(uTime * 9.0 + at.w * 2.4)); p.xz += st * u * 0.34; p.y -= u * dot(st, st) * 0.16; }
           else if (kind < 1.5) { p.y += 0.17; p += (right * position.x + vec3(0.0, position.y, 0.0)) * 1.25; }
-          else { p += right * position.x * (0.05 + vS.b * 0.16) + vec3(0.0, u * (0.25 + vS.b * 0.75), 0.0) + vec3(uWind.x, 0.0, uWind.y) * u * (0.25 + vS.b * 0.5); }
+          else { p += right * position.x * (0.05 + vS.b * 0.16) + vec3(0.0, u * (0.25 + vS.b * 0.75), 0.0) + vec3(uWind.x, 0.0, uWind.y) * u * (0.25 + vS.b * 0.5); p.xz += st * u * 0.6; }
           vec4 mvPosition = viewMatrix * vec4(p, 1.0); vAir = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz; gl_Position = on ? projectionMatrix * mvPosition : vec4(0.0, 0.0, 2.0, 0.0); }`,
       fragmentShader: `${AIR_GLSL} uniform float uTime; varying vec2 vU; varying vec4 vS; varying float vK, vI;
         void main() { float u = vU.y * 0.5 + 0.5, clear = (1.0 - thick(vAir)) * smoothstep(0.9, 2.2, length(vAir));
