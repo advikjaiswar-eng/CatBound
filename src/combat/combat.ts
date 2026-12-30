@@ -98,7 +98,7 @@ export class Combat {
     const crit = p.guaranteedCrit || sim.rng.next() < HERO.critChance + p.critStack;
     p.guaranteedCrit = false;
     if (!b.element) p.critStack = crit ? 0 : Math.min(0.6, p.critStack + p.weapon.critBuild);
-    const damage = Math.max(1, Math.round(HERO.attack * (b.mult + (shatter ? MAGIC.shatter.mult : 0)) * (crit ? HIT.critMult : 1)));
+    const damage = Math.max(1, Math.round(HERO.attack * sim.power * (e.aloft > 0 ? 1.25 : 1) * (b.mult + (shatter ? MAGIC.shatter.mult : 0)) * (crit ? HIT.critMult : 1)));
     if (b.mana) p.gainMana(b.mana);
     if (shatter) e.thaw();
     const kill = e.takeHit(damage, b.stagger, b.dx * b.knockback, b.dz * b.knockback);
@@ -115,7 +115,7 @@ export class Combat {
   /** Damage over time: no hit-stop, crits or knockback. */
   dot(e: Enemy, mult: number, element: Element) {
     if (!e.hittable) return;
-    const damage = Math.max(1, Math.round(HERO.attack * mult));
+    const damage = Math.max(1, Math.round(HERO.attack * this.sim.power * mult));
     e.takeHit(damage, 0, 0, 0);
     this.sim.emit({ type: 'dot', enemy: e.index, pos: { x: e.pos.x, y: e.pos.y + e.def.height * 0.7, z: e.pos.z }, damage, element });
   }

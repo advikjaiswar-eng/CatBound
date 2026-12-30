@@ -19,11 +19,13 @@ export interface Intent {
   /** Spell slot pressed this tick, or -1. */
   castSlot: number;
   swapPressed: boolean;
+  /** Flicker: 0 dazzle, 1 dust veil, 2 lift, or -1. */
+  command: number;
   camYaw: number;
 }
 export const idleIntent = (): Intent => ({
   moveX: 0, moveZ: 0, attackPressed: false, attackHeld: false, jumpPressed: false, dodgePressed: false,
-  gallopHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false,
+  gallopHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false, command: -1,
 });
 
 const DT = SIM.step;
@@ -40,6 +42,9 @@ export const dodgeCurve = (x: number) => x * (1 + DODGE.frontLoad * (1 - x));
 export class Player {
   readonly pos = v3(); readonly prev = v3(); readonly vel = v3();
   yaw: number = START.yaw; prevYaw: number = START.yaw;
+  /** Marrow's padding raises this. */
+  maxHp: number = HERO.maxHp;
+  regenDelay: number = HERO.regenDelay;
   hp: number = HERO.maxHp;
   state: PlayerState = 'move';
   stateT = 0;
@@ -101,7 +106,7 @@ export class Player {
     copy(this.prev, this.pos);
     this.vel.x = this.vel.y = this.vel.z = 0;
     this.yaw = this.prevYaw = yaw;
-    this.hp = HERO.maxHp;
+    this.hp = this.maxHp;
     this.setState('move');
     this.grounded = true;
     this.jumped = false;
@@ -112,6 +117,15 @@ export class Player {
     this.nextCombo = 0;
     this.mana = Math.max(this.mana, MANA.start);
     this.purrT = 0; this.critStack = 0; this.castSlot = -1;
+    this.sim.physics.teleport(this.pos);
+  }
+
+  /** Put somewhere else without healing or losing anything. */
+  carry(x: number, z: number) {
+    this.pos.x = x; this.pos.z = z; this.pos.y = this.sim.terrain.heightAt(x, z) + MOVE.skin;
+    copy(this.prev, this.pos); this.vel.x = this.vel.y = this.vel.z = 0;
+    if (this.alive) this.setState('move');
+    this.grounded = true; this.mercyT = Math.max(this.mercyT, 0.8);
     this.sim.physics.teleport(this.pos);
   }
 
@@ -140,7 +154,7 @@ export class Player {
     if (i.swapPressed && this.state === 'move') this.setWeapon(WEAPON_IDS[(WEAPON_IDS.indexOf(this.weapon.id) + 1) % WEAPON_IDS.length]!);
     if (this.purrT > 0 && this.alive) {
       this.purrT -= DT;
-      this.hp = Math.min(HERO.maxHp, this.hp + (MAGIC.purr.heal / MAGIC.purr.time) * DT);
+      this.hp = Math.min(this.maxHp, this.hp + (MAGIC.purr.heal / MAGIC.purr.time) * DT);
       if (this.purrT <= 0) this.sim.emit({ type: 'purrStop', broken: false });
     }
     if (!this.sim.inCombat && this.mana < MANA.restCap) this.mana = Math.min(MANA.restCap, this.mana + MANA.restPerSec * DT);
@@ -154,7 +168,7 @@ export class Player {
       this.comboT += DT;
       if (this.comboT > ATTACK.comboReset) this.nextCombo = 0;
     }
-    if (this.alive && !this.sim.inCombat && this.sinceHurt > HERO.regenDelay) this.hp = Math.min(HERO.maxHp, this.hp + HERO.regenPerSec * DT);
+    if (this.alive && !this.sim.inCombat && this.sinceHurt > this.regenDelay) this.hp = Math.min(this.maxHp, this.hp + HERO.regenPerSec * DT);
 
     this.stateT += DT;
     switch (this.state) {

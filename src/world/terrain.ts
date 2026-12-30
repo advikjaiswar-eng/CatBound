@@ -1,4 +1,5 @@
-import { CAMPS, LANTERN, PROPS, START, WORLD } from '../data/world';
+import { CAMPS, LANTERN, MAP, PROPS, START, WORLD } from '../data/world';
+import { dress, type Dressing } from '../data/regions';
 import { PIECES, ROOM } from '../data/room';
 import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 
@@ -31,23 +32,40 @@ export class Terrain {
   readonly half = WORLD.size / 2;
   readonly heights = new Float32Array(this.n * this.n);
   readonly props: Prop[] = [];
+  /** Scenery of the regions after the meadow. */
+  readonly dressing: Dressing[] = [];
 
   constructor() {
+    const k = MAP?.hills ?? 1, base = (x: number, z: number) => (MAP?.sea ? lerp(rolling(x, z) * k * 0.7 + 1.9, rolling(x, z) * k * 0.28 + MAP.sea.floor, smooth(MAP.sea.shore - 24, MAP.sea.shore + 22, z)) : rolling(x, z) * k);
     const flats = [
-      { x: LANTERN.x, z: LANTERN.z, r: LANTERN.clearRadius * 1.25, h: rolling(LANTERN.x, LANTERN.z) + 0.5 },
-      ...CAMPS.map((c) => ({ x: c.x, z: c.z, r: c.radius, h: rolling(c.x, c.z) })),
+      { x: LANTERN.x, z: LANTERN.z, r: LANTERN.clearRadius * 1.25, h: base(LANTERN.x, LANTERN.z) + 0.5 },
+      ...CAMPS.map((c) => ({ x: c.x, z: c.z, r: c.radius, h: MAP?.sea ? Math.max(0.75, base(c.x, c.z)) : base(c.x, c.z) })),
+      ...(MAP?.flats ?? []).map((f) => ({ x: f.x, z: f.z, r: f.r, h: f.h ?? base(f.x, f.z) })),
     ];
     for (let iz = 0; iz < this.n; iz++) {
       for (let ix = 0; ix < this.n; ix++) {
         const x = ix * this.cell - this.half, z = iz * this.cell - this.half;
-        let h = rolling(x, z);
+        let h = rolling(x, z) * (MAP?.hills ?? 1);
+        // The beach falls away evenly, so the tide line is a line.
+        if (MAP?.sea) h = lerp(h * 0.7 + 1.9, h * 0.28 + MAP.sea.floor, smooth(MAP.sea.shore - 24, MAP.sea.shore + 22, z));
         for (const f of flats) h = lerp(f.h, h, smooth(f.r * 0.6, f.r * 1.7, Math.hypot(x - f.x, z - f.z)));
         const r = Math.hypot(x, z) + (valueNoise(x / 9, z / 9 + 70) - 0.5) * 5;
-        h += smooth(WORLD.rimStart, WORLD.rimEnd, r) * WORLD.rimHeight;
+        h += smooth(WORLD.rimStart, WORLD.rimEnd, r) * WORLD.rimHeight * (MAP?.sea ? 1 - smooth(MAP.sea.shore - 30, MAP.sea.shore + 4, z) : 1);
         this.heights[iz * this.n + ix] = h;
       }
     }
-    this.scatter();
+    if (MAP) this.dress(); else this.scatter();
+  }
+
+  private dress() {
+    for (const d of dress(MAP!.id, this)) {
+      this.dressing.push(d);
+      const s = d.scale ?? 1, c = Math.cos(d.yaw), n = Math.sin(d.yaw);
+      for (const [dx, dz, r, h] of d.solids ?? []) {
+        const x = d.x + (dx * c + dz * n) * s, z = d.z + (dz * c - dx * n) * s;
+        this.props.push({ kind: 'room', x, y: this.heightAt(x, z), z, radius: r * s, height: h * s, scale: s, yaw: d.yaw, tint: 0 });
+      }
+    }
   }
 
   /** Exact height of the rendered/collided triangle under (x, z). */
@@ -76,13 +94,19 @@ export class Terrain {
   pathAt(x: number, z: number): number {
     let p = 1 - smooth(4.5, 7.5, Math.hypot(x - LANTERN.x, z - LANTERN.z) + valueNoise(x, z) * 1.5);
     const lines = [...CAMPS, START];
-    for (const c of lines) {
+    for (const a of lines) {
+      // Every track starts at the lantern.
+      const c = { x: a.x - LANTERN.x, z: a.z - LANTERN.z }, X = x - LANTERN.x, Z = z - LANTERN.z;
       const len2 = c.x * c.x + c.z * c.z;
-      const t = clamp((x * c.x + z * c.z) / len2, 0, 1);
+      const t = clamp((X * c.x + Z * c.z) / len2, 0, 1);
       const wob = Math.sin(t * 9 + c.x) * 2.2 * Math.sin(t * Math.PI);
       const len = Math.sqrt(len2);
-      const px = c.x * t + (c.z / len) * wob, pz = c.z * t - (c.x / len) * wob;
+      const px = LANTERN.x + c.x * t + (c.z / len) * wob, pz = LANTERN.z + c.z * t - (c.x / len) * wob;
       p = Math.max(p, 1 - smooth(0.9, 2.1, Math.hypot(x - px, z - pz) + (valueNoise(x * 0.8, z * 0.8) - 0.5)));
+    }
+    for (const [ax, az, bx, bz] of MAP?.trails ?? []) {
+      const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), t = clamp(((x - ax) * dx + (z - az) * dz) / (l * l), 0, 1), w = Math.sin(t * 7 + ax) * 1.4 * Math.sin(t * Math.PI);
+      p = Math.max(p, 1 - smooth(0.8, 2.1, Math.hypot(x - ax - dx * t - (dz / l) * w, z - az - dz * t + (dx / l) * w) + (valueNoise(x * 0.8, z * 0.8) - 0.5)));
     }
     for (const c of CAMPS) p = Math.max(p, 0.75 * (1 - smooth(c.radius * 0.35, c.radius * 0.7, Math.hypot(x - c.x, z - c.z))));
     return p;

@@ -34,6 +34,10 @@ export class Enemy {
   timeScale = 1;
   /** Position in a multi-hit chain. */
   step = 0;
+  /** Seconds left in the air after Flicker's Lift. */
+  aloft = 0;
+  /** Beaten, kneeling, waiting to be judged. */
+  yielded = false;
 
   private burnT = 0;
   private burnTick = 0;
@@ -55,7 +59,7 @@ export class Enemy {
   constructor(readonly index: number, private readonly sim: Sim) {}
 
   get targetable() { return this.active && this.state !== 'dead'; }
-  get hittable() { return this.targetable && !this.buried; }
+  get hittable() { return this.targetable && !this.buried && !this.yielded; }
   get burning() { return this.burnT > 0; }
   get chilled() { return this.chillT > 0; }
   /** The attack being performed: the opener, or a follow-up in the chain. */
@@ -78,7 +82,7 @@ export class Enemy {
     this.shielded = this.def.shieldDeg > 0;
     this.ticket = false; this.waitT = this.sim.rng.next(); this.cooldown = 0.6;
     this.flinch = 0; this.sinceHit = 10; this.buried = this.frozen = false; this.timeScale = 1; this.step = 0;
-    this.burnT = this.chillT = this.freezeIn = this.evadeCd = 0; this.marker = null;
+    this.burnT = this.chillT = this.freezeIn = this.evadeCd = this.aloft = 0; this.marker = null; this.yielded = false;
     this.orbit = this.sim.rng.next() < 0.5 ? -1 : 1;
     this.pause = this.sim.rng.range(0.5, 2.5);
     this.set(angry ? 'chase' : 'idle');
@@ -119,6 +123,19 @@ export class Enemy {
     this.sim.emit({ type: 'alert', enemy: this.index, pos: { ...this.pos } });
   }
 
+  /** Turned into something that is not in the bestiary, such as a boss. */
+  become(def: EnemyDef) { this.def = def; this.hp = def.hp; this.poise = def.poise; this.shielded = def.shieldDeg > 0; }
+
+  /** Flicker's dust in the eyes: stops an attack before it lands. */
+  dazzle(time: number) { if (this.targetable && !this.yielded) { this.staggerNow(time); this.noticeHero(); } }
+  /** Flicker's Lift. Heavy things only lose their footing. */
+  lift(time: number) {
+    if (!this.hittable) return;
+    const heavy = this.def.mass >= MAGIC.freeze.bigMass;
+    this.staggerNow(heavy ? time * 0.45 : time);
+    if (!heavy) this.aloft = this.liftFor = time;
+  }
+
   grantTicket() { this.ticket = true; this.ticketT = 0; this.waitT = 0; }
 
   breakShield() { this.shielded = false; this.staggerNow(AI.shieldBreakStagger); }
@@ -140,6 +157,19 @@ export class Enemy {
     this.hp -= damage;
     this.sinceHit = 0;
     this.push(kx, kz);
+    const ph = this.def.phase;
+    if (this.hp <= 0 && this.def.yields) {
+      this.hp = 1; this.staggerNow(1e9); this.yielded = true; this.aloft = 0;
+      this.sim.emit({ type: 'yield', enemy: this.index, pos: { ...this.pos } });
+      return false;
+    }
+    if (ph && this.hp > 0 && this.hp <= this.def.hp * ph.at) {
+      this.def = { ...this.def, phase: undefined, ...ph.next };
+      if (ph.reshield) this.shielded = true;
+      this.staggerNow(1.2);
+      this.sim.emit({ type: 'phase', enemy: this.index, pos: { ...this.pos } });
+      return false;
+    }
     if (this.hp <= 0) {
       if (this.marker && this.marker.id === this.markerId && !this.marker.lob) this.marker.active = false;
       this.marker = null;
@@ -187,11 +217,13 @@ export class Enemy {
     this.chillT -= dt;
     if (this.state !== 'dead') this.statuses(dt);
     dt *= this.timeScale;
+    if (this.aloft > 0) this.aloft = Math.max(0, this.aloft - dt);
     this.evadeCd -= dt;
     this.stateT += dt; this.cooldown -= dt; this.flinch -= dt; this.sinceHit += dt;
     if (this.sinceHit > 1.5) this.poise = Math.min(this.def.poise, this.poise + AI.poiseRecover * dt);
     let tx = 0, tz = 0;
-    const p = this.sim.player, d = distXZ(this.pos, p.pos);
+    // Where it believes the hero is. A decoy of dust can make it wrong.
+    const p = this.sim.believed, d = Math.max(1e-3, distXZ(this.pos, p.pos));
     const steer = (x: number, z: number, speed: number) => {
       const l = Math.hypot(x, z);
       if (l > 0.05) { tx = (x / l) * speed; tz = (z / l) * speed; }
@@ -216,7 +248,7 @@ export class Enemy {
           if (distXZ(this.pos, this.home) > 8) { this.hp = Math.min(this.def.hp, this.hp + this.def.hp * 0.4 * dt); break; }
         }
         const sees = d < this.def.aggro && (this.facesPoint(p.pos, 100) || d < this.def.aggro * 0.55);
-        if (p.alive && sees) this.sim.director.alertPack(this);
+        if (p.alive && sees && !this.sim.calm.has(this.def.id)) this.sim.director.alertPack(this);
         break;
       }
       case 'alert':
@@ -308,10 +340,12 @@ export class Enemy {
   }
 
   private readonly home2 = v3();
+  private liftFor = 1;
 
   settle() {
     this.sim.terrain.resolveCircle(this.pos, this.def.radius);
     this.pos.y = this.sim.terrain.heightAt(this.pos.x, this.pos.z);
+    if (this.aloft > 0) this.pos.y += Math.min(1.35, this.aloft * 4, (this.liftFor - this.aloft) * 6);
   }
 
   private face(x: number, z: number, rate: number, dt: number) {
@@ -354,7 +388,7 @@ export class Enemy {
   }
 
   private beginAttack() {
-    const a = this.atk, s = a.shape, p = this.sim.player;
+    const a = this.atk, s = a.shape, p = this.sim.believed;
     const base = { duration: a.telegraph, damage: a.damage, owner: this.index };
     const start = this.sim.telegraphs;
     if (s.kind === 'cone') this.marker = start.start({ ...base, shape: 'cone', pos: this.pos, yaw: this.yaw, radius: s.reach, arc: s.arcDeg });
@@ -392,7 +426,7 @@ export class Director {
 
   alertPack(first: Enemy) {
     for (const e of this.sim.enemies) {
-      if (e.targetable && (e === first || distXZ(e.pos, first.pos) < AI.packAlertRadius)) e.noticeHero();
+      if (e.targetable && (e === first || (distXZ(e.pos, first.pos) < AI.packAlertRadius && !this.sim.calm.has(e.def.id)))) e.noticeHero();
     }
   }
 

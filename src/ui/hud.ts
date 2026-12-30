@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { HERO } from '../data/tuning';
 import { codeName, type Action, type Bindings } from '../data/bindings';
 import { TEXT } from '../data/text';
 import { CAMPS } from '../data/world';
@@ -85,7 +84,7 @@ export class Hud {
 
   update(dt: number, alpha: number, fps: number) {
     const s = this.sim, p = s.player, w = innerWidth, h = innerHeight;
-    if (p.hp !== this.lastHp) { this.lastHp = p.hp; const k = p.hp / HERO.maxHp; this.fill.style.transform = this.ghost.style.transform = `scaleX(${k})`; this.hpText.textContent = String(Math.ceil(p.hp)); }
+    if (p.hp !== this.lastHp) { this.lastHp = p.hp; const k = p.hp / p.maxHp; this.fill.style.transform = this.ghost.style.transform = `scaleX(${k})`; this.hpText.textContent = String(Math.ceil(p.hp)); }
     if (p.mana !== this.lastMana) { this.lastMana = p.mana; this.mana.style.transform = `scaleX(${p.mana / MANA.max})`; }
     this.manaT = Math.max(0, this.manaT - dt * 3); this.manaBox.style.translate = `${Math.sin(this.manaT * 20) * 6 * this.manaT}px`;
     const gk = `${p.weapon.id}|${p.loadout.join()}`; if (gk !== this.gearKey) { this.buildGear(); this.gearKey = gk; }

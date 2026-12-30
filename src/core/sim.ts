@@ -1,5 +1,7 @@
 import { AI, CAMERA, HERO, HIT, LOCK, SIM } from '../data/tuning';
-import { AMBUSH, CAMPS, LANTERN, START, WORLD, type Spawn } from '../data/world';
+import { AMBUSH, CAMPS, LANTERN, MAP, START, WORLD, type CampDef, type Spawn } from '../data/world';
+import type { EnemyId } from '../data/enemies';
+import { Flicker } from '../story/flicker';
 import { Combat } from '../combat/combat';
 import { Magic } from '../combat/magic';
 import { Telegraphs } from '../combat/telegraph';
@@ -8,7 +10,7 @@ import { Player, type Intent } from '../player/player';
 import { Physics } from '../world/physics';
 import { Terrain } from '../world/terrain';
 import type { SimEvent } from './events';
-import { angleDelta, distXZ, Rng, yawOf } from './math';
+import { angleDelta, copy, distXZ, Rng, smooth, v3, yawOf, type V3 } from './math';
 
 export type Objective = 'camps' | 'kindle' | 'ambush' | 'lit';
 const POOL = 56;
@@ -38,17 +40,38 @@ export class Sim {
   private switchT = 0;
   private respawnT = 0;
 
+  /** Flicker, once she has joined. */
+  readonly flicker = new Flicker(this);
+  /** Kinds that will not start a fight here. Set by Ember lanterns. */
+  readonly calm = new Set<EnemyId>();
+  /** Blaze lanterns keep cleared camps empty. */
+  quiet = false;
+  /** Everything that raises weapon and spell damage: Blaze lanterns and Marrow's forge. */
+  power = 1;
+  /** Sea level now, and seconds until it next turns. */
+  sea = -99; tideIn = 0; tideRising = false; private tideT = 0;
+  private soaked = 0; private readonly dry = v3();
+  /** The story decides when the lantern may be lit. The bare simulation decides for itself. */
+  readonly told: boolean;
+  /** The night pack of an Ember region: an extra camp, last in line. */
+  private night: CampDef | null = null; private nightT = 0;
+
   /** The host loop installs this; hit-stop is a real-time effect outside the fixed step. */
   onHitStop: (seconds: number) => void = () => {};
 
-  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[] } = {}) {
+  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[]; told?: boolean; quiet?: boolean } = {}) {
+    this.told = opts.told ?? false;
     this.rng = new Rng(opts.seed ?? 1);
     this.player = new Player(this);
     this.player.spawn(START.x, START.z, START.yaw);
+    this.tickSea(0); copy(this.dry, this.player.pos);
     if (opts.lit) { this.objective = 'lit'; }
+    this.quiet = opts.quiet ?? false;
     if (opts.empty) return;
+    // A Blaze lantern keeps its camps clear, so there is nothing to put back.
+    if (opts.lit && this.quiet) { this.campDone.fill(true); return; }
     CAMPS.forEach((c, i) => { if (!opts.lit && opts.cleared?.includes(c.id)) this.campDone[i] = true; else this.spawnCamp(i); });
-    if (!opts.lit && this.campsLeft === 0) this.objective = 'kindle';
+    if (!opts.lit && !this.told && this.campsLeft === 0) this.objective = 'kindle';
   }
 
   emit(e: SimEvent) { this.events.push(e); }
@@ -60,6 +83,8 @@ export class Sim {
     const e = this.enemies[this.lockTarget];
     return e?.targetable ? e : null;
   }
+  /** What enemies think is the hero: the real one, or a decoy of moth dust. */
+  get believed(): { pos: V3; vel: V3; alive: boolean; state: string } { return this.flicker.decoy ?? this.player; }
   get campsLeft() { return this.campDone.filter((d) => !d).length; }
   get canKindle() {
     return this.objective === 'kindle' && this.player.alive && !this.inCombat && distXZ(this.player.pos, LANTERN) < LANTERN.interactRange;
@@ -86,6 +111,8 @@ export class Sim {
 
     this.updateLock(intent);
     this.player.tick(intent);
+    this.flicker.tick(intent);
+    if (MAP?.sea) this.tickSea(dt);
     this.magic.tick();
     this.combat.tickShots();
     // Enemies first, markers second: a dash has arrived before its damage is tested.
@@ -96,11 +123,62 @@ export class Sim {
     this.calmT = this.enemies.some((e) => e.engaged && distXZ(e.pos, this.player.pos) < 26) ? 0 : this.calmT + dt;
     this.inCombat = this.player.alive && this.calmT < AI.combatLinger;
     this.updateObjective(intent, dt);
+    this.tickNight(dt);
 
     if (!this.player.alive) {
       this.respawnT += dt;
       if (this.respawnT >= HERO.respawnTime) this.respawn();
     }
+  }
+
+  /** The tide goes out, waits, comes in, waits. Standing in deep water carries you back to dry sand. */
+  private tickSea(dt: number) {
+    const s = MAP?.sea; if (!s) return;
+    const len = s.ebb + s.flood + s.turn * 2;
+    this.tideT = (this.tideT + dt) % len;
+    const t = this.tideT, a = s.ebb, b = a + s.turn, c = b + s.flood;
+    // Low water first, so the first thing anyone sees is the way across.
+    this.sea = t < a ? s.low : t < b ? s.low + (s.high - s.low) * smooth(a, b, t) : t < c ? s.high : s.high + (s.low - s.high) * smooth(c, len, t);
+    this.tideRising = t >= a - 1e-6 && t < b;
+    this.tideIn = t < a ? a - t : t < b ? 0 : t < c ? c - t : 0;
+    if (dt <= 0) return;
+    const p = this.player, deep = this.sea - this.terrain.heightAt(p.pos.x, p.pos.z);
+    if (deep < 0.15 && p.grounded && p.alive) copy(this.dry, p.pos);
+    this.soaked = deep > 0.85 && p.pos.y < this.sea - 0.5 && p.alive ? this.soaked + dt : 0;
+    if (this.soaked > 0.35) {
+      this.soaked = 0;
+      this.emit({ type: 'swept', pos: { ...p.pos } });
+      // Dry when last stood on is not always dry now.
+      let { x, z } = this.dry;
+      for (let k = 0; k < 80 && this.terrain.heightAt(x, z) < this.sea + 0.2; k++) z -= 1;
+      p.carry(x, z);
+      this.lockTarget = -1;
+    }
+  }
+  /** Seconds of the tide cycle, for tests and for arriving at a kind moment. */
+  setTide(t: number) { this.tideT = t; this.tickSea(0); }
+
+  // --- things the story asks for ------------------------------------------
+
+  /** Something hostile that belongs to no camp. */
+  spawnFoes(list: readonly Spawn[], x: number, z: number) {
+    for (const s of list) { const e = this.spawn(s, x, z, -1, true); if (e) this.emit({ type: 'enemySpawn', pos: { ...e.pos } }); }
+  }
+  get strays() { let n = 0; for (const e of this.enemies) if (e.targetable && !e.yielded && e.camp < 0) n++; return n; }
+  dismissStrays() { for (const e of this.enemies) if (e.camp < 0) e.active = false; this.telegraphs.clear(); }
+  /** Let the lantern be lit. */
+  allowKindle() { if (this.objective === 'camps') { this.objective = 'kindle'; this.emit({ type: 'lanternReady' }); } }
+  /** The hollow things that walk an Ember region after dark. */
+  setNight(c: CampDef | null) {
+    if (this.night?.id === c?.id) return;
+    this.night = c; this.nightT = 0;
+    for (const e of this.enemies) if (e.camp === 90) e.active = false;
+  }
+  private tickNight(dt: number) {
+    const c = this.night; if (!c || this.objective !== 'lit') return;
+    if (this.enemies.some((e) => e.targetable && e.camp === 90)) { this.nightT = 0; return; }
+    this.nightT -= dt;
+    if (this.nightT <= 0 && distXZ(this.player.pos, c) > 24) { this.nightT = WORLD.campRespawn; for (const s of c.spawns) this.spawn(s, c.x, c.z, 90); }
   }
 
   private respawn() {
@@ -119,6 +197,7 @@ export class Sim {
       for (const e of this.enemies) if (e.camp === i) e.active = false;
       this.spawnCamp(i);
     });
+    this.flicker.reset(); this.soaked = 0;
     this.player.spawn(START.x, START.z, START.yaw);
     this.emit({ type: 'respawn', pos: { ...this.player.pos } });
   }
@@ -130,10 +209,10 @@ export class Sim {
         this.campDone[i] = true;
         if (this.objective === 'camps') {
           this.emit({ type: 'campCleared', index: i });
-          if (this.campsLeft === 0) { this.objective = 'kindle'; this.emit({ type: 'lanternReady' }); }
+          if (this.campsLeft === 0 && !this.told) { this.objective = 'kindle'; this.emit({ type: 'lanternReady' }); }
         }
       }
-      if (this.objective !== 'lit') return;
+      if (this.objective !== 'lit' || this.quiet) return;
       this.campTimer[i]! += dt;
       if (this.campTimer[i]! > WORLD.campRespawn && distXZ(this.player.pos, c) > WORLD.campRespawnDistance) this.spawnCamp(i);
     });

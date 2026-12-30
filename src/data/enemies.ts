@@ -52,6 +52,12 @@ export interface EnemyDef {
   /** Chance to sidestep a nearby swing. */
   evade?: number;
   elite?: boolean;
+  /** Drawn this much bigger. */
+  scale?: number;
+  /** Kneels instead of dying, so the player can decide. */
+  yields?: boolean;
+  /** Below this share of health the fight changes, once. */
+  phase?: { at: number; next: Partial<EnemyDef>; reshield?: boolean };
   color: number;
 }
 

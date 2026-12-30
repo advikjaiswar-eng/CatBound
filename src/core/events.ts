@@ -50,4 +50,14 @@ export type SimEvent =
   | { type: 'burrow'; pos: V3 }
   | { type: 'emerge'; pos: V3 }
   | { type: 'blast'; pos: V3; radius: number }
-  | { type: 'evade'; pos: V3 };
+  | { type: 'evade'; pos: V3 }
+  /** A boss changes its mind about how to fight, or kneels. */
+  | { type: 'phase'; enemy: number; pos: V3 }
+  | { type: 'yield'; enemy: number; pos: V3 }
+  /** Flicker's three commands, and the decoy her dust leaves behind. */
+  | { type: 'dazzle'; pos: V3; radius: number }
+  | { type: 'veil'; pos: V3 }
+  | { type: 'decoy'; pos: V3; yaw: number }
+  | { type: 'lift'; pos: V3; radius: number }
+  | { type: 'swept'; pos: V3 }
+  | { type: 'petals'; pos: V3; amount: number };

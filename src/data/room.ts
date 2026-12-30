@@ -1,10 +1,13 @@
 import { clamp } from '../core/math';
+import { MAP } from './world';
 
 /** Kettle Rise. Everything here was put down by hand; nothing in this room is scattered. */
 export const ROOM = { x: 6, z: 60, full: 28, fade: 41 } as const;
 
 /** 1 in the room, 0 in the untouched meadow. */
 export function roomAt(x: number, z: number): number {
+  // Every region after the meadow is built with Kettle Rise's materials throughout.
+  if (MAP) return 1;
   const t = clamp((ROOM.fade - Math.hypot(x - ROOM.x, z - ROOM.z)) / (ROOM.fade - ROOM.full), 0, 1);
   return t * t * (3 - 2 * t);
 }

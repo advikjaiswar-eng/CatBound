@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { MOVE, SIM } from '../data/tuning';
-import { LANTERN } from '../data/world';
+import { LANTERN, MAP } from '../data/world';
 import { DEG, v3, type V3 } from '../core/math';
 import type { Terrain } from './terrain';
 
@@ -35,7 +35,7 @@ export class Physics {
       // Trunks and posts are thin, so the camera ignores them and they dissolve instead.
       const d = p.kind === 'yarn'
         ? RAPIER.ColliderDesc.ball(p.radius).setTranslation(p.x, p.y + p.radius * 0.7, p.z).setCollisionGroups(all)
-        : RAPIER.ColliderDesc.cylinder(p.height / 2 + 0.5, p.radius).setTranslation(p.x, p.y + p.height / 2 - 0.5, p.z).setCollisionGroups(solidOnly);
+        : RAPIER.ColliderDesc.cylinder(p.height / 2 + 0.5, p.radius).setTranslation(p.x, p.y + p.height / 2 - 0.5, p.z).setCollisionGroups(MAP && p.radius > 1.05 && p.height > 2 ? all : solidOnly);
       world.createCollider(d);
     }
     const ly = terrain.heightAt(LANTERN.x, LANTERN.z);

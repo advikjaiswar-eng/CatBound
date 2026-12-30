@@ -1,0 +1,135 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { BOSSES, EARS, mapOf, placeOf, RAFTERS } from '../src/data/regions';
+import { LANTERN, REGION_IDS, setMap, type RegionId } from '../src/data/world';
+import { Sim } from '../src/core/sim';
+import { SIM } from '../src/data/tuning';
+import { idleIntent, type Intent } from '../src/player/player';
+import { initPhysics } from '../src/world/physics';
+import { freshSave, parseSave } from '../src/save/save';
+import { CHOOSE, CHOSEN, IDLE, JOBS, STEPS, type Beat } from '../src/story/script';
+import { Story } from '../src/story/story';
+import { freshStory, hasteOf, parseStory, powerOf, priceOf, type StoryState } from '../src/story/state';
+import { playStory, route } from './bot';
+
+beforeAll(() => initPhysics());
+afterEach(() => setMap(null));
+
+const open = (r: RegionId, s = freshStory(), o: { empty?: boolean } = {}) => {
+  s.region = r; setMap(mapOf(r));
+  const barks: string[] = [], sim = new Sim({ seed: 4, told: true, lit: Story.litIn(s, r), quiet: s.lanterns[r]?.now === 'blaze', ...o });
+  const story = new Story(s, sim, { save: () => {}, travel: () => {}, bark: (_, t) => barks.push(t) });
+  const run = (secs: number, i: Partial<Intent> = {}, each?: () => boolean | void) => { for (let k = 0; k < secs / SIM.step; k++) { if (!story.talk) sim.tick({ ...idleIntent(), ...i }); for (const e of sim.events) story.handle(e); sim.events.length = 0; story.tick({ ...idleIntent(), ...i }); if (each?.()) return; } };
+  const read = () => { for (let k = 0; story.talk && k < 200; k++) { story.talk.age = 1; const o2 = story.talk.options; const none = o2?.findIndex((q) => q.act === 'none') ?? -1; story.advance(true, 0, o2 ? Math.max(0, none) : -1); } };
+  return { s, sim, story, run, read, barks };
+};
+
+describe('every place can be reached', () => {
+  for (const r of REGION_IDS) it(r, () => {
+    setMap(mapOf(r)); const sim = new Sim({ empty: true, told: true }), t = sim.terrain, d = placeOf(r), from = sim.player.pos, miss: string[] = [];
+    const want: [string, { x: number; z: number }, number][] = [['lantern', LANTERN, 3.3], ...d.npcs.map((n) => [n.id, n, 2.2] as [string, { x: number; z: number }, number]), ...d.spots.map((n) => [n.id, n, 1.8] as [string, { x: number; z: number }, number]), ...d.gates.map((n) => [n.to, n, 4] as [string, { x: number; z: number }, number])];
+    if (r === 'amberwood') RAFTERS.forEach(([x, z], i) => want.push([`rafter${i}`, { x, z }, 2.6]));
+    if (r === 'hollows') EARS.forEach((e) => want.push([e.id, e, 4]));
+    for (const q of STEPS[r]) if ('x' in q) want.push([q.id, q, 2]);
+    for (const c of mapOf(r)?.camps ?? []) for (const [i, e] of [...c.spawns].entries()) want.push([`${c.id}${i}`, { x: c.x + e.x, z: c.z + e.z }, 2.2]);
+    for (const [name, at, slack] of want) if (!route(t, from, at, slack)) miss.push(name);
+    expect(miss).toEqual([]); sim.dispose();
+  });
+});
+
+it('every line can be spoken, every job can be given, and nothing refers to something missing', () => {
+  const words: string[] = [], check = (b: readonly Beat[]) => { for (const q of b) if (Array.isArray(q)) { expect(q[1].length).toBeGreaterThan(0); expect(q[1].length).toBeLessThan(230); words.push(q[1]); } else if ('ask' in q) { expect(q.ask.length).toBeGreaterThan(1); expect(q.ask.length).toBeLessThan(6); for (const o of q.ask) { words.push(o.label, o.note ?? ''); check(o.then ?? []); } } };
+  const states: StoryState[] = [freshStory()]; for (const f of ['blaze', 'ember'] as const) { const s = freshStory(); for (const r of REGION_IDS) s.lanterns[r] = { now: f, first: f }; for (const k of ['joined', 'stood', 'sat', 'spoke', 'silent', 'sable-spared', 'gave-pages', 'ship-gone']) s.flags[k] = true; states.push(s); }
+  for (const s of states) for (const r of REGION_IDS) {
+    s.region = r; const d = placeOf(r), spot = new Set(d.spots.map((p) => p.id)), who = new Set(d.npcs.map((n) => n.id));
+    check(CHOOSE(s)); for (const f of ['blaze', 'ember'] as const) { check(CHOSEN[f](s)); const j = JOBS[r][f]; check(j.ask); check(j.wait); check(j.done); for (const i of j.spots) expect(spot.has(i), i).toBe(true); s.lanterns[r] = { now: f, first: f }; expect(d.npcs.some((n) => n.id === j.npc && (!n.when || n.when(s))), `${r} ${f} ${j.npc}`).toBe(true); }
+    for (const n of d.npcs) check(IDLE[n.id](s));
+    for (const q of STEPS[r]) {
+      if (q.do === 'scene' || q.do === 'chase') check(q.scene(s));
+      if (q.do === 'boss') { check(q.before(s)); check(q.after(s)); expect(BOSSES[q.boss]).toBeDefined(); }
+      if (q.do === 'talk') for (const n of q.npcs) { expect(who.has(n)).toBe(true); check(q.scenes[n]!(s)); }
+      if (q.do === 'take') for (const i of q.spots) { expect(spot.has(i)).toBe(true); check(q.scenes[i]!(s)); }
+      if (q.do === 'listen') for (const e of EARS) check(q.scenes[e.id]!(s));
+      if (q.do === 'camps' && r !== 'meadow') for (const c of q.camps) expect(mapOf(r)!.camps.some((k) => k.id === c)).toBe(true);
+    }
+  }
+  const all = words.join(' ').toLowerCase();
+  for (const bad of ['ancient evil', 'echoes', 'shattered realm', 'forgotten', 'whispers', 'destiny']) expect(all).not.toContain(bad);
+});
+
+it('saves from before the story still load', () => {
+  const old = (lit: boolean, camps: string[]) => { const { story: _, ...o } = freshSave(); o.progress = { lanternLit: lit, camps }; return parseSave(JSON.stringify(o)); };
+  const a = old(true, ['lint']); expect(STEPS.meadow[a.story.step.meadow]!.do).toBe('choose'); expect(a.progress.lanternLit).toBe(true);
+  const b = old(false, ['lint', 'warren']); expect(b.story.step.meadow).toBe(0); expect(b.story.camps.meadow).toEqual(['lint', 'warren']);
+  // Old d-pad movement gives way to Flicker; a chosen key does not.
+  const o = JSON.parse(JSON.stringify(freshSave())); delete o.story; for (const k of ['dazzle', 'veil', 'lift']) delete o.bindings[k]; o.bindings.forward.pad = 'Pad12'; o.bindings.jump.kb = 'Digit1';
+  const c = parseSave(JSON.stringify(o)); expect(c.bindings.forward.pad).toBe(''); expect(c.bindings.dazzle).toEqual({ kb: '', pad: 'Pad12' });
+  for (const bad of [null, 5, [], { region: 'moon', step: { meadow: -4, hollows: 'x' }, petals: 1e99, upgrades: { edge: 99 }, lanterns: { meadow: { now: 'dark' } }, taken: [1, 'a', 'a'] }]) { const s = parseStory(bad); expect(s.region).toBe('meadow'); expect(s.upgrades.edge).toBeLessThanOrEqual(3); expect(s.lanterns).toEqual({}); }
+});
+
+it('an old save with the lantern lit is asked about the shutters and can go on', () => {
+  const s = freshStory(); s.step.meadow = STEPS.meadow.findIndex((q) => q.do === 'choose');
+  const r = playStory(7, { flame: () => 'ember', until: (q) => q.region === 'amberwood', minutes: 8 }, s);
+  expect(r.s.region).toBe('amberwood'); expect(r.s.lanterns.meadow).toEqual({ now: 'ember', first: 'ember' });
+});
+
+it('both lantern settings are worth having, and neither makes fights trivial', () => {
+  const s = freshStory(), b = freshStory(); for (const r of REGION_IDS) { s.lanterns[r] = { now: 'ember', first: 'ember' }; b.lanterns[r] = { now: 'blaze', first: 'blaze' }; }
+  expect(powerOf(b)).toBeGreaterThan(1.08); expect(powerOf(b)).toBeLessThan(1.16); expect(powerOf(s)).toBe(1);
+  expect(hasteOf(s)).toBeLessThan(0.8); expect(hasteOf(b)).toBeGreaterThan(1.05); expect(priceOf(b, 'edge')).toBeLessThan(priceOf(s, 'edge')); expect(priceOf(s, 'pouch')).toBeLessThan(priceOf(b, 'pouch'));
+});
+
+it('changing a lantern changes the place, and the first choice is remembered', () => {
+  const s = freshStory(); s.step.meadow = 99; s.flags.joined = true; s.lanterns.meadow = { now: 'blaze', first: 'blaze' };
+  const g = open('meadow', s); expect(g.sim.quiet).toBe(true); expect(g.story.npcs.some((n) => n.id === 'moss')).toBe(false);
+  g.story.setFlame('ember');
+  expect(s.lanterns.meadow).toEqual({ now: 'ember', first: 'blaze' }); expect(g.sim.quiet).toBe(false); expect(g.sim.calm.has('dartmoth')).toBe(true); expect(g.story.npcs.some((n) => n.id === 'moss')).toBe(true); expect(g.story.spots.map((p) => p.id)).toContain('m-cache');
+  g.run(1); expect(g.sim.enemies.some((e) => e.active && e.camp === 90)).toBe(true);
+});
+
+it('moths near an Ember lantern leave the hero alone until they are hit', () => {
+  const s = freshStory(); s.step.meadow = 99; s.lanterns.meadow = { now: 'ember', first: 'ember' };
+  const g = open('meadow', s, { empty: true }), e = g.sim.spawn({ type: 'dartmoth', x: 0, z: -11 })!, f = g.sim.spawn({ type: 'dartmoth', x: 3, z: -11 })!;
+  g.run(5); expect(e.engaged).toBe(false); expect(g.sim.player.hp).toBe(g.sim.player.maxHp);
+  e.takeHit(1, 0, 0, 1); g.run(0.2); expect(e.engaged).toBe(true); expect(f.engaged).toBe(false);
+});
+
+describe('Flicker', () => {
+  const fight = () => { const s = freshStory(); s.step.meadow = 99; s.lanterns.meadow = { now: 'blaze', first: 'blaze' }; for (const k of ['joined', 'veil', 'lift']) s.flags[k] = true; const g = open('meadow', s, { empty: true }); g.run(1.2); return g; };
+  it('does nothing before she joins', () => { const g = open('meadow', freshStory(), { empty: true }); g.sim.spawn({ type: 'fluffmite', x: 0, z: -12 }); g.sim.tick({ ...idleIntent(), command: 0 }); expect(g.sim.events.some((e) => e.type === 'dazzle')).toBe(false); });
+  it('Dazzle stops an attack that has started', () => {
+    const g = fight(), e = g.sim.spawn({ type: 'dustbunny', x: 0, z: -13 }, 0, 0, -1, true)!; let wound = false;
+    g.run(6, {}, () => (wound = g.sim.telegraphs.pool.some((m) => m.active))); expect(wound).toBe(true);
+    g.sim.tick({ ...idleIntent(), command: 0 }); g.sim.tick(idleIntent());
+    expect(g.sim.telegraphs.pool.some((m) => m.active)).toBe(false); expect(e.active).toBe(true); expect(g.sim.flicker.cooldown.dazzle).toBeGreaterThan(5);
+  });
+  it('Dust Veil leaves a decoy that enemies go for', () => {
+    const g = fight(); g.sim.tick({ ...idleIntent(), command: 1 }); g.sim.tick({ ...idleIntent(), dodgePressed: true, moveZ: -1 }); g.sim.tick(idleIntent());
+    expect(g.sim.flicker.decoy).not.toBeNull(); expect(g.sim.believed).not.toBe(g.sim.player); g.run(3); expect(g.sim.believed).toBe(g.sim.player);
+  });
+  it('Lift raises light enemies and brings them down again', () => {
+    const g = fight(), e = g.sim.spawn({ type: 'fluffmite', x: 0, z: -12 }, 0, 0, -1, true)!; g.sim.tick({ ...idleIntent(), command: 2 }); let top = 0; g.run(1, {}, () => { top = Math.max(top, e.pos.y - g.sim.terrain.heightAt(e.pos.x, e.pos.z)); });
+    expect(top).toBeGreaterThan(0.8); g.run(2); expect(e.pos.y - g.sim.terrain.heightAt(e.pos.x, e.pos.z)).toBeLessThan(0.1);
+  });
+});
+
+it('the sea carries the hero back to dry sand without hurting them', () => {
+  const g = open('lowtide', freshStory(), { empty: true }), p = g.sim.player; g.read(); g.sim.setTide(75);
+  p.carry(0, 4); g.sim.tick(idleIntent()); p.carry(-30, 40); let swept = false; for (let k = 0; k < 120; k++) { g.sim.tick(idleIntent()); swept ||= g.sim.events.some((e) => e.type === 'swept'); g.sim.events.length = 0; }
+  expect(swept).toBe(true); expect(g.sim.terrain.heightAt(p.pos.x, p.pos.z)).toBeGreaterThan(g.sim.sea - 0.5); expect(p.hp).toBe(p.maxHp);
+});
+
+it('losing to a boss restarts the fight, not the conversation', () => {
+  const s = freshStory(); s.step.hollows = STEPS.hollows.findIndex((q) => q.do === 'boss'); s.flags.joined = true;
+  const g = open('hollows', s, { empty: true }); g.sim.player.carry(0, 44); g.run(0.3); expect(g.story.talk).not.toBeNull(); g.read(); expect(g.story.bossEnemy?.def.name).toContain('Sable');
+  const pl = g.sim.player as unknown as { hp: number; mercyT: number };
+  pl.hp = 1; pl.mercyT = 0; g.run(60, {}, () => !g.sim.player.alive); expect(g.sim.player.alive).toBe(false);
+  g.run(8, {}, () => g.sim.player.alive); expect(g.story.bossEnemy).toBeNull(); g.run(5);
+  g.sim.player.carry(0, 44); g.run(0.3); expect(g.story.talk).toBeNull(); expect(g.story.bossEnemy).not.toBeNull();
+});
+
+it('Marrow takes petals and sharpens the blade', () => {
+  const s = freshStory(); s.step.meadow = 99; s.petals = 30; s.lanterns.meadow = { now: 'blaze', first: 'blaze' };
+  const g = open('meadow', s, { empty: true }), n = g.story.npcs.find((q) => q.id === 'marrow')!; g.sim.player.carry(n.x, n.z + 1.6); g.run(1.2); g.run(0.02, { interactPressed: true });
+  const before = g.sim.power, cost = priceOf(s, 'edge'); for (let k = 0; k < 30 && g.story.talk; k++) { g.story.talk.age = 1; const o = g.story.talk.options; const want = o ? ['shop:marrow', 'buy:edge', 'none'].map((a) => (s.upgrades.edge && a !== 'none' ? -1 : o.findIndex((q) => q.act === a))).find((i) => i >= 0) ?? 0 : -1; g.story.advance(true, 0, want); }
+  expect(s.upgrades.edge).toBe(1); expect(s.petals).toBe(30 - cost); expect(g.sim.power).toBeGreaterThan(before);
+});

@@ -1,6 +1,8 @@
 import { DEFAULT_LOADOUT, SPELL_IDS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
-import { CAMPS } from '../data/world';
+import { MEADOW_CAMPS as CAMPS } from '../data/world';
+import { freshStory, parseStory, type StoryState } from '../story/state';
+import { STEPS } from '../story/script';
 import { ACTIONS, DEFAULT_BINDINGS, type Bindings } from '../data/bindings';
 
 export interface Settings {
@@ -8,14 +10,14 @@ export interface Settings {
   master: number; sfx: number; music: number;
   quality: 'high' | 'low'; damageNumbers: boolean;
 }
-export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean; camps: string[] }; gear: { weapon: WeaponId; spells: Loadout } }
+export interface SaveData { version: 1; settings: Settings; bindings: Bindings; progress: { lanternLit: boolean; camps: string[] }; gear: { weapon: WeaponId; spells: Loadout }; story: StoryState }
 
 export const DEFAULT_SETTINGS: Settings = {
   shake: 1, sensitivity: 1, invertY: false, master: 0.8, sfx: 0.9, music: 0.5, quality: 'high', damageNumbers: true,
 };
 const KEY = 'whiskerbound.save';
 export const freshSave = (): SaveData => ({
-  version: 1, settings: { ...DEFAULT_SETTINGS }, bindings: structuredClone(DEFAULT_BINDINGS), progress: { lanternLit: false, camps: [] }, gear: { weapon: 'sword', spells: [...DEFAULT_LOADOUT] },
+  version: 1, settings: { ...DEFAULT_SETTINGS }, bindings: structuredClone(DEFAULT_BINDINGS), progress: { lanternLit: false, camps: [] }, gear: { weapon: 'sword', spells: [...DEFAULT_LOADOUT] }, story: freshStory(),
 });
 
 /** Accepts anything; keeps only fields that are the right type and in range. */
@@ -24,7 +26,7 @@ export function parseSave(raw: string | null): SaveData {
   let data: unknown;
   try { data = JSON.parse(raw ?? ''); } catch { return out; }
   if (typeof data !== 'object' || data === null || (data as { version?: unknown }).version !== 1) return out;
-  const d = data as { settings?: Record<string, unknown>; bindings?: Record<string, { kb?: unknown; pad?: unknown }>; progress?: { lanternLit?: unknown; camps?: unknown }; gear?: { weapon?: unknown; spells?: unknown } };
+  const d = data as { settings?: Record<string, unknown>; bindings?: Record<string, { kb?: unknown; pad?: unknown }>; progress?: { lanternLit?: unknown; camps?: unknown }; gear?: { weapon?: unknown; spells?: unknown }; story?: unknown };
   const s = d.settings ?? {}, to = out.settings;
   const num = (k: 'shake' | 'sensitivity' | 'master' | 'sfx' | 'music', lo: number, hi: number) => {
     const v = s[k];
@@ -39,6 +41,8 @@ export function parseSave(raw: string | null): SaveData {
     if (typeof b?.kb === 'string' && b.kb) out.bindings[a].kb = b.kb;
     if (typeof b?.pad === 'string' && /^Pad\d+$/.test(b.pad)) out.bindings[a].pad = b.pad;
   }
+  // The d-pad used to repeat the left stick. Saves from then give it up to Flicker, unless it was rebound.
+  if (d.bindings && !d.bindings.dazzle) for (const [a, was] of [['forward', 'Pad12'], ['back', 'Pad13'], ['left', 'Pad14'], ['right', 'Pad15']] as const) if (out.bindings[a].pad === was) out.bindings[a].pad = '';
   // Actions added since this save was made must not steal a key the player already chose.
   if (d.bindings) for (const a of ACTIONS) {
     if (d.bindings[a]) continue;
@@ -49,6 +53,9 @@ export function parseSave(raw: string | null): SaveData {
   if (Array.isArray(g?.spells) && g.spells.length === 4 && new Set(g.spells).size === 4 && g.spells.every((q) => SPELL_IDS.includes(q as SpellId))) out.gear.spells = [...g.spells] as Loadout;
   if (Array.isArray(d.progress?.camps)) out.progress.camps = CAMPS.map((c) => c.id).filter((id) => (d.progress!.camps as unknown[]).includes(id));
   out.progress.lanternLit = d.progress?.lanternLit === true;
+  out.story = parseStory(d.story);
+  // A save from before the story keeps its camps. If the lantern was already lit, it picks up at the shutters.
+  if (!d.story) { out.story.camps.meadow = [...out.progress.camps]; if (out.progress.lanternLit) out.story.step.meadow = STEPS.meadow.findIndex((q) => q.do === 'choose'); }
   return out;
 }
 

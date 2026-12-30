@@ -1,5 +1,5 @@
 export const ACTIONS = ['forward', 'back', 'left', 'right', 'attack', 'jump', 'dodge', 'lock', 'interact',
-  'spell1', 'spell2', 'spell3', 'spell4', 'swap', 'loadout', 'pause'] as const;
+  'spell1', 'spell2', 'spell3', 'spell4', 'swap', 'dazzle', 'veil', 'lift', 'loadout', 'pause'] as const;
 export type Action = (typeof ACTIONS)[number];
 /** `kb` holds a KeyboardEvent.code or MouseN; `pad` holds a standard-mapping PadN. */
 export type Bindings = Record<Action, { kb: string; pad: string }>;
@@ -8,17 +8,18 @@ export const ACTION_LABELS: Record<Action, string> = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right',
   attack: 'Attack (hold to charge)', jump: 'Jump', dodge: 'Dodge (hold to gallop)',
   lock: 'Lock on', interact: 'Interact', spell1: 'Spell 1', spell2: 'Spell 2', spell3: 'Spell 3', spell4: 'Spell 4',
-  swap: 'Next weapon', loadout: 'Weapons and spells', pause: 'Pause',
+  swap: 'Next weapon', dazzle: 'Flicker: Dazzle', veil: 'Flicker: Dust Veil', lift: 'Flicker: Lift', loadout: 'Weapons and spells', pause: 'Pause',
 };
 
-/** Movement on a pad is always the left stick; the d-pad is a fallback. */
+/** Movement on a pad is always the left stick. The d-pad belongs to Flicker. */
 export const DEFAULT_BINDINGS: Bindings = {
-  forward: { kb: 'KeyW', pad: 'Pad12' }, back: { kb: 'KeyS', pad: 'Pad13' },
-  left: { kb: 'KeyA', pad: 'Pad14' }, right: { kb: 'KeyD', pad: 'Pad15' },
+  forward: { kb: 'KeyW', pad: '' }, back: { kb: 'KeyS', pad: '' },
+  left: { kb: 'KeyA', pad: '' }, right: { kb: 'KeyD', pad: '' },
   attack: { kb: 'Mouse0', pad: 'Pad2' }, jump: { kb: 'Space', pad: 'Pad0' },
   dodge: { kb: 'ShiftLeft', pad: 'Pad1' }, lock: { kb: 'Tab', pad: 'Pad11' },
   interact: { kb: 'KeyC', pad: 'Pad3' }, pause: { kb: 'Escape', pad: 'Pad9' },
   spell1: { kb: 'KeyQ', pad: 'Pad4' }, spell2: { kb: 'KeyE', pad: 'Pad5' }, spell3: { kb: 'KeyR', pad: 'Pad6' }, spell4: { kb: 'KeyF', pad: 'Pad7' },
+  dazzle: { kb: 'Digit1', pad: 'Pad12' }, veil: { kb: 'Digit2', pad: 'Pad14' }, lift: { kb: 'Digit3', pad: 'Pad15' },
   swap: { kb: 'KeyX', pad: 'Pad10' }, loadout: { kb: 'KeyI', pad: 'Pad8' },
 };
 

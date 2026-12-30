@@ -18,6 +18,8 @@ export class Input {
   lookX = 0; lookY = 0;
   device: 'kb' | 'pad' = 'kb';
   playing = false;
+  /** A conversation is open: buttons turn pages instead of swinging swords. */
+  talking = false; readonly talk = { go: false, move: 0, pick: -1 }; private talkArmed = true;
   onPause: () => void = () => {};
   onLoadout: () => void = () => {};
   onDevice: () => void = () => {};
@@ -117,6 +119,15 @@ export class Input {
     this.menuPressed = { any: new Set(padDown) };
     if (wasPressed('pause')) { this.pressed.clear(); this.onPause(); return; }
     if (wasPressed('loadout')) { this.pressed.clear(); this.onLoadout(); return; }
+    if (this.talking) {
+      const hit = (...c: string[]) => c.some((k) => this.pressed.has(k) || padDown.has(k));
+      const up = ly < -0.6 || hit('KeyW', 'ArrowUp', 'Pad12'), down = ly > 0.6 || hit('KeyS', 'ArrowDown', 'Pad13');
+      this.talk.move = (up || down) && this.talkArmed ? (down ? 1 : -1) : 0;
+      this.talkArmed = Math.abs(ly) < 0.3;
+      this.talk.pick = [1, 2, 3, 4, 5].findIndex((n) => hit(`Digit${n}`));
+      this.talk.go = hit('Space', 'Enter', 'Mouse0', 'Pad0', 'Pad2') || wasPressed('interact');
+      this.pressed.clear(); this.mx = this.my = this.lookX = this.lookY = 0; Object.assign(this.intent, idleIntent()); return;
+    }
     if (!this.playing) { this.pressed.clear(); this.mx = this.my = 0; return; }
 
     let x = lx + Number(isHeld('right')) - Number(isHeld('left'));
@@ -133,6 +144,7 @@ export class Input {
     i.lockPressed ||= wasPressed('lock');
     i.swapPressed ||= wasPressed('swap');
     (['spell1', 'spell2', 'spell3', 'spell4'] as const).forEach((a, k) => { if (wasPressed(a)) i.castSlot = k; });
+    (['dazzle', 'veil', 'lift'] as const).forEach((a, k) => { if (wasPressed(a)) i.command = k; });
     this.pressed.clear();
 
     if (this.freeLook && !this.locked) {
@@ -160,7 +172,7 @@ export class Input {
   consumeEdges() {
     const i = this.intent;
     i.attackPressed = i.jumpPressed = i.dodgePressed = i.interactPressed = i.lockPressed = i.swapPressed = false;
-    i.castSlot = -1;
+    i.castSlot = i.command = -1;
     i.lockSwitch = 0;
   }
 }
