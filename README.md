@@ -94,9 +94,13 @@ The new combat lives in `src/duel/` and on its own page, `combat.html`. The stor
 - `pose.ts` holds one set of poses that both the fight and the picture read, `duel.ts` the fight itself, `wick.ts` and `keeper.ts` every number.
 - `director.ts` picks his next move from distance, what he did lately and what the player keeps doing. It never sees a button press. `snuffer.ts` and `body.ts` hold his poses for each move.
 - `settings.ts` is the controls page and the tap-to-the-beat test.
+- `arms.ts` holds the four weapons: sword, claws, hammer and staff. All four parry on the same frames for the same reward, and a test holds them to it.
+- `powers.ts` holds the story's six spells and Flicker's three tricks. Frost Paw and Gale Tail wait longer here than in the story, and hits give less mana, because one man alone is hit far more often. `props.ts` draws what they leave in the air.
+- Healing: three cups of 40, which he can punish, and Healing Purr, which a hit breaks.
+- Known shortcuts: the running, rolling, falling and vaulting swings share one set of body motions between the weapons, at different speeds, and so does the staff's riposte. The scarf hook waits for his second form, which has something to hook.
 - `node tools/bots/run.mjs [fights] [names]` plays the balance bots and prints the table. `tools/bots/minds.ts` says how each one plays; the human ones are guesses, not measurements.
 - `tests/duel.test.ts` checks parry windows, cancels, equal results at 30, 60 and 144 frames a second, button mashing, the director's limits and every attack's answer.
-- `node tools/audit/duel.cjs measure | keys | page | sheet <move> <out.jpg>` looks at the drawn result.
+- `node tools/audit/duel.cjs measure | keys | kit | page | sheet <move> <out.jpg>` looks at the drawn result.
 
 The fight stands in the Court of the First Lantern. Nothing in this list can change a hit: the picture only listens to the fight.
 

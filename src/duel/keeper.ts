@@ -7,7 +7,7 @@ export const KEEPER = {
   /** Radians a frame while he may still turn, and how long before contact he stops. */ turn: 0.1, commit: 8,
   /** Where he likes the head of the pole to land, and how far he will back off to get it there. */ spacing: 2.45, give: 0.95,
   /** After a blow that leads on, frames until the next move starts. */ follow: 9,
-  /** What a cut is worth in a wind-up, and when he is only standing there with the pole between you. */ guarded: 0.4, braced: 0.15,
+  /** What a cut is worth in a wind-up, and when he is only standing there with the pole between you. */ guarded: 0.4, braced: 0.15, /** A strike from over his head while his string is still going on. The pole is no use up there, but he has not lost his feet. */ over: 0.4, /** Radians off his nose from which nothing is in the way. */ behind: 1.92,
   /** This many cuts outside an opening, and he answers. They are forgotten after `calm` frames. */ greed: 3, calm: 150, /** And for this long after his answer he keeps the pole between you, so cuts only graze him. */ wary: 240,
   /** Left alone this long, what has been scorched starts to heal, this much a frame. */ mend: 180, heal: 0.25,
 } as const;

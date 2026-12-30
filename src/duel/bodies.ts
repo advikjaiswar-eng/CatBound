@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { assets, node } from '../assets/registry';
 import { personalise } from '../assets/materials';
 import { craft, fur, furMesh, LAYER, type CraftMaterial, type CraftOptions } from '../assets/craft';
@@ -6,6 +7,7 @@ import { Shape } from '../assets/shape';
 import { softDisc } from '../assets/soft';
 import { angleDelta, clamp, damp, lerp, smooth } from '../core/math';
 import { stirAt, wind } from './air';
+import { Moth as Flicker } from '../story/actors';
 import { Chain, Ribbon, Tube } from '../player/cloth';
 import { Drape, Tunic } from '../player/drape';
 import { Limb, type LimbLook } from '../player/limb';
@@ -13,7 +15,6 @@ import type { Duel, Keeper, Wick } from './duel';
 import type { Foot } from './feet';
 import { KEEPER } from './keeper';
 import { mix, REST, type Pose } from './pose';
-import { WICK } from './wick';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -43,19 +44,22 @@ abstract class Figure {
     const cb = Math.cos(p.be), sb = Math.sin(p.be), sa = Math.sin(p.ba), ca = Math.cos(p.ba), e = p.edge * Math.PI * 0.5, ce = Math.cos(e), se = Math.sin(e);
     this.dir.set(sa * cb, sb, ca * cb); this.thin.set(-sb * sa * ce + ca * se, cb * ce, -sb * ca * ce - sa * se);
   }
-  protected hold(o: THREE.Object3D) { o.position.copy(this.hand); const y = this.dir, z = this.thin, x = this.c.crossVectors(y, z); o.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z)); }
+  protected hold(o: THREE.Object3D, at = this.hand) { o.position.copy(at); const y = this.dir, z = this.thin, x = this.c.crossVectors(y, z); o.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z)); }
 }
 
 const COAT = new THREE.Color(0x5e6c9c), BAR = new THREE.Color(0x2c3460), LINEN = new THREE.Color(0x2f9c8c), HEM = new THREE.Color(0x1d6b6c), MADDER = new THREE.Color(0xf0822e), MADDER_WORN = new THREE.Color(0xd0601f);
 
+/** How much of a parry's glow each weapon takes. A blade is thin and a hammer is as big as his head, so the same light on both would be a blank white barrel. */
+const HOT: Record<WeaponId, number> = { sword: 1, claws: 0.7, hammer: 0.07, staff: 0.35 };
+
 /** The same cat as in the story, moved by the fight's own poses. */
 export class WickView extends Figure {
-  private readonly n: Record<string, THREE.Object3D>; readonly sword: THREE.Object3D; private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
+  private readonly n: Record<string, THREE.Object3D>; /** All four of his weapons, and the claws' other half. Only what he is holding is drawn. */ readonly arms: Record<WeaponId, THREE.Object3D>; readonly pair: THREE.Object3D; readonly rack = new THREE.Group(); /** Where his left paw is, in the world. */ readonly left = V(); /** The points of the left claw. */ readonly tipL = V(); readonly baseL = V(); get sword() { return this.arms[this.me.arm.id]; } private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
   private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Tunic; private blink = 2; /** White for an instant when struck. */ flash = 0; /** The blade, hot from a parry: 1 for a sharp one. Set `spark`, and it lights on the frame the two are drawn touching. */ private glow = 0; spark = 0; private aged = false;
   constructor(scene: THREE.Scene, private readonly me: Wick) {
-    super(scene, me, 1.25); const model = assets.create('hero'); this.sword = assets.create('sword'); this.fx = [personalise(model, false), personalise(this.sword, false)];
+    super(scene, me, 1.25); const model = assets.create('hero'); this.arms = Object.fromEntries(WEAPON_IDS.map((id) => [id, assets.create(id)])) as Record<WeaponId, THREE.Object3D>; this.pair = assets.create('claws'); this.rack.add(...Object.values(this.arms), this.pair); this.fx = [personalise(model, false), personalise(this.rack, false)];
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)]));
-    model.add(this.sword); this.root.add(model); const keep = (m: CraftMaterial) => { this.mine.push(m); return m; };
+    model.add(this.rack); this.root.add(model); const keep = (m: CraftMaterial) => { this.mine.push(m); return m; };
     const skin = keep(craft({ rest: true })), hair = keep(fur(0.022, 0.4, true)), c = new THREE.Color(), bars = (t: number, k: number) => c.copy(COAT).lerp(BAR, smooth(0.1, 0.6, Math.sin(t * k)) * 0.8);
     const furry = (m: THREE.Mesh) => { const h = furMesh(m, hair); h.frustumCulled = false; m.add(h); };
     const sleeve: LimbLook = { r0: 0.074, r1: 0.05, bend: 0.4, pole: V(0, -0.35, -0.9), layer: (t) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t) => (t < 0.62 ? c.copy(LINEN).lerp(HEM, smooth(0.4, 0.62, t) * 0.8).multiplyScalar(0.92 + 0.08 * Math.cos(t * 26)) : bars(t, 40)) };
@@ -76,8 +80,10 @@ export class WickView extends Figure {
     n.head!.rotation.set(p.hx - p.lean * 0.45, p.hy - p.twist * 0.1, -p.tip * 0.5);
     this.blink -= dt; if (this.blink < 0) this.blink = 1.8 + Math.random() * 2.8; n.eyes!.scale.y = this.blink < 0.09 && this.me.state === 'move' ? 0.12 : clamp(p.eye, 0.12, 1);
     for (const [e, s] of [[n.earL!, -1], [n.earR!, 1]] as const) e.rotation.set(-0.12 + p.ear * 0.6, 0, s * (0.12 + Math.max(0, p.ear) * 0.45));
-    this.hold(this.sword); n.handR!.position.copy(this.hand);
+    for (const id of WEAPON_IDS) this.arms[id].visible = id === this.me.arm.id; this.hold(this.sword); n.handR!.position.copy(this.hand);
     n.handL!.position.set(p.px + Math.sin(p.la) * p.lr, p.py + p.ly, p.pz + Math.cos(p.la) * p.lr).lerp(this.a.copy(this.hand).addScaledVector(this.dir, -0.12), clamp(p.two, 0, 1));
+    // The left claw is the right one in a mirror.
+    if ((this.pair.visible = this.me.arm.id === 'claws')) { const x = this.dir.x, tx = this.thin.x, tz = this.thin.z, ty = this.thin.y; this.dir.x = -x; this.thin.set(tx, -ty, -tz); this.hold(this.pair, n.handL!.position); this.dir.x = x; this.thin.set(tx, ty, tz); }
     n.footL!.position.copy(this.foot[0]!); n.footR!.position.copy(this.foot[1]!); n.footL!.rotation.y = this.footYaw[0]!; n.footR!.rotation.y = this.footYaw[1]!;
     body.updateMatrix();
     for (const l of this.limbs) {
@@ -85,12 +91,25 @@ export class WickView extends Figure {
       if (l.hand) to.addScaledVector(this.c.copy(to).sub(from).normalize(), 0.01); else to.z -= 0.025; l.limb.update(from, to);
     }
     this.tunic.update();
-    this.root.updateMatrixWorld(true); this.tip.set(0, WICK.blade[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, WICK.blade[0], 0); this.sword.localToWorld(this.base);
+    this.root.updateMatrixWorld(true); const reach = this.me.arm.blade; this.tip.set(0, reach[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, reach[0], 0); this.sword.localToWorld(this.base); this.root.localToWorld(this.left.copy(n.handL!.position)); this.pair.localToWorld(this.tipL.set(0, reach[1], 0)); this.pair.localToWorld(this.baseL.set(0, reach[0], 0));
     // Cloth follows, always a little late.
     const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4, st = stirAt(this.x, this.z, this.air);
     this.tail.update(cd, body.localToWorld(this.a.set(0, 0.36, -0.17)), this.b.set(bx - bz * sway + wind.x * 0.25 + st.x * 0.5, -0.1 + sway * 0.3 - Math.min(0.3, sp * 0.05), bz + bx * sway + wind.z * 0.25 + st.z * 0.5));
     this.scarf.forEach((s, i) => { const wav = (Math.sin(time * (2.3 + i) + i * 2) * 0.2 + Math.sin(time * 5.1 + i) * 0.1) * (0.35 + wind.k), at = body.localToWorld(this.a.set(i ? -0.07 : 0.05, 0.72 - i * 0.03, -0.185)); s.update(cd, at, this.b.set(bx * 0.34 - this.speedX * 0.16 + bz * wav + wind.x * 0.5 + st.x * 0.9, -0.85 + Math.min(0.6, sp * 0.08) + wind.k * 0.12, bz * 0.34 - this.speedZ * 0.16 - bx * wav + wind.z * 0.5 + st.z * 0.9), this.c.set(bz, 0.12, -bx)); });
-    this.flash = Math.max(0, this.flash - dt * 9); if (this.spark && (this.aged || k >= 0.999)) { this.glow = Math.max(this.glow, this.spark); this.spark = 0; this.aged = false; } this.glow = Math.max(0, this.glow - dt * (0.7 + this.glow * 3.4)); this.fx[0]!.flash(this.flash); const g = this.glow * this.glow; this.fx[1]!.flash(this.flash + g * 1.5); this.fx[1]!.tint(1, 0.5, 0.1, Math.min(0.5, g * 0.9)); for (const m of this.mine) m.userData.uFlash.value = this.flash;
+    this.flash = Math.max(0, this.flash - dt * 9); if (this.spark && (this.aged || k >= 0.999)) { this.glow = Math.max(this.glow, this.spark); this.spark = 0; this.aged = false; } this.glow = Math.max(0, this.glow - dt * (0.7 + this.glow * 3.4)); this.fx[0]!.flash(this.flash); const g = this.glow * this.glow; const much = HOT[this.me.arm.id]; this.fx[1]!.flash((this.flash + g * 1.5) * much); this.fx[1]!.tint(1, 0.5, 0.1, Math.min(0.5, g * 0.9 * (0.4 + 0.6 * much))); for (const m of this.mine) m.userData.uFlash.value = this.flash;
+  }
+}
+
+/** Flicker. She keeps behind his shoulder and out of the way, and goes to the old man's face for as long as a trick takes. */
+export class Moth {
+  readonly root = new THREE.Group(); private readonly her = new Flicker('flicker'); private readonly at = V(0, 1.8, 0); private readonly to = V(); private readonly look = V(); private busy = 0; private over = false;
+  constructor(scene: THREE.Scene) { this.her.root.scale.setScalar(0.72); this.root.add(this.her.root); scene.add(this.root); }
+  /** Off she goes, for this many seconds. */ send(secs: number, him: boolean) { this.busy = secs; this.over = him; }
+  /** She keeps to the left of him on the screen. Anywhere behind his shoulder she would hang in front of the one man you have to watch. */
+  update(dt: number, time: number, wick: WickView, keeper: KeeperView, cam: THREE.Camera) {
+    const w = wick.root.position, k = keeper.root.position, dx = k.x - w.x, dz = k.z - w.z, h = Math.hypot(dx, dz) || 1, there = this.busy > 0 && this.over; this.busy = Math.max(0, this.busy - dt);
+    if (there) this.to.set(k.x - (dx / h) * 0.55 + Math.sin(time * 9) * 0.25, k.y + 2.05 + Math.sin(time * 13) * 0.08, k.z - (dz / h) * 0.55 + Math.cos(time * 9) * 0.25); else { const m = cam.matrixWorld.elements, r = Math.hypot(m[0]!, m[2]!) || 1, rx = m[0]! / r, rz = m[2]! / r; this.to.set(w.x - rx * 1.3 + rz * 0.3, w.y * 0.5 + 1.15 + Math.sin(time * 1.6) * 0.09, w.z - rz * 1.3 - rx * 0.3); }
+    const v = this.at.distanceTo(this.to); if (v > 14) this.at.copy(this.to); this.at.lerp(this.to, damp(there ? 11 : 4.5, dt)); this.her.root.position.copy(this.at); this.her.effort = clamp(v * 0.4, 0, 1); this.look.set(k.x, 1, k.z); this.her.update(dt, time, this.look, Math.atan2(k.x - this.at.x, k.z - this.at.z), false, 4);
   }
 }
 
@@ -134,7 +153,7 @@ export class KeeperView extends Figure {
     const q = add(this.pole, bell, mat(LAYER.metal, 0.38, 0.85, 1.2, true)); q.name = 'bell'; this.root.add(this.pole);
     const glove = () => add(this.root, new Shape().ball(STRAP, 0.075, { s: [1, 1.1, 1] }, 12).tube(WAX_DARK, 0.07, 0.085, 0.09, { p: [0, 0.07, 0] }, 12), hide); this.gloves = [glove(), glove()];
     const boot = () => add(this.root, new Shape().ball(STRAP, 0.11, { p: [0, 0.08, 0.09], s: [0.95, 0.75, 1.5] }, 14).tube(STRAP, 0.085, 0.1, 0.24, { p: [0, 0.18, 0] }, 12).box(IRON, 0.14, 0.05, 0.1, { p: [0, 0.075, 0.2] }).ring(IRON, 0.092, 0.018, { p: [0, 0.28, 0], r: [Math.PI / 2, 0, 0] }), hide); this.boots = [boot(), boot()];
-    this.root.add(this.body); const c = new THREE.Color(), skin = craft({ rest: true }); this.mats.push(skin);
+    this.body.name = 'body'; this.root.add(this.body); const c = new THREE.Color(), skin = craft({ rest: true }); this.mats.push(skin);
     const arm: LimbLook = { r0: 0.115, r1: 0.075, bend: 0.82, pole: V(0, -0.55, -0.7), layer: () => LAYER.leather, colors: (t) => c.set(WAX).multiplyScalar(0.9 + 0.12 * Math.cos(t * 30)) }, leg: LimbLook = { r0: 0.13, tuck: 0.35, r1: 0.085, bend: 0.8, pole: V(0, 0.1, 0.95), layer: () => LAYER.linen, colors: (t) => c.set(0x3a3548).multiplyScalar(0.95 + 0.1 * Math.cos(t * 22)) };
     for (const [from, look] of [[V(0.31, 1.52, 0), arm], [V(-0.31, 1.52, 0), arm], [V(0.12, 0.9, 0), leg], [V(-0.12, 0.9, 0), leg]] as const) { const limb = new Limb(look, skin); this.root.add(limb.mesh); this.limbs.push({ limb, from, hand: look === arm }); }
     this.legs = [...this.limbs.flatMap((l) => (l.hand ? [] : l.limb.line)), ...this.shafts];
@@ -162,4 +181,4 @@ export class KeeperView extends Figure {
     this.flash = Math.max(0, this.flash - dt * 9); for (const m of this.mats) m.userData.uFlash.value = this.flash * 0.8;
   }
 }
-export const figures = (scene: THREE.Scene, d: Duel) => ({ wick: new WickView(scene, d.wick), keeper: new KeeperView(scene, d.keeper) });
+export const figures = (scene: THREE.Scene, d: Duel) => ({ wick: new WickView(scene, d.wick), keeper: new KeeperView(scene, d.keeper), moth: new Moth(scene) });

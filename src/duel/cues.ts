@@ -1,6 +1,8 @@
 import type { Cut } from '../audio/recordings';
 import type { Ruling } from './duel';
+import type { SpellId } from '../data/spells';
 import type { Answer, Name } from './keeper';
+import type { Swing } from './wick';
 
 /**
  * What every blow looks like, as data. Nothing here can touch the fight: the fight is worked out first, and these play over it.
@@ -8,10 +10,11 @@ import type { Answer, Name } from './keeper';
  */
 export const STAGES = ['gather', 'tell', 'swing', 'contact', 'burst', 'scar'] as const;
 export type Stage = (typeof STAGES)[number];
-/** Wick is warm gold. He is iron-blue and wax-white. Harm to Wick is red. What cannot be parried is violet-black and swallows light. */
+/** Wick is warm gold, his magic is mint, and the star he calls down is rose. He is iron-blue and wax-white. Harm to Wick is red. What cannot be parried is violet-black and swallows light. */
 export const TINTS = {
   gold: { hot: [1, 0.68, 0.3], deep: [0.62, 0.23, 0.045], lamp: [1, 0.47, 0.13] }, iron: { hot: [0.55, 0.82, 1.18], deep: [0.052, 0.088, 0.165], lamp: [0.42, 0.68, 1.1] }, wax: { hot: [1, 0.95, 0.78], deep: [0.46, 0.41, 0.3], lamp: [1, 0.86, 0.6] },
   red: { hot: [0.82, 0.03, 0.02], deep: [0.2, 0.005, 0.007], lamp: [1.1, 0.07, 0.03] }, dull: { hot: [0.55, 0.57, 0.62], deep: [0.16, 0.165, 0.18], lamp: [0.5, 0.52, 0.56] }, void: { hot: [0.4, 0.17, 0.62], deep: [0.012, 0.004, 0.024], lamp: [0.3, 0.1, 0.55] },
+  mint: { hot: [0.5, 1, 0.72], deep: [0.07, 0.2, 0.14], lamp: [0.42, 0.95, 0.66] }, rose: { hot: [1, 0.55, 0.66], deep: [0.4, 0.13, 0.2], lamp: [1, 0.55, 0.62] },
 } as const;
 export type Tint = keyof typeof TINTS;
 export type MarkLook = 'slash' | 'crack' | 'scorch' | 'wax' | 'wet';
@@ -23,7 +26,7 @@ type Layers =
   | { kind: 'pull'; till: number; k: number; motes: number }
   /** One hard line of light along the weapon. */ | { kind: 'glint'; tint: Tint; size: number }
   | { kind: 'sound'; cut: Cut; take: number; gain: number }
-  /** The ribbon behind the weapon, until frame `till`. `body` is how solid the painted part is. */ | { kind: 'trail'; till: number; tint: Tint; edge: number; body: number }
+  /** The ribbon behind the weapon, until frame `till`. `body` is how solid the painted part is. */ | { kind: 'trail'; till: number; tint: Tint; edge: number; body: number; /** Which paw it follows. Left out, the right one. */ hand?: 'l' | 'b' }
   /** What hangs in the air of this swing turns this colour. */ | { kind: 'stain'; tint: Tint }
   /** The one bright shape where two things met. Never more than 3 frames. */ | { kind: 'flash'; tint: Tint; size: number; frames: number; power: number }
   /** One of the two real lights. */ | { kind: 'light'; tint: Tint; power: number; frames: number }
@@ -31,7 +34,7 @@ type Layers =
   | { kind: 'sparks'; n: number; speed: number; tint: Tint; wide: number }
   | { kind: 'embers'; n: number; tint: Tint }
   /** Negative speed creeps inwards. */ | { kind: 'dust'; n: number; size: number; speed: number; spot: Spot }
-  | { kind: 'chips'; n: number; of: 'stone' | 'wax' | 'cloth'; speed: number; spot: Spot }
+  | { kind: 'chips'; n: number; of: 'stone' | 'wax' | 'cloth' | 'ice'; speed: number; spot: Spot }
   /** The blast that ash, flames and cloth feel. */ | { kind: 'shove'; power: number }
   | { kind: 'mark'; look: MarkLook; tint: Tint; size: number; frames: number; /** Seconds it stays hot for. */ hot?: number; spot: Spot };
 export type Cue = { f: number; stage: Stage } & Layers;
@@ -174,3 +177,50 @@ export const DODGE: Cue[] = [{ f: 1, stage: 'burst', kind: 'dust', n: 4, size: 0
 export const TREAD: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 1, size: 0.3, speed: 0.6, spot: 'feet' }];
 /** Each parry in a string is a little bigger than the last, and the one that ends it is clearly the end. */
 export const grow = (n: number, last: boolean, many: boolean) => (many ? 1 + 0.1 * n + (last ? 0.16 : 0) : 1.1);
+
+/** The sword's three have sheets of their own above. Everything else he can swing is worked out from the swing: a breath and a glint first if it is a big one, and a ribbon for every part that cuts. */
+const made = new WeakMap<Swing, Cue[]>();
+export function sheet(m: Swing): Cue[] {
+  let l = made.get(m); if (l) return l; const first = m.hits[0]!.on[0], big = m.kind === 'heavy' || m.kind === 'riposte' || m.kind === 'vault' || m.damage >= 18, body = Math.min(0.8, 0.3 + m.damage / 60); l = [];
+  if (big) l.push({ f: 1, stage: 'gather', kind: 'pull', till: first - 2, k: 0.6, motes: 16 }, { f: Math.max(2, first - 5), stage: 'tell', kind: 'glint', tint: 'gold', size: 0.5 });
+  for (const h of m.hits) if (!h.shot) l.push({ f: Math.max(1, h.on[0] - (h.area ? 4 : 1)), stage: 'swing', kind: 'trail', till: h.on[1] + 3, tint: 'gold', edge: 0.85, body, ...(h.hand ? { hand: h.hand } : {}) });
+  else l.push({ f: Math.max(1, h.on[0] - 5), stage: 'gather', kind: 'pull', till: h.on[0], k: h.shot.big ? 0.8 : 0.3, motes: h.shot.big ? 20 : 6 }, { f: h.on[0], stage: 'contact', kind: 'light', tint: 'gold', power: h.shot.big ? 0.9 : 0.35, frames: 5 });
+  l.sort((a, b) => a.f - b.f); made.set(m, l); return l;
+}
+const hum = (tint: Tint, n: number): Cue[] => [{ f: 0, stage: 'burst', kind: 'embers', n, tint }];
+/** All the way back, and it can go now. */
+export const FULL: Cue[] = [{ f: 0, stage: 'tell', kind: 'glint', tint: 'gold', size: 0.95 }, { f: 0, stage: 'tell', kind: 'light', tint: 'gold', power: 0.7, frames: 8 }, { f: 1, stage: 'burst', kind: 'dust', n: 6, size: 0.4, speed: 1.6, spot: 'feet' }];
+export const LOOSE: Cue[] = [{ f: 0, stage: 'swing', kind: 'trail', till: 9, tint: 'gold', edge: 1, body: 0.5 }];
+/** A weapon coming down on the floor of its own accord. */
+export const QUAKE: Record<'hammer' | 'star', Cue[]> = {
+  hammer: [{ f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.4, frames: 2, power: 4 }, { f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 0.8, frames: 6 }, { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 2, frames: 16 }, { f: 1, stage: 'burst', kind: 'chips', n: 12, of: 'stone', speed: 3.6, spot: 'under' }, { f: 1, stage: 'burst', kind: 'dust', n: 8, size: 0.7, speed: 2.6, spot: 'under' }, { f: 1, stage: 'burst', kind: 'shove', power: 0.9 }, { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'gold', size: 2, frames: 300, hot: 0.4, spot: 'under' }],
+  star: [{ f: 0, stage: 'contact', kind: 'flash', tint: 'rose', size: 0.8, frames: 3, power: 6 }, { f: 0, stage: 'contact', kind: 'light', tint: 'rose', power: 2, frames: 16 }, { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'rose', size: 5, frames: 24 }, { f: 1, stage: 'burst', kind: 'chips', n: 24, of: 'stone', speed: 5, spot: 'under' }, { f: 1, stage: 'burst', kind: 'sparks', n: 40, speed: 14, tint: 'rose', wide: 1.1 }, { f: 1, stage: 'burst', kind: 'dust', n: 16, size: 1, speed: 3.6, spot: 'under' }, { f: 1, stage: 'burst', kind: 'shove', power: 1.6 }, { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'rose', size: 3.6, frames: 360, hot: 1, spot: 'under' }, { f: 3, stage: 'scar', kind: 'embers', n: 22, tint: 'rose' }],
+};
+/** The wax going on, and the wax going up. */
+export const WAXED: Cue[] = [{ f: 0, stage: 'contact', kind: 'flash', tint: 'wax', size: 0.36, frames: 2, power: 3 }, { f: 0, stage: 'burst', kind: 'chips', n: 7, of: 'wax', speed: 2.4, spot: 'touch' }, { f: 1, stage: 'burst', kind: 'dust', n: 5, size: 0.5, speed: 2, spot: 'under' }];
+export const POP: Cue[] = [
+  { f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.8, frames: 3, power: 9 }, { f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 2, frames: 14 }, { f: 1, stage: 'burst', kind: 'ring', look: 'bell', tint: 'gold', size: 1.9, frames: 13 }, { f: 1, stage: 'burst', kind: 'sparks', n: 46, speed: 14, tint: 'gold', wide: 1 },
+  { f: 1, stage: 'burst', kind: 'chips', n: 18, of: 'wax', speed: 4.6, spot: 'touch' }, { f: 1, stage: 'burst', kind: 'dust', n: 9, size: 0.8, speed: 2.8, spot: 'under' }, { f: 1, stage: 'burst', kind: 'shove', power: 1.2 }, { f: 2, stage: 'scar', kind: 'embers', n: 24, tint: 'gold' }, { f: 4, stage: 'scar', kind: 'mark', look: 'wax', tint: 'wax', size: 1.6, frames: 320, spot: 'under' }, { f: 2, stage: 'scar', kind: 'mark', look: 'scorch', tint: 'gold', size: 1.5, frames: 260, spot: 'under' },
+];
+export const CRIT: Cue[] = [{ f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 1.2, frames: 7 }, { f: 1, stage: 'burst', kind: 'ring', look: 'bell', tint: 'gold', size: 0.8, frames: 8 }, { f: 1, stage: 'burst', kind: 'sparks', n: 16, speed: 13, tint: 'gold', wide: 0.8 }];
+/** The breath before each spell. */
+export const CAST: Record<SpellId, Cue[]> = Object.fromEntries((['purr', 'flame', 'frost', 'thunder', 'gale', 'star'] as const).map((id) => [id, [{ f: 1, stage: 'gather', kind: 'light', tint: id === 'flame' || id === 'thunder' ? 'gold' : id === 'star' ? 'rose' : 'mint', power: id === 'star' ? 0.9 : 0.4, frames: id === 'star' ? 50 : 12 }, ...hum(id === 'flame' || id === 'thunder' ? 'gold' : id === 'star' ? 'rose' : 'mint', id === 'star' ? 16 : 6)]])) as Record<SpellId, Cue[]>;
+/** From the frame it goes off, round Wick's feet. */
+export const SPELL: Record<SpellId, Cue[]> = {
+  purr: [{ f: 0, stage: 'burst', kind: 'ring', look: 'dust', tint: 'mint', size: 1.3, frames: 20 }, { f: 0, stage: 'burst', kind: 'embers', n: 14, tint: 'mint' }, { f: 0, stage: 'burst', kind: 'light', tint: 'mint', power: 0.9, frames: 30 }],
+  flame: [{ f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 1.8, frames: 16 }, { f: 0, stage: 'burst', kind: 'ring', look: 'dust', tint: 'gold', size: 4.4, frames: 18 }, { f: 1, stage: 'burst', kind: 'dust', n: 10, size: 0.8, speed: 4, spot: 'under' }, { f: 1, stage: 'burst', kind: 'embers', n: 26, tint: 'gold' }, { f: 1, stage: 'burst', kind: 'shove', power: 1.2 }],
+  frost: [{ f: 0, stage: 'contact', kind: 'light', tint: 'mint', power: 1.2, frames: 12 }, { f: 0, stage: 'burst', kind: 'dust', n: 8, size: 0.7, speed: 3, spot: 'under' }],
+  thunder: [{ f: 0, stage: 'burst', kind: 'dust', n: 6, size: 0.5, speed: 2.4, spot: 'under' }, { f: 0, stage: 'burst', kind: 'sparks', n: 12, speed: 8, tint: 'gold', wide: 1 }],
+  gale: [{ f: 0, stage: 'burst', kind: 'dust', n: 10, size: 0.8, speed: 3.2, spot: 'under' }, { f: 0, stage: 'burst', kind: 'shove', power: 1.4 }],
+  star: [{ f: 0, stage: 'burst', kind: 'embers', n: 20, tint: 'rose' }, { f: 0, stage: 'burst', kind: 'light', tint: 'rose', power: 1.2, frames: 20 }],
+};
+/** On him, when magic lands. */
+export const SINGE: Record<SpellId | 'burn' | 'storm', Cue[]> = {
+  purr: [], flame: [{ f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.46, frames: 3, power: 5 }, { f: 1, stage: 'burst', kind: 'sparks', n: 14, speed: 8, tint: 'gold', wide: 1 }], frost: [{ f: 0, stage: 'contact', kind: 'flash', tint: 'mint', size: 0.42, frames: 3, power: 4 }, { f: 1, stage: 'burst', kind: 'chips', n: 10, of: 'ice', speed: 3, spot: 'touch' }],
+  thunder: [{ f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.7, frames: 3, power: 8 }, { f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 2, frames: 10 }, { f: 1, stage: 'burst', kind: 'sparks', n: 30, speed: 13, tint: 'gold', wide: 1 }, { f: 1, stage: 'burst', kind: 'dust', n: 7, size: 0.7, speed: 2.6, spot: 'under' }, { f: 1, stage: 'scar', kind: 'mark', look: 'scorch', tint: 'gold', size: 1.4, frames: 260, spot: 'under' }],
+  gale: [], star: [], burn: [{ f: 0, stage: 'burst', kind: 'embers', n: 4, tint: 'gold' }], storm: [{ f: 0, stage: 'burst', kind: 'sparks', n: 3, speed: 6, tint: 'mint', wide: 1 }],
+};
+export const SHATTER: Cue[] = [{ f: 0, stage: 'contact', kind: 'flash', tint: 'mint', size: 0.7, frames: 3, power: 7 }, { f: 0, stage: 'contact', kind: 'light', tint: 'mint', power: 1.5, frames: 10 }, { f: 1, stage: 'burst', kind: 'chips', n: 30, of: 'ice', speed: 5, spot: 'touch' }, { f: 1, stage: 'burst', kind: 'ring', look: 'bell', tint: 'mint', size: 1.4, frames: 11 }];
+export const THAW: Cue[] = [{ f: 0, stage: 'burst', kind: 'chips', n: 12, of: 'ice', speed: 1.8, spot: 'touch' }];
+export const DUST: Cue[] = [{ f: 0, stage: 'burst', kind: 'embers', n: 22, tint: 'wax' }, { f: 0, stage: 'burst', kind: 'sparks', n: 14, speed: 3.4, tint: 'wax', wide: 1.2 }];
+export const GULP: Cue[] = [{ f: 0, stage: 'burst', kind: 'embers', n: 18, tint: 'mint' }, { f: 0, stage: 'burst', kind: 'light', tint: 'mint', power: 1, frames: 20 }, { f: 0, stage: 'burst', kind: 'ring', look: 'dust', tint: 'mint', size: 1.1, frames: 16 }];

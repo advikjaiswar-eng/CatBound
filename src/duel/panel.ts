@@ -1,21 +1,32 @@
+import type { SpellId } from '../data/spells';
+import { COMMAND_ICON, SPELL_ICON, WEAPON_ICON } from '../ui/icons';
 import { parried, type Duel, type DuelEvent } from './duel';
+import { nameOf, type Binds, type Job } from './hands';
 import { KEEPER } from './keeper';
+import { MANA, POWER_IDS, POWERS, TRICK_IDS, TRICKS, type Trick } from './powers';
 import { WICK } from './wick';
 
 const el = (cls: string, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const f = (n: number) => `${n} frame${n === 1 ? '' : 's'}`;
 
-/** Two health bars, Wick's three Sparks, and for practice only, a line that says when you pressed. */
+const MARK = '<svg viewBox="0 0 40 40" stroke="#2b1d42" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path fill="#f2e2b4" d="M8 24c0-6 5-10 12-10s12 4 12 10-3 5-4 9-3 3-4 0-6-1-7 2-4 2-4-2-5-3-5-9Z"/><path fill="#ffb52e" d="M20 3c1 4 5 5 5 9a5 5 0 0 1-10 0c0-4 4-5 5-9Z"/></svg>', CUP = '<svg viewBox="0 0 40 40" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path fill="none" d="M28 14h4a4 4 0 0 1 0 11h-4"/><path fill="#2f9c95" d="M8 10h20v14a7 7 0 0 1-7 7h-6a7 7 0 0 1-7-7Z"/></svg>';
+const WAITS = [...POWER_IDS, 'mark', ...TRICK_IDS] as const, NAMES: Record<string, string> = { mark: 'Wax mark' };
+type Waits = (typeof WAITS)[number];
+const WHY = { mana: 'Not enough mana', wait: 'Not ready yet', sparks: 'No Sparks. A sharp parry earns one', far: 'Too far away for that', empty: 'No cups left', air: 'He is in the air' } as const;
+/** Two health bars, mana, three cups, Wick's three Sparks, what he can use, and for practice only, a line that says when you pressed. */
 export class Panel {
   private readonly me: HTMLElement; private readonly frayed: HTMLElement; private readonly him: HTMLElement; private readonly ghost: HTMLElement; private readonly burnt: HTMLElement; private readonly pips: HTMLElement[]; private readonly say: HTMLElement; private readonly pin: HTMLElement; private readonly win: HTMLElement; private readonly end: HTMLElement; private readonly note: HTMLElement;
   private shown = 0; private lag = 1; readonly tally = { sharp: 0, clean: 0, guard: 0, hit: 0, dodged: 0, jumped: 0, start: 0 }; private killer = ''; private noteT = 0; private lit = -1; /** What retry is on, by device. */ retry = { keys: 'R', pad: 'Y' };
   constructor(private readonly root: HTMLElement, private readonly duel: Duel) {
-    root.append(el('him', `<b>The Snuffer</b><div class="track"><i class="ghost"></i><i class="fill"></i><i class="burnt"></i></div>`), el('me', '<div class="sparks"><i></i><i></i><i></i></div><b>Wick</b><div class="track"><i class="fray"></i><i class="fill"></i></div>'),
+    root.append(el('him', `<b>The Snuffer</b><div class="track"><i class="ghost"></i><i class="fill"></i><i class="burnt"></i></div>`), el('me', '<div class="sparks"><i></i><i></i><i></i></div><div class="who"><b>Wick</b><span class="cups"></span></div><div class="track"><i class="fray"></i><i class="fill"></i></div><div class="track mana"><i class="fill"></i></div>'), el('kit', `<div class="arm"><span></span><kbd></kbd></div>${WAITS.map((id) => `<div data-id="${id}" title="${NAMES[id] ?? (id in POWERS ? POWERS[id as SpellId].name : TRICKS[id as Trick].name)}"><span>${id === 'mark' ? MARK : id in POWERS ? SPELL_ICON[id as SpellId] : COMMAND_ICON[id as Trick]}</span><i></i><em></em><kbd></kbd></div>`).join('')}`),
       el('judge', `<p></p><div class="strip"><i class="g"></i><i class="p"></i><i class="s"></i><i class="zero"></i><i class="pin"></i><span class="l">early</span><span class="r">late</span></div>`), el('end'), el('note'));
-    const q = (s: string) => root.querySelector<HTMLElement>(s)!; this.me = q('.me .fill'); this.frayed = q('.me .fray'); this.him = q('.him .fill'); this.ghost = q('.him .ghost'); this.burnt = q('.him .burnt'); this.pips = [...root.querySelectorAll<HTMLElement>('.sparks i')]; this.say = q('.judge p'); this.pin = q('.pin'); this.win = q('.strip .p'); this.end = q('.end'); this.note = q('.note');
+    const q = (s: string) => root.querySelector<HTMLElement>(s)!; this.me = q('.me .fill'); this.frayed = q('.me .fray'); this.him = q('.him .fill'); this.ghost = q('.him .ghost'); this.burnt = q('.him .burnt'); this.pips = [...root.querySelectorAll<HTMLElement>('.sparks i')]; this.say = q('.judge p'); this.pin = q('.pin'); this.win = q('.strip .p'); this.end = q('.end'); this.note = q('.note'); this.manaBar = q('.mana .fill'); this.cups = q('.cups'); this.arm = q('.kit .arm span'); this.kit = [...root.querySelectorAll<HTMLElement>('.kit [data-id]')].map((o) => ({ id: o.dataset.id as Waits, o, bar: o.querySelector('i')!, left: o.querySelector('em')!, was: '' }));
     // The line runs from 30 frames early to 12 late.
     const at = (n: number) => `${((30 - n) / 42) * 100}%`; for (const [s, a, b] of [['.g', WICK.parry.guard, 0], ['.p', 9, 0], ['.s', WICK.parry.sharp, 0]] as const) { const o = q(`.strip ${s}`); o.style.left = at(a); o.style.right = `calc(100% - ${at(b)})`; } q('.zero').style.left = at(0);
   }
+  private readonly manaBar: HTMLElement; private readonly cups: HTMLElement; private readonly arm: HTMLElement; private readonly kit: { id: Waits; o: HTMLElement; bar: HTMLElement; left: HTMLElement; was: string }[]; private held = ''; private cupsWas = -1; private labels: Binds | null = null; private on: 'keys' | 'pad' | '' = '';
+  /** What each one is on, so the row can say so. */ keys(b: Binds) { this.labels = b; this.on = ''; }
+  private label(device: 'keys' | 'pad') { this.on = device; const i = device === 'pad' ? 2 : 0, of = (j: Job) => nameOf(this.labels![j][i] ?? '').replace('Not set', '-').replace(' + ', '+'); for (const k of this.kit) k.o.querySelector('kbd')!.textContent = of(k.id); this.root.querySelector('.arm kbd')!.textContent = of('swap'); }
   set timing(v: boolean) { this.root.classList.toggle('quiet', !v); }
   hint(t: string, secs = 4) { this.note.textContent = t; this.note.classList.add('on'); this.noteT = secs; }
   private judge(text: string, kind: string, early: number | null) { this.say.textContent = text; this.say.className = kind; this.shown = 2.6; this.pin.style.opacity = early === null ? '0' : '1'; if (early !== null) this.pin.style.left = `${((30 - Math.min(30, early)) / 42) * 100}%`; this.pin.className = `pin ${kind}`; this.say.parentElement!.classList.add('on'); }
@@ -27,14 +38,16 @@ export class Panel {
       else if (e.ruling === 'guard') this.judge(`Guard. ${f(n! - WICK.parry.windows[0])} too early`, 'guard', n);
       else if (e.ruling === 'dodged') this.judge('Dodged through it', 'dodged', null); else if (e.ruling === 'jumped') this.judge('Jumped it', 'dodged', null);
       else if (e.answer !== 'parry') this.judge(`Hit. ${e.ring ? 'The wave' : e.attack} cannot be parried. ${e.answer === 'jump' ? 'Jump it' : 'Dodge it'}`, 'hit', null);
-      else this.judge(n === null ? 'Hit. Your sword was not up' : `Hit. Pressed ${f(n)} before contact, ${n > WICK.parry.guard ? 'too early' : 'but the window had shrunk or he was behind you'}`, 'hit', n);
-    } else if (e.type === 'late') this.judge(`Hit. Pressed ${f(e.by)} late`, 'hit', -e.by);
+      else this.judge(n === null ? 'Hit. Nothing was up to stop it' : `Hit. Pressed ${f(n)} before contact, ${n > WICK.parry.guard ? 'too early' : 'but the window had shrunk or he was behind you'}`, 'hit', n);
+    } else if (e.type === 'fail') this.hint(WHY[e.why], 1.3); else if (e.type === 'swap') this.hint({ sword: 'Sword', claws: 'Claws', hammer: 'Hammer', staff: 'Staff' }[e.arm], 1.2); else if (e.type === 'late') this.judge(`Hit. Pressed ${f(e.by)} late`, 'hit', -e.by);
   }
   update(dt: number, wickHp: number, his: number, device: 'keys' | 'pad') {
     const d = this.duel, w = d.wick, k = d.keeper; this.me.style.transform = `scaleX(${wickHp / WICK.hp})`; this.frayed.style.transform = `scaleX(${Math.min(1, (wickHp + w.frayed) / WICK.hp)})`; const h = his / KEEPER.hp; this.him.style.transform = `scaleX(${h})`; this.lag = h > this.lag ? h : Math.max(h, this.lag - dt * 0.35); this.ghost.style.transform = `scaleX(${this.lag})`;
     this.burnt.style.left = `${Math.max(0, (his - k.scorch) / KEEPER.hp) * 100}%`; this.burnt.style.width = `${(Math.min(k.scorch, his) / KEEPER.hp) * 100}%`;
     if (this.lit !== w.sparks) { this.pips.forEach((p, i) => { p.className = w.sparks >= i + 1 ? 'on' : w.sparks > i ? 'half' : ''; }); this.lit = w.sparks; }
     this.win.style.left = `${((30 - WICK.parry.windows[w.tier]!) / 42) * 100}%`; if (this.shown > 0 && (this.shown -= dt) <= 0) this.say.parentElement!.classList.remove('on'); if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.note.classList.remove('on');
+    this.manaBar.style.transform = `scaleX(${w.mana / MANA.max})`; if (this.cupsWas !== w.cups) { this.cupsWas = w.cups; this.cups.innerHTML = Array.from({ length: WICK.drink.cups }, (_, i) => `<i class="${i < w.cups ? '' : 'out'}">${CUP}</i>`).join(''); } if (this.held !== w.arm.id) { this.held = w.arm.id; this.arm.innerHTML = WEAPON_ICON[w.arm.id]; } if (this.on !== device && this.labels) this.label(device);
+    for (const q of this.kit) { const all = q.id === 'mark' ? WICK.mark.wait : q.id in POWERS ? POWERS[q.id as SpellId].cooldown : TRICKS[q.id as Trick].cooldown, c = w.cool[q.id], can = q.id === 'mark' ? w.sparks >= 1 : q.id in POWERS ? w.mana >= POWERS[q.id as SpellId].mana : true, active = (q.id === 'purr' && w.purr > 0) || (q.id === 'veil' && w.veil > 0) || (q.id === 'mark' && k.marked > 0), now = `${active ? 'live' : c > 0 ? 'wait' : can ? 'ready' : 'poor'} ${Math.ceil(c / 60)}`; if (c > 0) q.bar.style.transform = `scaleY(${c / all})`; if (now !== q.was) { q.was = now; q.o.className = now.split(' ')[0]!; q.left.textContent = c > 0 ? String(Math.ceil(c / 60)) : ''; if (c <= 0) q.bar.style.transform = 'scaleY(0)'; } }
     const wait = d.result === 'won' ? 100 : 45;
     if (d.ended > wait && !this.end.textContent) {
       const t = this.tally, key = `${this.retry[device]} or attack`, secs = ((d.t - d.ended - t.start) / 60).toFixed(0);

@@ -42,7 +42,7 @@ export function fly(out: THREE.Vector3, p: THREE.Vector3, v: THREE.Vector3, t: n
   for (let i = 0; i < 4; i++) { const land = (vy + Math.sqrt(vy * vy + 2 * g * y)) / g; if (t < land) { out.y += y + vy * t - 0.5 * g * t * t; return i; } t -= land; vy = keep * (g * land - vy); y = 0; if (vy < 0.3) break; } return 9;
 }
 const TINT_LIST = Object.keys(TINTS) as Tint[]; const vec = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
-const COLOURS = `const vec3 HOT[6] = vec3[6](${TINT_LIST.map((t) => vec(TINTS[t].hot)).join(', ')}); const vec3 DEEP[6] = vec3[6](${TINT_LIST.map((t) => vec(TINTS[t].deep)).join(', ')});`;
+const COLOURS = `const vec3 HOT[${TINT_LIST.length}] = vec3[${TINT_LIST.length}](${TINT_LIST.map((t) => vec(TINTS[t].hot)).join(', ')}); const vec3 DEEP[${TINT_LIST.length}] = vec3[${TINT_LIST.length}](${TINT_LIST.map((t) => vec(TINTS[t].deep)).join(', ')});`;
 const tint = (t: Tint) => TINT_LIST.indexOf(t);
 const OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 
@@ -65,7 +65,7 @@ const QUAD = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], OFF = 'gl_Position = vec4
 /** Sparks, embers, and the ash wound in to a weapon. One long thin shape each, never a dot. */
 export class Sparks extends Pool {
   constructor(scene: THREE.Scene) {
-    super(scene, 200, ['a', 'v', 'c'], [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], `uniform float uNow, uPixel; uniform vec3 uHead[2]; varying vec2 vU; varying float vK, vFade; flat varying int vMode, vTint; varying float vSeed; ${FLY}
+    super(scene, 320, ['a', 'v', 'c'], [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], `uniform float uNow, uPixel; uniform vec3 uHead[2]; varying vec2 vU; varying float vK, vFade; flat varying int vMode, vTint; varying float vSeed; ${FLY}
       vec3 wind(vec3 p, vec3 v, float k, int who) { vec3 h = uHead[who]; float e = k * k * (1.6 - 0.6 * k); vec3 d = h - p; return p + d * e + v * sin(k * 3.14159) * (1.0 - k * 0.5); }
       void main() { float age = uNow - a.w, life = v.w, k = age / life; vMode = int(c.w + 0.5); vTint = int(c.z + 0.5); vK = k; vU = position.xy; vSeed = fract(a.x * 7.31 + a.w * 0.137 + v.x * 3.7); vFade = 1.0; if (age < 0.0 || k >= 1.0) { ${OFF} return; }
         vec3 p1, p0; float wide = c.x, t = age / 60.0;
@@ -109,7 +109,7 @@ export class Smoke extends Pool {
 /** Marks left on the floor. They lie in the same light as the stones and go from their edges inwards. */
 export class Marks extends Pool {
   constructor(scene: THREE.Scene) {
-    super(scene, 26, ['a', 'b', 'c'], QUAD, `uniform float uNow; varying vec2 vU, vSun; varying vec3 vAir, vP; varying float vAge, vLife; flat varying int vKind, vTint; varying float vHot; uniform vec3 uRay;
+    super(scene, 40, ['a', 'b', 'c'], QUAD, `uniform float uNow; varying vec2 vU, vSun; varying vec3 vAir, vP; varying float vAge, vLife; flat varying int vKind, vTint; varying float vHot; uniform vec3 uRay;
       void main() { vAge = uNow - a.w; vLife = b.y; if (vAge < 0.0 || vAge >= vLife) { ${OFF} return; } vKind = int(b.z + 0.5); vTint = int(b.w + 0.5); vHot = c.x; float cs = cos(a.z), sn = sin(a.z); mat2 m = mat2(cs, sn, -sn, cs); vec2 q = m * (position.xy * b.x * vec2(1.0, vKind == 0 ? 0.62 : 1.0)); vP = vec3(a.x + q.x, ${FLOOR} + c.y, a.y + q.y); vU = position.xy * 0.5 + 0.5; vSun = vec2(cs * uRay.x + sn * uRay.z, -sn * uRay.x + cs * uRay.z); vAir = vP - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
       `${AIR_GLSL} ${LAMP_GLSL} ${STILL_GLSL} ${BURST_GLSL} ${PAINT} ${COLOURS} uniform samplerCube uAround; varying vec2 vU, vSun; varying vec3 vP; varying float vAge, vLife, vHot; flat varying int vKind, vTint;
       void main() { if (dot(vP.xz, vP.xz) > 88.0) discard; vec2 o = vU * 2.0 - 1.0; float i = float(vKind), m = cell(i, vU), r = length(o), left = 1.0 - vAge / vLife, go = smoothstep(0.0, 0.42, left);
