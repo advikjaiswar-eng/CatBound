@@ -43,6 +43,17 @@ const SHOTS = {
   'p4-swing-early': { prep: `${hideHud};${at(6, 48, 0)}`, steps: 40, attack: 5, chase: [-2.2, 1.1, 2, 0.6] },
   'p5-swing-late': { prep: `${hideHud};${at(6, 48, 0)}`, steps: 40, attack: 14, chase: [-2.2, 1.1, 2, 0.6] },
   'p6-hearth': { prep: `${hideHud};${at(3, 60, 0)}`, steps: 30, cam: [3.6, 1.7, 61.2, -1.4, 0.75, 67, 50] },
+  // LOCKED reference set for the story expansion: `node tools/audit/shots.cjs audit/reference r`. Do not move these cameras.
+  'r01-start': { prep: at(0, -15, 0), steps: 40 },
+  'r02-hero': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 40, cam: [1.1, 1.0, -12.9, 0, 0.72, -15, 40] },
+  'r03-lantern-dark': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [-9, 3.2, -24, 0, 2.6, 0, 55] },
+  'r04-lantern-lit': { prep: `${hideHud};${at(0, -15, 0)}wb.sim.objective = 'lit';`, steps: 420, cam: [-9, 3.2, -24, 0, 2.6, 0, 55] },
+  'r05-lint-hollow': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [15, 3.4, 15, 27, 1.2, 27, 55] },
+  'r06-dustbowl-warren': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [25, 3.4, -7, 40, 1.2, -12, 55] },
+  'r07-unravelling': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [-25, 3.4, 14, -40, 1.2, 22, 55] },
+  'r08-hushed-chapel': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [-27, 3.4, -15, -42, 1.2, -24, 55] },
+  'r09-kettle-rise': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [-8, 3.4, 40, 6, 1.4, 58, 55] },
+  'r10-knitting-circle': { prep: `${hideHud};${at(0, -15, 0)}`, steps: 20, cam: [10, 3.4, -36, 14, 1.2, -52, 55] },
   '11-loadout-extra': { prep: at(0, -15, 0), steps: 20, menu: 'loadout' },
   '12-title-extra': { title: true },
 };
