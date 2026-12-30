@@ -71,7 +71,7 @@ export class Keeper extends Body {
     this.joltL *= 0.8; this.joltT *= 0.8; this.kick *= 0.78; if (this.wary > 0) this.wary--; if (this.greed > 0 && ++this.greedT > KEEPER.calm) this.greed = 0; if (++this.scorchT > KEEPER.mend) this.scorch = Math.max(0, this.scorch - KEEPER.heal);
     if (this.marked > 0) this.marked--; if (this.chill > 0) this.chill--; if (this.burn > 0 && this.standing && --this.burn % EFFECT.flame.burn.every === 0) this.singe(d, 'burn', EFFECT.flame.burn.damage);
     // Somebody is having a drink in front of him.
-    if (w.state === 'drink' && w.f === 20 && this.state === 'stalk') this.wait = 0;
+    if (w.state === 'drink' && w.f === 12 && this.state === 'stalk') this.wait = 0;
     // His own clock never stops, so the rhythm is the same however well you do. Only the picture is held, and it catches up.
     this.f++; if (this.stop > 0) { this.stop--; this.lag++; } else if (this.lag > 0) this.lag--;
     const due = this.due; if (due !== null) this.lag = Math.min(this.lag, Math.max(0, due - this.f - 2));

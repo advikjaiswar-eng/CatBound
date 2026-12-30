@@ -45,6 +45,7 @@ const kit = ({ m, cam, lit = 6, off, calm }) => {
   L.begin(); k.still = true; w.place(0, -m.far / 2, 0); k.place(0, m.far / 2, Math.PI); k.vx = k.vz = 0; L.view.wick.tick(true); L.view.keeper.tick(true); L.eye.snap(d); L.court.candles.set(lit); if (m.arm) L.step(1, [m.arm]); else if (w.arm.id !== 'sword') L.step(1, ['sword']); w.sparks = 3; w.mana = 100; w.hp = m.press && Object.values(m.press).some((q) => q === 'purr' || q === 'drink') ? 30 : 100; if (off) for (const [, f] of L.fx.switches) f(false);
   for (let i = 0; i < 70; i++) { L.step(1); L.draw(1, 1 / 60); } if (m.foe) k.strike(d, m.foe); let f = 0;
   // hold: leave the last frame undrawn, so the pictures inside it come in the order a screen would show them.
+  if (Object.values(m.press ?? {}).some((a) => a === 'purr' || a === 'drink')) L.duel.wick.hp = 40;
   window.K = { to(n, hold) { while (f < n) { f++; L.step(1, m.press?.[f] ? [m.press[f]] : [], ...(m.press?.[f] === 'dodge' ? [m.x ?? 0, m.z ?? 0] : [0, 0]), m.hold && f >= m.hold[1] && f <= m.hold[2] ? [m.hold[0]] : []); if (!hold || f < n) L.draw(1, 1 / 60); } }, show(alpha = 1, dt = 0) { L.renderer.render = real; L.draw(alpha, dt); L.renderer.render = () => {}; return L.renderer.domElement; } };
 };
 const RUN = {

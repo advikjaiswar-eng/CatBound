@@ -2,7 +2,7 @@ import { MAGIC, MANA as STORY, SPELLS, SPELL_IDS, type SpellId } from '../data/s
 import { track, type Track } from './pose';
 import { READY } from './wick';
 
-/** The story's six spells, in this fight's frames. Mana, damage and reach are the story's own; what had to change for one tall man on his own says why. */
+/** The story's six spells, in this fight's frames. Reach, and most of the mana, are the story's own; what had to change for one tall man on his own says why. */
 export const MANA = { max: STORY.max, start: STORY.start, /** Of the story's mana for a hit. He is hit far more often here than anything in the story is. */ gain: 0.45 } as const;
 const F = (s: number) => Math.round(s * 60);
 export interface Power { id: SpellId; name: string; blurb: string; mana: number; cooldown: number; /** The frame it goes off, and the last. */ cast: number; total: number; keys: Track[] }
@@ -23,20 +23,24 @@ const KEYS: Record<SpellId, Track[]> = {
 };
 const TOTAL: Record<SpellId, number> = { purr: 28, flame: 28, frost: 26, thunder: 12, gale: 30, star: 72 };
 /** Frost has a long wait here. In the story it costs a boss nothing for 5 seconds; on one man alone that is a fight in which he hardly moves. */
-const COOL: Partial<Record<SpellId, number>> = { frost: F(18), gale: F(10) };
-export const POWERS = Object.fromEntries(SPELL_IDS.map((id) => [id, { id, name: SPELLS[id].name, blurb: SPELLS[id].blurb, mana: SPELLS[id].mana, cooldown: COOL[id] ?? F(SPELLS[id].cooldown), cast: F(SPELLS[id].cast), total: TOTAL[id], keys: KEYS[id] }])) as Record<SpellId, Power>;
+const COOL: Partial<Record<SpellId, number>> = { frost: F(18), gale: F(10), purr: F(7) };
+/** Cheaper than the story's, and a hit does not stop it: he hits too often for a heal that fragile. */
+const PURR = { mana: 20, heal: 55, blurb: 'Heals over time, even while you fight.' };
+export const POWERS = Object.fromEntries(SPELL_IDS.map((id) => [id, { id, name: SPELLS[id].name, blurb: id === 'purr' ? PURR.blurb : SPELLS[id].blurb, mana: id === 'purr' ? PURR.mana : SPELLS[id].mana, cooldown: COOL[id] ?? F(SPELLS[id].cooldown), cast: F(SPELLS[id].cast), total: TOTAL[id], keys: KEYS[id] }])) as Record<SpellId, Power>;
 /** Healing first: it is the one you need in a hurry. */
 export const POWER_IDS: readonly SpellId[] = ['purr', 'flame', 'frost', 'thunder', 'gale', 'star'];
 /** One swing of the story's sword is worth 10. Here it is 8, and so is everything measured by it. */
 const D = 8;
+/** Then every spell that hurts is worth this much more, so that casting is a real choice next to the blade. */
+const M = 2 * D;
 export const EFFECT = {
-  purr: { heal: MAGIC.purr.heal, time: F(MAGIC.purr.time) },
-  flame: { radius: MAGIC.flame.radius, damage: MAGIC.flame.mult * D, burn: { time: F(MAGIC.burn.time), every: F(MAGIC.burn.tick), damage: MAGIC.burn.mult * D } },
+  purr: { heal: PURR.heal, time: F(MAGIC.purr.time) },
+  flame: { radius: MAGIC.flame.radius, damage: MAGIC.flame.mult * M, burn: { time: F(MAGIC.burn.time), every: F(MAGIC.burn.tick), damage: MAGIC.burn.mult * M } },
   /** He never freezes in the middle of a string: that would take away the thing the whole fight is about. He freezes when he stops. */
-  frost: { reach: MAGIC.frost.reach, arc: MAGIC.frost.arcDeg, damage: MAGIC.frost.mult * D, freeze: F(MAGIC.freeze.bigTime), chill: F(MAGIC.chill.time), slow: MAGIC.chill.scale, shatter: MAGIC.shatter.mult },
-  thunder: { range: MAGIC.thunder.range, speed: MAGIC.thunder.speed / 60, damage: MAGIC.thunder.mult * D, near: 1.25, high: 0.85, least: 8 },
-  gale: { time: F(MAGIC.gale.time), every: F(MAGIC.gale.tick), damage: MAGIC.gale.mult * D, behind: 2.6, pull: 1.5 / 60, radius: 4, fire: { time: F(MAGIC.tornado.time), damage: MAGIC.tornado.mult * D } },
-  star: { fall: F(MAGIC.star.fall), radius: MAGIC.star.radius, damage: MAGIC.star.mult * D },
+  frost: { reach: MAGIC.frost.reach, arc: MAGIC.frost.arcDeg, damage: MAGIC.frost.mult * M, freeze: F(MAGIC.freeze.bigTime), chill: F(MAGIC.chill.time), slow: MAGIC.chill.scale, shatter: MAGIC.shatter.mult },
+  thunder: { range: MAGIC.thunder.range, speed: MAGIC.thunder.speed / 60, damage: MAGIC.thunder.mult * M, near: 1.25, high: 0.85, least: 8 },
+  gale: { time: F(MAGIC.gale.time), every: F(MAGIC.gale.tick), damage: MAGIC.gale.mult * M, behind: 2.6, pull: 1.5 / 60, radius: 4, fire: { time: F(MAGIC.tornado.time), damage: MAGIC.tornado.mult * M } },
+  star: { fall: F(MAGIC.star.fall), radius: MAGIC.star.radius, damage: MAGIC.star.mult * M },
 } as const;
 
 /** Flicker, the moth. She helps with a pinch of dust, and she is never in the way. */

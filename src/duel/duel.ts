@@ -33,7 +33,7 @@ export type DuelEvent =
   | { type: 'reel'; /** The longer one. */ broken: boolean } | { type: 'dead' } | { type: 'won' } | { type: 'begin' }
   | { type: 'charged' } | { type: 'brace' } | { type: 'loose' } | { type: 'drink' } | { type: 'gulp'; heal: number } | { type: 'swap'; arm: WeaponId }
   | { type: 'mark' } | { type: 'waxed'; at: V3; sparks: number } | { type: 'pop'; at: V3; damage: number } | { type: 'slip' } | { type: 'quake'; by: 'hammer' | 'star'; at: V3; radius: number } | { type: 'bolt'; at: V3; big: boolean }
-  | { type: 'cast'; spell: SpellId } | { type: 'spell'; spell: SpellId; at: V3; yaw: number } | { type: 'fail'; act: Act; why: 'mana' | 'wait' | 'sparks' | 'far' | 'empty' | 'air' } | { type: 'purrStop'; broken: boolean }
+  | { type: 'cast'; spell: SpellId } | { type: 'spell'; spell: SpellId; at: V3; yaw: number } | { type: 'fail'; act: Act; why: 'mana' | 'wait' | 'sparks' | 'far' | 'empty' | 'air' | 'full' } | { type: 'purrStop'; broken: boolean }
   | { type: 'singe'; by: SpellId | 'burn' | 'storm'; at: V3; damage: number } | { type: 'zap'; from: V3; to: V3 } | { type: 'fire' } | { type: 'held'; why: Held; frames: number } | { type: 'free'; why: Held; shattered: boolean; at: V3 }
   | { type: 'trick'; trick: Trick; at: V3 } | { type: 'decoy'; at: V3; yaw: number };
 
@@ -215,9 +215,10 @@ export class Wick extends Body {
       const n = Math.floor(this.sparks); if (n < 1 || !foe.standing) { d.emit({ type: 'fail', act: a, why: 'sparks' }); return; } if (this.cool.mark > 0) { d.emit({ type: 'fail', act: a, why: 'wait' }); return; } if (far > WICK.mark.reach) { d.emit({ type: 'fail', act: a, why: 'far' }); return; }
       this.sparks -= n; this.flight = n; this.cool.mark = WICK.mark.wait; this.dx = Math.sin(to); this.dz = Math.cos(to); this.far = far + WICK.mark.past; this.enter('mark', DASH); d.emit({ type: 'mark' });
     } else if (a === 'drink') {
-      if (this.cups < 1) { d.emit({ type: 'fail', act: a, why: 'empty' }); return; } this.enter('drink', DRINK); d.emit({ type: 'drink' });
+      if (this.cups < 1) { d.emit({ type: 'fail', act: a, why: 'empty' }); return; } if (this.hp >= WICK.hp) { d.emit({ type: 'fail', act: a, why: 'full' }); return; } this.enter('drink', DRINK); d.emit({ type: 'drink' });
     } else if (isPower(a)) {
       const p = POWERS[a]; if (this.cool[a] > 0) { d.emit({ type: 'fail', act: a, why: 'wait' }); return; } if (this.mana < p.mana) { d.emit({ type: 'fail', act: a, why: 'mana' }); return; }
+      if (a === 'purr' && this.hp >= WICK.hp) { d.emit({ type: 'fail', act: a, why: 'full' }); return; }
       this.spell = a; this.enter('cast', p.keys); d.emit({ type: 'cast', spell: a });
     }
   }
@@ -276,7 +277,7 @@ export class Wick extends Body {
       const half = blow.damage / 2; this.judged = true; this.hp -= half; this.frayed += half; this.frayT = 0; this.missed = -999; /* Not a miss, so the window stays as it was. But there is no second Guard to hide behind. */ this.guarded = d.t; this.enter('block', this.arm.block); this.show(2); this.stop = WICK.stop_.guard; const q = (WICK.block.push + (blow.shove ?? 0)) * 0.28; this.pushX = fx * q; this.pushZ = fz * q;
       if (this.hp <= 0) this.fall(d); return say('guard', half);
     }
-    if (this.state === 'parry') this.missed = d.t; this.judged = true; this.hp -= blow.damage; this.frayed = 0; this.frayT = 0; this.held = null; if (blow.steals) { stole = this.sparks; this.sparks = 0; } if (this.purr > 0) { this.purr = 0; d.emit({ type: 'purrStop', broken: true }); }
+    if (this.state === 'parry') this.missed = d.t; this.judged = true; this.hp -= blow.damage; this.frayed = 0; this.frayT = 0; this.held = null; if (blow.steals) { stole = this.sparks; this.sparks = 0; }
     const q = WICK.hurt.push * 0.28; this.enter('hurt', HURT); this.show(2); this.stop = WICK.stop_.hurt; this.pushX = fx * q; this.pushZ = fz * q;
     if (this.hp <= 0) this.fall(d); return say('hit', blow.damage);
   }

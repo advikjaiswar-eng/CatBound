@@ -12,8 +12,8 @@ const f = (n: number) => `${n} frame${n === 1 ? '' : 's'}`;
 const MARK = '<svg viewBox="0 0 40 40" stroke="#2b1d42" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path fill="#f2e2b4" d="M8 24c0-6 5-10 12-10s12 4 12 10-3 5-4 9-3 3-4 0-6-1-7 2-4 2-4-2-5-3-5-9Z"/><path fill="#ffb52e" d="M20 3c1 4 5 5 5 9a5 5 0 0 1-10 0c0-4 4-5 5-9Z"/></svg>', CUP = '<svg viewBox="0 0 40 40" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path fill="none" d="M28 14h4a4 4 0 0 1 0 11h-4"/><path fill="#2f9c95" d="M8 10h20v14a7 7 0 0 1-7 7h-6a7 7 0 0 1-7-7Z"/></svg>';
 const WAITS = [...POWER_IDS, 'mark', ...TRICK_IDS] as const, NAMES: Record<string, string> = { mark: 'Wax mark' };
 type Waits = (typeof WAITS)[number];
-const WHY = { mana: 'Not enough mana', wait: 'Not ready yet', sparks: 'No Sparks. A sharp parry earns one', far: 'Too far away for that', empty: 'No cups left', air: 'He is in the air' } as const;
-/** Two health bars, mana, three cups, Wick's three Sparks, what he can use, and for practice only, a line that says when you pressed. */
+const WHY = { mana: 'Not enough mana', wait: 'Not ready yet', sparks: 'No Sparks. A sharp parry earns one', far: 'Too far away for that', empty: 'No cups left', full: 'Already at full health', air: 'He is in the air' } as const;
+/** Two health bars, mana, his cups, Wick's three Sparks, what he can use, and for practice only, a line that says when you pressed. */
 export class Panel {
   private readonly me: HTMLElement; private readonly frayed: HTMLElement; private readonly him: HTMLElement; private readonly ghost: HTMLElement; private readonly burnt: HTMLElement; private readonly pips: HTMLElement[]; private readonly say: HTMLElement; private readonly pin: HTMLElement; private readonly win: HTMLElement; private readonly end: HTMLElement; private readonly note: HTMLElement;
   private shown = 0; private lag = 1; readonly tally = { sharp: 0, clean: 0, guard: 0, hit: 0, dodged: 0, jumped: 0, start: 0 }; private killer = ''; private noteT = 0; private lit = -1; /** What retry is on, by device. */ retry = { keys: 'R', pad: 'Y' };

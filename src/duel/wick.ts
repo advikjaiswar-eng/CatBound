@@ -2,7 +2,7 @@ import { REST, track, type Pose, type Track } from './pose';
 
 /** Every number is a frame at 60 a second, a metre, or a point of health. */
 export const WICK = {
-  hp: 100, radius: 0.28, height: 1.1,
+  hp: 125, radius: 0.28, height: 1.1,
   /** Metres a second. */ walk: 4.4, run: 6.6, /** Frames to full speed, and to a stop. */ gather: 5, stop: 4,
   /** The part of the sword that cuts, from the hand. */ blade: [0.32, 1.5] as const, thick: 0.07,
   buffer: 8, blend: 3,
@@ -11,7 +11,7 @@ export const WICK = {
   /** What a good parry earns: Sparks for him, Scorch on the other. */ sparks: 3, /** The most Scorch he can carry. */ scorch: 45, earn: { sharp: [1, 14], clean: [0.5, 6] },
   /** After a sharp parry, frames to choose what to do with it. */ choose: 18,
   /** The parry button kept down for `need` frames, then let go within `window` of contact. On the last blow of a string it throws him off for `linger` frames longer. */ hold: { need: 24, window: 5, most: 150, linger: 40 },
-  /** Three cups of 40. It goes down on frame `gulp`, and a hit before that spills nothing but costs the hit. */ drink: { cups: 3, heal: 40, gulp: 44, total: 60, drift: 0.9 },
+  /** Five cups of 40. It goes down on frame `gulp`, and a hit before that spills nothing but costs the hit. */ drink: { cups: 5, heal: 40, gulp: 26, total: 36, drift: 2 },
   /** Straight through him, leaving wax on his coat. Everything passes him by on the `safe` frames. */ mark: { total: 30, safe: [3, 14] as const, go: [4, 13] as const, plant: 9, reach: 5, past: 1.5, act: 19, /** Frames before he can mark him again. */ wait: 3000, /** For each Spark spent. */ worth: 40, lasts: 240 },
   /** Round behind him, off a sharp parry. */ slip: { total: 28, safe: [1, 15] as const, go: 14, near: 1.25, act: 16 },
   /** Over the top of him, off a sharp parry. */ vault: { up: 4, air: 24, high: 2.45, past: 1.45, act: 35, total: 44 },
@@ -136,12 +136,12 @@ export const MORE: Record<Exclude<Kind, 'light'>, Swing> = {
 export const guardPose = (side: 1 | -1): Partial<Pose> => ({ py: -0.1, pz: 0.03, lean: 0.1, twist: -0.12 * side, tip: 0, hx: 0, hy: 0.1 * side, ga: -0.55 * side, gy: 0.62, gr: 0.36, ba: 1.25 * side, be: 0.55, edge: 0.95, two: 1, flx: 0.17, flz: 0.16, frx: -0.18, frz: -0.16, ear: -0.2, eye: 0.75, sq: -0.03 });
 /** Sword down, cup up, head back. */
 export const DRINK = track(READY, [
-  { f: 8, p: { py: -0.05, lean: 0.06, twist: 0.12, hx: 0.05, hy: 0, ga: -1.35, gy: 0.4, gr: 0.34, ba: -1.2, be: -0.42, edge: 0.4, two: 0, la: 0.75, ly: 0.42, lr: 0.3, eye: 1 } },
-  { f: 22, e: 'io', p: { la: 0.12, ly: 0.8, lr: 0.3, lean: -0.04, hx: -0.02 } },
-  { f: 32, e: 'io', p: { la: 0.06, ly: 0.92, lr: 0.27, lean: -0.24, hx: -0.42, eye: 0.15, ear: 0.35, sq: 0.03 } },
-  { f: 46, e: 'io', p: { ly: 0.95, lean: -0.3, hx: -0.5, sq: 0.05 } },
-  { f: 53, e: 'io', p: { la: 0.9, ly: 0.5, lr: 0.36, lean: 0.12, hx: 0.05, eye: 1, sq: -0.03, ear: 0 } },
-  { f: 60, e: 'io', p: { ...READY } },
+  { f: 5, p: { py: -0.05, lean: 0.06, twist: 0.12, hx: 0.05, hy: 0, ga: -1.35, gy: 0.4, gr: 0.34, ba: -1.2, be: -0.42, edge: 0.4, two: 0, la: 0.75, ly: 0.42, lr: 0.3, eye: 1 } },
+  { f: 13, e: 'io', p: { la: 0.12, ly: 0.8, lr: 0.3, lean: -0.04, hx: -0.02 } },
+  { f: 19, e: 'io', p: { la: 0.06, ly: 0.92, lr: 0.27, lean: -0.24, hx: -0.42, eye: 0.15, ear: 0.35, sq: 0.03 } },
+  { f: 27, e: 'io', p: { ly: 0.95, lean: -0.3, hx: -0.5, sq: 0.05 } },
+  { f: 31, e: 'io', p: { la: 0.9, ly: 0.5, lr: 0.36, lean: 0.12, hx: 0.05, eye: 1, sq: -0.03, ear: 0 } },
+  { f: 36, e: 'io', p: { ...READY } },
 ]);
 /** Down low, through the gap under his arm, and one paw full of wax on the way. */
 export const DASH = track(READY, [

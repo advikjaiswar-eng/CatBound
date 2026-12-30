@@ -48,7 +48,7 @@ export const player = (s: Style, seed: number): Mind => {
       const calm = near > 40, sole = s.sole, choice = w.choosing(d) && !w.held;
       if (s.kit && calm) {
         // Himself first. A cup needs a whole opening; purring can be done on the move.
-        if (seen && w.hp <= 60 && w.cups > 0 && ends > 46 && ok('drink')) use('drink');
+        if (seen && w.hp <= 60 && w.cups > 0 && ends > WICK.drink.gulp + 2 && ok('drink')) use('drink');
         else if (w.hp <= 70 && !w.purr && spell('purr')) use('purr');
       }
       if (s.kit && w.hp <= 35 && near < 30 && near > 3 && g.next() < 0.2 && w.cool.dazzle === 0 && k.y === 0) use('dazzle'); else if (s.kit && w.hp <= 35 && near < 30 && near > 3 && g.next() < 0.1 && w.cool.lift === 0 && k.y === 0) use('lift');
@@ -85,7 +85,7 @@ export const BOTS: Record<string, Style> = {
   ...Object.fromEntries((['riposte', 'vault', 'slip', 'mark', 'heavy', 'spells'] as const).map((sole) => [`only ${sole}, perfect`, { wobble: 0, sole }])), 'only staff from afar, perfect': { wobble: 0, sole: 'far', arm: 'staff' }, 'only parry, perfect': { wobble: 0, meek: true },
   'rash riposte, perfect': { wobble: 0, rash: 'attack', ...FULL }, 'rash vault, perfect': { wobble: 0, rash: 'jump', ...FULL }, 'rash vault, human 2': { wobble: 2, ...HUMAN, rash: 'jump', ...FULL }, 'rash slip, perfect': { wobble: 0, rash: 'dodge', ...FULL },
   'greedy, perfect': { wobble: 0, greedy: true, ...FULL }, 'greedy, human 2': { wobble: 2, ...HUMAN, greedy: true, ...FULL },
-  'attack mash': { wobble: 0, blind: true, hammer: 5 }, ...Object.fromEntries(ARMS.map((arm) => [`attack mash, ${arm}`, { wobble: 0, blind: true, hammer: 5, arm }])), 'any button mash': { wobble: 0, blind: true, fists: 5 }, 'dodge only': { wobble: 0, rolls: true }, 'dodge only, human 2': { wobble: 2, rolls: true, ...HUMAN }, 'dodge only, full kit': { wobble: 2, rolls: true, ...HUMAN, ...FULL },
+  'attack mash': { wobble: 0, blind: true, hammer: 5 }, ...Object.fromEntries(ARMS.map((arm) => [`attack mash, ${arm}`, { wobble: 0, blind: true, hammer: 5, arm }])), 'any button mash': { wobble: 0, blind: true, fists: 5 }, 'dodge only': { wobble: 0, rolls: true }, 'dodge only, human 2': { wobble: 2, rolls: true, ...HUMAN }, 'dodge only, full kit': { wobble: 2, rolls: true, ...HUMAN, ...FULL }, 'dodge only, full kit, three bars': { wobble: 2, rolls: true, ...HUMAN, ...FULL, bars: 3 },
   ...Object.fromEntries(Array.from({ length: 22 }, (_, i) => [`parry mash ${i + 4}`, { wobble: 0, mash: i + 4 }])),
 };
 export const moves = ALL.map((m) => m.name); export { parried };
