@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { angleDelta } from '../src/core/math';
 import { Director, HELD, SHARE, TRIO } from '../src/duel/director';
 import { Beat, Duel, type Act, type Cmd, type DuelEvent } from '../src/duel/duel';
-import { ALL, MOVES, ringAt, type Name } from '../src/duel/keeper';
+import { ALL, KEEPER, MOVES, ringAt, type Name } from '../src/duel/keeper';
 import { CHANNELS } from '../src/duel/pose';
 import { BINDS, JOBS, mend } from '../src/duel/hands';
 import { EFFECT, MANA, POWER_IDS, POWERS, TRICKS } from '../src/duel/powers';
@@ -13,8 +13,8 @@ import { BOTS, fight, player, type Fight } from '../tools/bots/minds';
 type Ev = DuelEvent & { t: number };
 const run = (d: Duel, n: number, f: (k: number) => Partial<Cmd> | void = () => {}, log: Ev[] = []) => { for (let k = 0; k < n; k++) { d.tick({ x: 0, z: 0, press: [], ...(f(k) ?? {}) }); for (const e of d.events) log.push({ ...e, t: d.t }); d.events.length = 0; } return log; };
 const of = <T extends DuelEvent['type']>(l: Ev[], t: T) => l.filter((e) => e.type === t) as (Extract<DuelEvent, { type: T }> & { t: number })[];
-/** Wick stands `far` away; the keeper waits to be told. */
-const ready = (far = 2.6) => { const d = new Duel(3); d.keeper.still = true; d.keeper.place(0, 0, Math.PI); d.wick.place(0, -far, 0); run(d, 3); d.events.length = 0; return d; };
+/** Wick stands `far` away; the keeper waits to be told. At the speed his moves are written in, so the frames below are the brief's. */
+const ready = (far = 2.6) => { const d = new Duel(3); d.keeper.still = true; d.keeper.slow = 1; d.keeper.place(0, 0, Math.PI); d.wick.place(0, -far, 0); run(d, 3); d.events.length = 0; return d; };
 const strike = (d: Duel, a: Name) => d.keeper.strike(d, a);
 /** Presses on these frames of his move. `run` counts from 0 and his move from 1. */
 const at = (o: Record<number, Act>) => (k: number): Partial<Cmd> => (o[k + 1] ? { press: [o[k + 1]!] } : {});
@@ -161,6 +161,18 @@ describe('controls', () => {
     const go = (fps: number, up: number, lead: number) => { const d = ready(), log: Ev[] = [], beat = new Beat((p, ago, hold) => run(d, 1, () => ({ press: p, ago, hold: [...hold] }), log)); beat.lead = lead; d.grace = beat.grace; beat.advance(1000); strike(d, 'Knock'); let a = false, b = false; for (let k = 1; k * (1000 / fps) < 900; k++) { const now = 1000 + (k * 1000) / fps; if (!a && now >= 1020) { beat.press('parry', 1020); a = true; } if (!b && now >= 1000 + up) { beat.release('parry', 1000 + up); b = true; } beat.advance(now); } const e = of(log, 'blow')[0]!; return `${e.ruling} ${e.early} ${e.loosed}`; };
     const seen = new Set<string>(); for (const lead of [0, 50]) for (let up = 430; up < 600; up += 9) { const s = go(60, up, lead); seen.add(s.split(' ')[0]!); expect([lead, up, go(30, up, lead), go(144, up, lead)]).toEqual([lead, up, s, s]); } expect(seen.has('sharp')).toBe(true); expect(seen.has('hit')).toBe(true);
   });
+});
+
+describe('at the speed he really fights', () => {
+  const S = KEEPER.slow, slow = (far: number) => { const d = ready(far); d.keeper.slow = S; return d; }, f = (n: number) => Math.round(n * S);
+  it('is slower than the moves are written', () => { expect(S).toBeGreaterThan(1.2); expect(new Duel(1).keeper.slow).toBe(S); });
+  for (const m of ALL) { const S = m.name === 'Swat' ? 1 : KEEPER.slow, f = (n: number) => Math.round(n * S); it(`${m.name} still lands from every distance, on the frame it says, and can still be answered`, () => {
+    for (const far of [Math.max(1, m.range[0]), m.range[2], m.range[1]]) {
+      const d = slow(far); d.wick.hp = 1e4; strike(d, m.name); expect([far, of(run(d, f(m.total) + 5), 'blow').filter((e) => !e.ring).map((e) => e.t - 3)]).toEqual([far, m.blows.map((b) => f(b.f))]);
+      if (m.blows.every((b) => b.answer === 'parry')) { const p = slow(far); strike(p, m.name); expect([far, of(run(p, f(m.total), at(Object.fromEntries(m.blows.map((b) => [f(b.f) - 3, 'parry'])))), 'blow').map((e) => e.ruling)]).toEqual([far, m.blows.map(() => 'sharp')]); }
+    }
+  }); }
+  it('gives nothing away early: the two Knocks rise the same', () => { const a = slow(2.5), b = slow(2.5); strike(a, 'Knock'); strike(b, 'False Knock'); for (let k = 0; k < f(24); k++) { run(a, 1); run(b, 1); expect(a.keeper.pose).toEqual(b.keeper.pose); } });
 });
 
 describe('bodies', () => {

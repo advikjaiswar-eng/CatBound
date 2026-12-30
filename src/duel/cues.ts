@@ -118,6 +118,10 @@ export const LAND: Record<'light' | 'heavy', Cue[]> = {
     { f: 2, stage: 'scar', kind: 'mark', look: 'crack', tint: 'gold', size: 1.35, frames: 270, hot: 0.5, spot: 'under' }, { f: 8, stage: 'scar', kind: 'mark', look: 'wax', tint: 'wax', size: 0.8, frames: 300, spot: 'under' }, { f: 3, stage: 'scar', kind: 'embers', n: 7, tint: 'gold' },
   ],
 };
+const slowed = new Map<Cue[], Cue[]>();
+/** The same warnings and trails for a slower swing. */
+export const eased = (l: Cue[], slow: number): Cue[] => { if (slow === 1) return l; let o = slowed.get(l); if (!o) { o = l.map((c) => ({ ...c, f: Math.round(c.f * slow), ...('till' in c ? { till: Math.round(c.till * slow) } : {}) }) as Cue); slowed.set(l, o); } return o; };
+
 /** From the frame one of his blows is settled, by what it came to. */
 export const MEET: Record<Ruling | 'floor', Cue[]> = {
   sharp: [

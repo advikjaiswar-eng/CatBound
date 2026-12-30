@@ -56,7 +56,7 @@ export class Sound {
       case 'jump': r.play('cloth', { rank: 'step', gain: 0.5, rate: 1.2 }); r.play('soil', { rank: 'step', gain: 0.4, rate: 0.9, in: 0.03 }); return;
       case 'land': r.play('land', { rank: 'step', gain: 0.34, rate: 1.35 }); return;
       // Each attack starts with its own noise. Knock and False Knock start with the same one, on purpose.
-      case 'wind': for (const [cut, gain, rate, wait] of WIND[e.attack]) r.play(cut, { rank: 'danger', gain, rate, in: wait, ...near, size: 8 }); return;
+      case 'wind': for (const [cut, gain, rate, wait] of WIND[e.attack]) r.play(cut, { rank: 'danger', gain, rate, in: (wait ?? 0) * k.tempo, ...near, size: 8 }); return;
       case 'leap': r.play('heave', { rank: 'danger', gain: 1, rate: 0.7, ...near, size: 9 }); r.play('cloth', { rank: 'danger', gain: 0.9, rate: 0.6, ...near }); r.play('stones', { rank: 'hit', gain: 0.5, ...near }); return;
       case 'ring': r.play('boom', { rank: 'danger', gain: 0.9, rate: 0.8, at: e.at, size: 9 }); r.play('ring', { rank: 'danger', gain: 0.8, rate: 0.42, take: 1, wet: 0.7, at: e.at, size: 9 }); r.play('stones', { rank: 'danger', gain: 0.6, rate: 0.7, in: 0.18, at: e.at, size: 9 }); return;
       case 'scrape': { const now = this.duel.t; if (now - this.scraped < (e.hard ? 9 : 24)) return; this.scraped = now; r.play('steel', { rank: 'danger', gain: e.hard ? 0.75 : 0.2, rate: e.hard ? 0.52 : 0.42, at: e.at, size: 7 }); r.play('stones', { rank: 'step', gain: e.hard ? 0.5 : 0.16, rate: 0.8, at: e.at, size: 6 }); return; }

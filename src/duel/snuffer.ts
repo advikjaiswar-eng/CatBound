@@ -3,7 +3,7 @@ import { Body } from './body';
 import { Director, type Mood } from './director';
 import type { Duel, Held, Ruling, Wick } from './duel';
 import { Feet } from './feet';
-import { DOWN, FEINT, KEEPER, MOVES, QUIET, REEL, STAND, type Blow, type Move, type Name } from './keeper';
+import { DOWN, FEINT, KEEPER, MOVES, paced, QUIET, REEL, STAND, type Blow, type Move, type Name } from './keeper';
 import type { SpellId } from '../data/spells';
 import { CHANNELS, mix, onBlade, REST, sample, set, type Pose, type Track } from './pose';
 import { EFFECT } from './powers';
@@ -27,11 +27,11 @@ export class Keeper extends Body {
   private caught: Partial<Pose> = {}; private catchK = 0; private slid = false; /** Burnt but not yet harmed. It heals if he is left alone. */ scorch = 0; scorchT = 0;
   /** Wax on his coat, in frames left, and the Sparks that went into it. */ marked = 0; wax = 0; /** Frames he goes on burning. */ burn = 0; /** Frames he is slow with cold. */ chill = 0; /** He will freeze as soon as he stops. */ cold = false; why: Held = 'ice'; private heldFor = 0; /** Extra frames this time he is thrown off. */ private linger = 0;
   /** Set to loop one attack. */ only: Name | null = null; still = false;
-  constructor() { super(STAND); this.hp = KEEPER.hp; this.mind.reset(); }
+  constructor() { super(STAND); this.hp = KEEPER.hp; this.slow = KEEPER.slow; this.mind.reset(); }
   get standing() { return this.state !== 'down'; }
   /** Nothing of his is coming, and he cannot stop you. */
   get open() { return this.state === 'reel' || this.state === 'held' || (this.state === 'attack' && this.final && this.landed >= this.attack.blows.length); }
-  reset(x: number, z: number, yaw: number) { this.place(x, z, yaw); this.marked = this.wax = this.burn = this.chill = this.heldFor = this.linger = 0; this.cold = false; this.state = 'stalk'; this.f = 0; this.hp = KEEPER.hp; this.mind.reset(); this.wait = 50; this.mood = 'still'; this.moodF = 0; this.moodFor = 50; this.catchK = this.scorch = this.scorchT = this.greed = this.greedT = this.wary = this.left = 0; this.final = false; this.leave = this.hung = -1; this.lag = this.joltL = this.joltT = this.kick = 0; }
+  reset(x: number, z: number, yaw: number) { this.place(x, z, yaw); this.marked = this.wax = this.burn = this.chill = this.heldFor = this.linger = 0; this.cold = false; this.state = 'stalk'; this.f = 0; this.hp = KEEPER.hp; this.slow = KEEPER.slow; this.mind.reset(); this.wait = 50; this.mood = 'still'; this.moodF = 0; this.moodFor = 50; this.catchK = this.scorch = this.scorchT = this.greed = this.greedT = this.wary = this.left = 0; this.final = false; this.leave = this.hung = -1; this.lag = this.joltL = this.joltT = this.kick = 0; }
 
   /** Frames of this opening still to come. */
   get remains() { return this.state === 'reel' ? REEL.total + this.linger - this.f : this.state === 'held' ? this.heldFor - this.f : this.open ? this.attack.total - this.f : 0; }
@@ -76,7 +76,7 @@ export class Keeper extends Body {
     this.f++; if (this.stop > 0) { this.stop--; this.lag++; } else if (this.lag > 0) this.lag--;
     const due = this.due; if (due !== null) this.lag = Math.min(this.lag, Math.max(0, due - this.f - 2));
     // Enough is enough. He drops what he was doing, but never once he has shown you it is coming.
-    if (this.fed(far) && w.state !== 'dead' && (this.state === 'stalk' || (this.state === 'attack' && !this.open && due !== null && due - this.f > 17))) this.answer(d, this.state === 'attack');
+    if (this.fed(far) && w.state !== 'dead' && (this.state === 'stalk' || (this.state === 'attack' && !this.open && due !== null && due - this.f > 17 * this.tempo))) this.answer(d, this.state === 'attack');
     if (this.state === 'attack' && this.leave >= 0 && this.f >= this.leave) this.goOn(d, far);
     if (this.state === 'stalk') [mx, mz] = this.quiet(d, w, to, far);
     else if (this.state === 'attack') {
@@ -85,10 +85,10 @@ export class Keeper extends Body {
         if (this.f <= b.f - KEEPER.commit) this.yaw = approachAngle(this.yaw, to, KEEPER.turn);
         // He sets his feet by where you are when he stops turning, and then he is committed to it.
         const go = L ? [L.up, L.down] as const : b.go, spot = b.spacing ?? KEEPER.spacing; if (this.f >= go[0] && this.f <= go[1]) { if (this.f <= b.f - KEEPER.commit) this.goal = L ? clamp(far - spot, -0.6, 7) : clamp(far - spot, -KEEPER.give, b.step); const n = go[1] - this.f + 1, s = clamp(this.goal / n, -0.09, L ? 0.36 : 0.19); this.goal -= s; mx = fx * s; mz = fz * s; }
-        if (this.heaved <= this.landed && this.f === b.f - 6) { this.heaved++; d.emit({ type: 'heave', attack: a.name, n: this.landed }); }
+        if (this.heaved <= this.landed && this.f === b.f - Math.round(6 * this.tempo)) { this.heaved++; d.emit({ type: 'heave', attack: a.name, n: this.landed }); }
       }
       if (L) { const s = (this.f - L.up) / (L.down - L.up); this.y = s > 0 && s < 1 ? L.high * (1 - Math.abs(2 * s ** 0.85 - 1) ** 2.2) : 0; if (this.f === L.up) d.emit({ type: 'leap' }); }
-      if (a.name === 'Low Sweep' && this.f > 24 && this.f < 50 && this.f % 3 === 0) { onBlade(A, this, this.pose, 1.78); d.emit({ type: 'scrape', at: { x: A.x, y: 0.03, z: A.z }, hard: this.f > 35 }); }
+      if (a.name === 'Low Sweep' && this.f > 24 * this.slow && this.f < 50 * this.slow && this.f % 3 === 0) { onBlade(A, this, this.pose, 1.78); d.emit({ type: 'scrape', at: { x: A.x, y: 0.03, z: A.z }, hard: this.f > 35 * this.slow }); }
       if (this.f >= a.total) this.rest(d);
     } else if (this.state === 'reel') { this.vx = this.vz = 0; if (this.f <= 8) { mx = -Math.sin(this.yaw) * 0.045; mz = -Math.cos(this.yaw) * 0.045; } if (this.f >= REEL.total + this.linger) this.rest(d); }
     else { if (this.state === 'held' && this.f >= this.heldFor) this.thaw(d, false); this.vx = this.vz = 0; } if (this.state !== 'attack') this.y = Math.max(0, this.y - 0.2);
@@ -113,14 +113,14 @@ export class Keeper extends Body {
     this.yaw = approachAngle(this.yaw, to, this.mood === 'still' ? 0.05 : 0.07); if (this.still) { this.vx *= 0.8; this.vz *= 0.8; return [this.vx, this.vz]; }
     if (++this.moodF >= this.moodFor) this.settle(d, this.mind.mood(far, d.rng));
     const p = PACE[this.mood], away = far > 3.8, s = far < 1.5 ? -1.0 : away ? Math.max(p.on, this.mood === 'still' ? 0 : 2.4) : far > 2.1 ? p.on : 0, q = p.round * this.round * (away ? 0.4 : 1);
-    const cold = this.chill > 0 ? EFFECT.frost.slow : 1, wx = cold * (Math.sin(to) * s + Math.cos(to) * q) / 60, wz = cold * (Math.cos(to) * s - Math.sin(to) * q) / 60; this.vx += (wx - this.vx) * 0.12; this.vz += (wz - this.vz) * 0.12;
+    const cold = this.chill > 0 ? EFFECT.frost.slow : 1, go = cold / this.slow, wx = go * (Math.sin(to) * s + Math.cos(to) * q) / 60, wz = go * (Math.cos(to) * s - Math.sin(to) * q) / 60; this.vx += (wx - this.vx) * 0.12; this.vz += (wz - this.vz) * 0.12;
     // Standing a long way off does not buy a rest.
     this.wait -= (1 + 1.5 * this.mind.habit.far) * cold;
     if (this.wait <= 0 && (this.mood !== 'feint' || this.moodF >= FEINT.total - 2) && w.state !== 'dead' && Math.abs(angleDelta(this.yaw, to)) < 0.7) { this.left = this.mind.length(d.rng) - 1; const m = this.mind.pick(this.left ? 'opener' : 'finisher', far, d.rng, this.only); if (m) this.begin(d, m, !this.left || !!this.only, false); }
     return [this.vx, this.vz];
   }
   private settle(d: Duel, m: Mood) { this.mood = m; this.moodF = 0; this.moodFor = Math.round(d.rng.range(...PACE[m].frames)); if (d.rng.next() < 0.4) this.round = -this.round; d.emit({ type: 'mood', mood: m }); }
-  private rest(d: Duel) { if (this.cold && this.standing) { this.cold = false; this.hold(d, 'ice', EFFECT.frost.freeze); return; } this.state = 'stalk'; this.f = 0; this.left = 0; this.final = false; this.leave = this.hung = -1; this.wait = Math.round(d.rng.range(QUIET_FOR[0], QUIET_FOR[1])); const w = d.quarry; this.settle(d, this.mind.mood(Math.hypot(w.x - this.x, w.z - this.z), d.rng)); }
+  private rest(d: Duel) { if (this.cold && this.standing) { this.cold = false; this.hold(d, 'ice', EFFECT.frost.freeze); return; } this.state = 'stalk'; this.f = 0; this.left = 0; this.final = false; this.leave = this.hung = -1; this.wait = Math.round(d.rng.range(QUIET_FOR[0], QUIET_FOR[1]) * this.slow); const w = d.quarry; this.settle(d, this.mind.mood(Math.hypot(w.x - this.x, w.z - this.z), d.rng)); }
 
   /** After a hit that does not end the string: what now? */
   private goOn(d: Duel, far: number) {
@@ -134,7 +134,9 @@ export class Keeper extends Body {
   private fed(far: number) { return this.greed >= KEEPER.greed && !this.still && !this.only && far < MOVES.Swat.range[1]; }
   /** It costs you the string you were in: he starts again from here, so an opening is as far off as it ever was. */
   private answer(d: Duel, on: boolean) { const n = this.mind.answer(); if (!n) return false; this.greed = 0; this.left = Math.max(3, this.mind.length(d.rng)); this.wary = KEEPER.wary; this.begin(d, MOVES[n], false, on); return true; }
-  private begin(d: Duel, m: Move, final: boolean, on: boolean) {
+  /** How many times as long as written, and the same for the move he is in. His answer to somebody who will not stop swinging is never slowed: that is all it is for. */ slow: number = KEEPER.slow; tempo = 1;
+  private begin(d: Duel, which: Move, final: boolean, on: boolean) {
+    const m = paced((this.tempo = which.name === 'Swat' ? 1 : this.slow))[which.name];
     const from = this.pose, wide = Math.abs(from.ba - m.keys[1]!.p.ba); this.attack = m; this.final = final; this.mind.note(m.name);
     this.enter('attack', m.keys, from, on ? 13 : 9); this.over = clamp((wide - 1.6) / 1.4, 0, 1) * 1.1; this.landed = this.heaved = 0; this.goal = 0; this.floor = false; this.leave = this.hung = -1; d.emit({ type: 'wind', attack: m.name, on });
   }
@@ -168,9 +170,9 @@ export class Keeper extends Body {
   /** That blow is over, one way or another. Is it the moment to go on to something else? */
   private done(d: Duel, b: Blow, last: boolean) {
     this.landed++; this.hung = -1; if (this.only) { if (last && !this.final) this.final = true; return; }
-    if (last ? !this.final : b.cut && this.left > 0 && d.rng.next() < 0.22) this.leave = b.f + KEEPER.follow;
+    if (last ? !this.final : b.cut && this.left > 0 && d.rng.next() < 0.22) this.leave = b.f + Math.round(KEEPER.follow * this.tempo);
     // Greed has already used up his patience for the rest of this one.
-    else if (!last && this.greed >= KEEPER.greed) this.leave = b.f + KEEPER.follow;
+    else if (!last && this.greed >= KEEPER.greed) this.leave = b.f + Math.round(KEEPER.follow * this.tempo);
   }
 }
 const FLOOR = new Set<Name>(['Knock', 'False Knock', 'Snuff', 'Bell Drop']), SLAM = 1.15;

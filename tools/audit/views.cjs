@@ -22,7 +22,7 @@ const VIEWS = {
       const L = lab, d = L.duel, w = d.wick, k = d.keeper; L.held = true; let s = 7; Math.random = () => ((s = (s * 16807) % 2147483647) / 2147483647); document.querySelector('#menu').classList.remove('on'); document.querySelector('#hud').style.display = 'none';
       window.realRender ??= L.renderer.render.bind(L.renderer); L.renderer.render = () => {}; window.realEye ??= L.eye.update.bind(L.eye);
       L.eye.update = (...a) => { realEye(...a); if (v.eye) { L.eye.camera.position.set(...v.eye); L.eye.camera.lookAt(...v.look); } };
-      L.begin(); k.still = true; w.place(...v.wick); k.place(...v.keeper); k.vx = k.vz = 0; L.view.wick.tick(true); L.view.keeper.tick(true); L.eye.snap(d); L.court?.candles.set(Number(lit));
+      L.begin(); k.still = true; k.slow = 1; w.place(...v.wick); k.place(...v.keeper); k.vx = k.vz = 0; L.view.wick.tick(true); L.view.keeper.tick(true); L.eye.snap(d); L.court?.candles.set(Number(lit));
       for (let i = 0; i < 90; i++) { L.step(1); L.draw(1, 1 / 60); }
       if (v.foe) { k.strike(d, v.foe); for (let i = 1; i <= v.at; i++) { L.step(1, i === v.press ? ['parry'] : []); L.draw(1, 1 / 60); } }
       L.renderer.render = realRender; L.draw(1, 0); const pic = L.renderer.domElement.toDataURL('image/png');

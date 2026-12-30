@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { lerp, TAU, type V3 } from '../core/math';
 import { air } from './air';
 import type { KeeperView, WickView } from './bodies';
-import { ATTACK, CAST, CRIT, DODGE, DUST, FLOOR, FULL, grow, GULP, HOP, LAND, LANDED, LEAP, LOOSE, MEET, POP, QUAKE, SCRAPE, sheet, SHATTER, SINGE, SPELL, SWINGS, THAW, TINTS, TREAD, WAXED, WHIFF, type Cue, type Spot, type Tint } from './cues';
+import { ATTACK, CAST, CRIT, DODGE, DUST, eased, FLOOR, FULL, grow, GULP, HOP, LAND, LANDED, LEAP, LOOSE, MEET, POP, QUAKE, SCRAPE, sheet, SHATTER, SINGE, SPELL, SWINGS, THAW, TINTS, TREAD, WAXED, WHIFF, type Cue, type Spot, type Tint } from './cues';
 import { parried, type Duel, type DuelEvent, type Keeper, type Wick } from './duel';
 import { Chips, FINE, Flashes, kit, Lights, Marks, Ribbon, Rings, Smoke, Sparks, WAVE } from './fxkit';
 import { KEEPER, ringAt } from './keeper';
@@ -125,7 +125,7 @@ export class Fx {
   tick() {
     const t = this.duel.t, { wick: w, keeper: k } = this.duel;
     // His sheet and Wick's, by the frame each is really on.
-    const sheets = [w.state === 'attack' ? (w.arm.id === 'sword' && w.move.kind === 'light' ? SWINGS[w.n]! : sheet(w.move)) : null, k.state === 'attack' ? ATTACK[k.attack.name] : null], at = [w.f, k.f];
+    const sheets = [w.state === 'attack' ? (w.arm.id === 'sword' && w.move.kind === 'light' ? SWINGS[w.n]! : sheet(w.move)) : null, k.state === 'attack' ? eased(ATTACK[k.attack.name], k.tempo) : null], at = [w.f, k.f];
     for (const i of [0, 1] as const) { const l = sheets[i]; if (!l) { if ((i || w.state !== 'parry') && (!i || !this.stopped)) this.live[i] = null; continue; } const sorted = l; while (this.next[i]! < sorted.length && sorted[this.next[i]!]!.f <= at[i]!) { const c = sorted[this.next[i]!++]!; if (c.f === at[i]!) this.play(c, this.stage(i, null), t); } }
     if (w.state === 'attack' && w.arm.id === 'sword' && w.move.kind === 'light' && w.n === 2 && w.f === WHIFF.f && w.stop === 0 && !this.landed) { const s = this.stage(0, null); if (s.p.y < 0.6) { this.landed = true; this.cue(WHIFF.cues, s); } }
     for (let i = 0; i < this.queue.length; i++) { const q = this.queue[i]!; if (q.at > t) continue; this.queue.splice(i--, 1); this.play(q.cue, q.s, t); }
