@@ -64,7 +64,7 @@ export class Director {
 
   private plan(wick: THREE.Vector3, aspect: number): Setup {
     const st = this.story, t = st.talk!, cue = t.cue, { ux, uz } = st.frame, narrow = clamp(1.6 / aspect, 1, 1.7);
-    if (cue.cam) { const [x, y, z, lx, ly, lz, dx = 0, dy = 0, dz = 0, fov = 45] = cue.cam; this.offset.set(0, 0, 0); return { pos: V(x, this.ground(x, z) + y, z), look: V(lx, this.ground(lx, lz) + ly, lz), fov, follow: null, drift: V(dx, dy, dz), key: `cam${t.n}` }; }
+    if (cue.cam) { const [x, y, z, lx, ly, lz, dx = 0, dy = 0, dz = 0, fov = 45] = cue.cam; this.offset.set(0, 0, 0); return { pos: V(x, this.ground(x, z) + y, z), look: V(lx, this.ground(lx, lz) + ly, lz), fov, follow: null, drift: V(dx, dy, dz), key: `cam${cue.cam.join()}` }; }
     const speaker = t.who !== '*' ? t.who : null, on = cue.on ?? speaker;
     let kind: Shot = cue.shot ?? (speaker === 'flicker' ? 'moth' : !speaker ? 'hero' : t.n === 0 ? 'two' : t.n % 2 ? 'over' : 'close');
     if (kind === 'moth' && !this.actors.headOf('flicker')) kind = 'hero'; if (kind === 'close' && on === 'flicker') kind = 'moth';

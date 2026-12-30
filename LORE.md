@@ -69,3 +69,10 @@ knew him.
 | Weather | Bright, thick warm snow | Evening, thin warm snow |
 
 Each further lantern helps less than the last. Any lantern can be changed again at the lantern.
+
+## Small things that mean something
+
+- **The tune.** The four harbour bells are D, E, G and A. The old harbour call (D G E, then D G E A) is a moth lullaby, and it is in the music of every region, on a different instrument each time. Flicker says so once, sitting at the Far End: "Up, and then halfway home again." She does not say who hummed it.
+- **The sevens.** At the Dry Bit, Flicker knows somebody who puts little tails on their sevens. It is her father.
+- **Two bowls.** Marrow still sets one out for Tam.
+- **The words before each region** are what one resident believes. They may be wrong, and they change with the lantern.

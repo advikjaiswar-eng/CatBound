@@ -87,7 +87,20 @@ select { font: inherit; padding: 6px 8px; border-radius: 9px; border: 2px solid 
 .bark { position: absolute; left: 50%; bottom: 13%; translate: -50%; max-width: min(620px, 86vw); padding: 9px 18px 10px; border-radius: 14px; background: var(--ink); color: var(--paper); font-size: 17px; opacity: 0; transition: opacity .2s; text-align: center; } .bark.on { opacity: 1; } .bark b { color: #cfe8d4; margin-right: 8px; } .bark b:empty { display: none; }
 .tide { position: absolute; left: 32px; top: 144px; color: #d9f0ee; font-size: 15px; text-shadow: 0 2px 0 var(--ink); } .tide.soon { color: #ffd98a; }
 .moth { position: absolute; right: 24px; bottom: 166px; display: flex; gap: 10px; } .moth .slot { width: 48px; height: 48px; background: #5f8f7e; } .moth .slot svg { width: 32px; height: 32px; } .moth .slot.armed { background: #cfe8d4; }
-#curtain { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); color: var(--paper); opacity: 0; pointer-events: none; transition: opacity .28s; } #curtain.on { opacity: 1; pointer-events: auto; } #curtain h2 { font-size: clamp(34px, 5vw, 56px); } #curtain p { margin: 10px 0 0; font-size: 18px; }
+#curtain { position: absolute; inset: 0; background: #0d0a12; opacity: 0; pointer-events: none; transition: opacity .7s; } #curtain.on { opacity: 1; pointer-events: auto; } #curtain.cut { transition: none; }
+
+/* --- coming into a place --- */
+#arrive { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: #fff; text-align: center; }
+#arrive .black { position: absolute; inset: 0; background: #0d0a12; opacity: 0; }
+#arrive .lb { position: absolute; left: 0; right: 0; height: 9.5vh; background: #0d0a12; transition: transform 1.1s cubic-bezier(.4, 0, .2, 1); } #arrive .lb.top { top: 0; transform: translateY(-101%); } #arrive .lb.low { bottom: 0; transform: translateY(101%); } #arrive.on .lb { transform: none; }
+#arrive blockquote { position: absolute; left: 50%; top: 45%; translate: -50% -50%; width: min(760px, 82vw); margin: 0; opacity: 0; transition: opacity .7s; } #arrive blockquote.on { opacity: 1; }
+#arrive blockquote p { margin: 0; font-size: clamp(20px, 3.5vh, 32px); line-height: 1.35; font-weight: 500; color: #f3e3c3; text-wrap: balance; } #arrive cite { display: block; margin-top: 16px; font-style: normal; font-size: clamp(15px, 2vh, 18px); font-weight: 600; color: #a99fb8; }
+#arrive .name { position: absolute; left: 0; right: 0; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity 1s; } #arrive .name.on { opacity: 1; }
+#arrive .name strong { display: block; font-size: clamp(40px, 9.6vh, 100px); line-height: 1.05; font-weight: 700; color: #fff4dc; -webkit-text-stroke: 9px var(--ink); paint-order: stroke fill; }
+#arrive .name svg { display: block; width: min(420px, 60vw); margin: 12px auto 10px; overflow: visible; } #arrive .name path { fill: none; stroke: #fff4dc; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 1px 0 var(--ink)); transition: stroke-dashoffset 0s 1s; } #arrive .name.on path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.9s .15s ease-out; }
+#arrive .name span { display: block; font-size: clamp(17px, 2.7vh, 25px); font-weight: 600; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+#arrive .spot { position: absolute; left: 0; right: 0; top: 13%; font-size: clamp(24px, 4.2vh, 40px); font-weight: 600; color: #fff4dc; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; opacity: 0; transition: opacity 1.1s; } #arrive .spot.on { opacity: 1; }
+#menu.title .title-box > :not(h1) { transition: opacity .8s; } #menu.title.waiting .title-box > :not(h1):not(.any) { opacity: 0; } #menu.title .any { position: absolute; margin: 14px 0 0; } #menu.title:not(.waiting) .any { opacity: 0; }
 @media (max-width: 700px) { .petals { left: 26px; top: 128px; } .moth { bottom: 142px; } #talk .sub { font-size: 18px; } #talk .opts button { font-size: 18px; } }
 @media (max-height: 520px) { #talk .opts button small { display: none; } #talk .sub { font-size: 17px; } }
 #hud.talking > :not(.fade):not(.vig) { visibility: hidden; } #hud.talking.titled .banner { visibility: visible; top: 14%; }

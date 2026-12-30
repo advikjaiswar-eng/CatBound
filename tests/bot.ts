@@ -98,7 +98,7 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     } else hold = 0;
     if (e && d < 9 && k % 30 === 0) i.command = (k / 30) % 3;
     if (e && d < 6 && k % 70 === 0) i.castSlot = Math.floor(k / 70) % 4;
-    i.interactPressed = k % 20 === 0 && (sim.canKindle || story.reach?.kind === 'task' && !!helm && distXZ(helm, p.pos) < 1.7 || !!story.reach && story.reach.kind !== 'task' && !e && !(story.reach.kind === 'lantern' && act !== 'choose') && !(story.reach.kind === 'gate' && !(act === 'free' && !story.reach.gate.back)) && !(story.reach.kind === 'npc' && !(act === 'talk' ? story.marks.some((m) => distXZ(m, story.reach!.kind === 'npc' ? story.reach!.npc : m) < 0.1) : act === 'free' && policy.jobs && !done)));
+    i.interactPressed = k % 20 === 0 && (sim.canKindle || story.reach?.kind === 'task' && !!helm && distXZ(helm, p.pos) < 1.7 || !!story.reach && story.reach.kind !== 'task' && story.reach.kind !== 'rest' && !(story.reach.kind === 'npc' && distXZ(goal, story.reach.npc) > 3) && !e && !(story.reach.kind === 'lantern' && act !== 'choose') && !(story.reach.kind === 'gate' && !(act === 'free' && !story.reach.gate.back)) && !(story.reach.kind === 'npc' && !(act === 'talk' ? story.marks.some((m) => distXZ(m, story.reach!.kind === 'npc' ? story.reach!.npc : m) < 0.1) : act === 'free' && policy.jobs && !done)));
     sim.tick(i);
     for (const v of sim.events) { tally[v.type] = (tally[v.type] ?? 0) + 1; if (v.type === 'death') deaths++; story.handle(v); }
     sim.events.length = 0;

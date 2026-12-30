@@ -20,11 +20,18 @@ export class Menu {
 
   close() { this.screen = 'none'; this.root.className = ''; this.root.innerHTML = ''; this.input.cancelCapture(); }
 
+  private woken = false;
+  /** The first press only wakes the title up. The one after that can choose something. */
+  wake() {
+    if (this.woken) return; this.woken = true;
+    setTimeout(() => { if (this.screen !== 'title') return; this.root.classList.remove('waiting'); this.root.querySelector<HTMLElement>('.title-box')!.inert = false; this.root.querySelector<HTMLElement>('#play')?.focus({ preventScroll: true }); }, 320);
+  }
   title() {
     this.screen = 'title'; this.root.className = 'on title';
-    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length || this.save.story.step.meadow ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
+    this.root.innerHTML = `<div class="title-box"><h1>${TEXT.title}</h1><p class="any">Press any button</p><p>${TEXT.tagline}</p><div class="row"><button class="main" id="play">${this.save.progress.lanternLit || this.save.progress.camps.length || this.save.story.step.meadow ? 'Continue' : 'Play'}</button><button id="settings">Settings</button></div></div>`;
     this.on('play', () => this.onPlay()); this.on('settings', () => this.pause(true));
-    this.root.querySelector<HTMLElement>('#play')!.focus({ preventScroll: true });
+    // Browsers allow no sound before the first press, and the title is better with its music.
+    const box = this.root.querySelector<HTMLElement>('.title-box')!; if (this.woken) box.querySelector<HTMLElement>('#play')!.focus({ preventScroll: true }); else { this.root.classList.add('waiting'); box.inert = true; }
   }
 
   /** Pick a slot, then a spell. A spell already equipped elsewhere swaps places. */

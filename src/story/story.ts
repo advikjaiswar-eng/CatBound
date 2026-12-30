@@ -1,3 +1,4 @@
+import { RESTS, sit } from './rests';
 import { SIM } from '../data/tuning';
 import { BOSSES, EARS, placeOf, RAFTERS, type GateDef, type NpcSpot, type SpotDef } from '../data/regions';
 import { CAMPS, LANTERN, type RegionId, REGION_IDS } from '../data/world';
@@ -23,7 +24,7 @@ export interface Hooks {
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
 }
-type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'task' };
+type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'rest' } | { kind: 'task' };
 
 /** Runs the chapters. It never touches the screen, so the tests can play the whole act. */
 export class Story {
@@ -48,6 +49,8 @@ export class Story {
   /** Flicker, while she is still a thief. */
   thief: { x: number; z: number; stop: number; moving: boolean } | null = null;
   private boss: Enemy | null = null; private bossSeen = false;
+  /** Sitting down, with nothing to do. */
+  resting = false;
   hold = { on: false, t: 0, wave: 0, inside: false };
   /** 0 to 1 while standing still beside an old tree. */
   listening = 0;
@@ -414,18 +417,20 @@ export class Story {
     if (best) return best;
     for (const gate of this.place.gates) if (distXZ(gate, p) < 5) return { kind: 'gate', gate, open: !!gate.back || this.step.do === 'free' };
     if (this.flame && distXZ(LANTERN, p) < LANTERN.interactRange) return { kind: 'lantern' };
+    if (distXZ(RESTS[this.region], p) < 2.2) return { kind: 'rest' };
     return null;
   }
   get prompt(): string {
     const r = this.reach; if (this.listening > 0) return 'Listening';
     if (!r) return '';
-    return r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.open ? `Take the road to ${r.gate.name}` : '';
+    return r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
   }
   /** Shown instead of a prompt when a road is not open yet. */
   get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? 'Not yet. You have things to do here' : ''; }
 
   private use(r: Reach) {
     if (r.kind === 'task') { this.mission?.use(); return; }
+    if (r.kind === 'rest') { this.sitDown(); return; }
     if (r.kind === 'gate') { if (r.open) this.leave(r.gate.to, r.gate.back ? 'gate' : 'start'); return; }
     if (r.kind === 'lantern') {
       this.meet(LANTERN, 3.5, () => this.open([{ show: { shot: 'low', hero: 'up', secs: 0.9 } }, { ask: [{ label: 'Travel by lantern light', act: 'routes' }, { label: 'Change the shutters', act: 'shutters' }, { label: 'Leave it as it is', act: 'none' }] }], () => this.hooks.save()));
@@ -439,6 +444,11 @@ export class Story {
       this.hooks.save(); return;
     }
     this.speak(r.npc);
+  }
+
+  private sitDown() {
+    const q = RESTS[this.region], at = { x: q.x + Math.sin(q.yaw) * 2, z: q.z + Math.cos(q.yaw) * 2 }, p = this.sim.player; this.facing = at; this.reach = null; this.sim.lockTarget = -1; this.resting = true;
+    this.staging = { x: q.x, z: q.z, at, t: 0, then: () => { p.hp = p.maxHp; this.open(sit(this.s, this.region), () => { this.resting = false; this.hooks.save(); }); } };
   }
 
   private speak(n: NpcSpot) {

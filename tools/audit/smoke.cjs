@@ -1,6 +1,6 @@
 /** Plays the built game through the real page: `npx vite build && node tools/audit/smoke.cjs`. Exits 1 on any failure. */
 const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '../../dist');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg' };
 const server = http.createServer((q, r) => { const f = path.join(root, q.url.split(/[?#]/)[0] === '/' ? 'index.html' : decodeURIComponent(q.url.split(/[?#]/)[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404).end(); return; } r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }).end(fs.readFileSync(f)); });
 let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, extra); };
 (async () => {
@@ -33,8 +33,10 @@ let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(
   const roads = async () => {
     const step = {}, lanterns = {}; for (const r of ['meadow', 'amberwood', 'hollows', 'lowtide', 'harbour']) { step[r] = 99; lanterns[r] = { now: 'ember', first: 'blaze' }; }
     const p = await page({ version: 1, settings: { quality: 'low' }, story: { region: 'meadow', step, lanterns, flags: { joined: true }, camps: {}, taken: [] } }); await p.evaluate("document.querySelector('#menu button').click()"); await p.waitForTimeout(500);
+    await p.waitForFunction("document.querySelector('#arrive .name').classList.contains('on')", null, { timeout: 60000 }); check('Continue arrives with a name', /Lantern Meadow/.test(await p.textContent('#arrive .name'))); await p.keyboard.press('KeyC');
+    await p.waitForFunction('!wb.arrival.on', null, { timeout: 60000 }); check('one press moves it on, and the game is there', !(await p.evaluate("document.querySelector('#hud').classList.contains('off')")));
     const mem = []; for (const [to, how] of [['amberwood', 'start'], ['hollows', 'lantern'], ['lowtide', 'gate'], ['harbour', 'lantern'], ['meadow', 'lantern'], ['amberwood', 'start'], ['meadow', 'gate']]) {
-      await p.evaluate(([to, how]) => { wb.save.story.region = to; return wb.travel(how); }, [to, how]); await p.waitForTimeout(500);
+      await p.evaluate(([to, how]) => { wb.save.story.region = to; window.__was = wb.audio.score.log.length; return wb.travel(how); }, [to, how]); const first = !mem.some((m) => m[0] === to) && to !== 'meadow'; check(`music for ${to}`, await p.waitForFunction((n) => wb.audio.score.log.slice(window.__was).some((q) => q.name === n), first ? `a_${to}` : 's_place', { timeout: 20000 }).then(() => true, () => false));
       const s = await p.evaluate(() => { const q = wb.sim.player.pos; return { r: wb.story.region, x: q.x, z: q.z, y: q.y - wb.sim.terrain.heightAt(q.x, q.z), g: wb.renderer.info.memory.geometries, t: wb.renderer.info.memory.textures, busy: wb.travelling, ok: !document.querySelector('#curtain').classList.contains('on') }; }); mem.push([s.r, s.g, s.t]);
       check(`arrive ${to} (${how})`, s.r === to && !s.busy && s.ok && Math.abs(s.y) < 0.6 && Math.hypot(s.x, s.z) < 80, `at ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`);
     }

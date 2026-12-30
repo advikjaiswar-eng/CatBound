@@ -300,6 +300,7 @@ export class Actors {
       const [ox, oy, oz] = ([[0.62, 1.15, -0.25], [-0.7, 1.3, -0.35], [0.25, 1.5, -0.6]] as const)[this.perch]!, c = Math.cos(yaw), n = Math.sin(yaw), gone = s.flicker.errandT > 0.15;
       if (gone) { const e = s.flicker.errand; this.to.set(e.x, t.heightAt(e.x, e.z) + 1.7, e.z); quick = 13; }
       // While someone else is talking she keeps back, out of the picture.
+      else if (talk && st.resting) this.to.set(hero.x + n * 0.2 + c * 1.05, hero.y + 0.42, hero.z + c * 0.2 - n * 1.05); // Sitting too, near enough, by the cup.
       else if (talk && !mine && st.facing) this.to.set(hero.x - n * 0.9 - c * 0.5 * this.aside, hero.y + 1.05, hero.z - c * 0.9 + n * 0.5 * this.aside);
       else if (mine || talk?.cue.shot === 'moth') { this.to.set(hero.x + n * 0.2 - c * 0.78 * this.aside, hero.y + 0.92, hero.z + c * 0.2 + n * 0.78 * this.aside); quick = 13; }
       else this.to.set(hero.x + ox * c + oz * n, hero.y + oy - 0.3 * m.tired, hero.z + oz * c - ox * n);

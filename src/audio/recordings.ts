@@ -3,7 +3,7 @@ import boilUrl from './rec/boil.mp3?url';
 import irUrl from './rec/ir.wav?url';
 import purrUrl from './rec/purr.mp3?url';
 import cuts from './rec/sprite.json';
-import spriteUrl from './rec/sprite.wav?url';
+import spriteUrl from './rec/sprite.mp3?url';
 import windUrl from './rec/wind.mp3?url';
 
 export type Cut = keyof typeof cuts;
@@ -29,7 +29,7 @@ export class Recordings {
   readonly log: { t: number; cut: string; i: number; rank: Rank; gain: number }[] = [];
   private readonly bus: Record<Rank, GainNode>; private readonly dips: number[] = NAMES.map(() => 1);
   private readonly echo: ConvolverNode; private readonly send: GainNode;
-  private sheet: AudioBuffer | null = null; private readonly beds = new Map<string, AudioBuffer>(); private readonly loops = new Map<string, { gain: GainNode; pan: PannerNode | null }>();
+  private sheet: AudioBuffer | null = null; /** How much silence this browser's MP3 decoder leaves at the front. */ private slip = 0; private readonly beds = new Map<string, AudioBuffer>(); private readonly loops = new Map<string, { gain: GainNode; pan: PannerNode | null }>();
   private readonly last = new Map<Cut, number>(); private live = 0;
 
   constructor(private readonly ctx: BaseAudioContext, out: AudioNode) {
@@ -41,7 +41,8 @@ export class Recordings {
   private async fetch() {
     const get = async (u: string) => this.ctx.decodeAudioData(await load(u));
     const [sheet, ir, wind, boil, purr] = await Promise.all([spriteUrl, irUrl, windUrl, boilUrl, purrUrl].map(get));
-    this.sheet = sheet!; this.echo.buffer = ir!; this.beds.set('wind', wind!).set('boil', boil!).set('purr', purr!); this.ready = true;
+    const d = sheet!.getChannelData(0), n = Math.floor(sheet!.sampleRate * 0.3); let top = 0, at = 0; for (let i = 0; i < n; i++) if (Math.abs(d[i]!) > top) { top = Math.abs(d[i]!); at = i; }
+    this.slip = top > 0.05 ? at / sheet!.sampleRate - 0.05 : 0; this.sheet = sheet!; this.echo.buffer = ir!; this.beds.set('wind', wind!).set('boil', boil!).set('purr', purr!); this.ready = true;
   }
 
   /** How much the cliff answers. */
@@ -79,7 +80,7 @@ export class Recordings {
     }
     tail.connect(this.bus[o.rank]);
     const wet = c.createGain(); wet.gain.value = (o.wet ?? 0.5) * this.busLevel(o.rank); tail.connect(wet).connect(this.send);
-    src.start(t, start, len); this.live++; src.onended = () => { this.live--; tail.disconnect(); wet.disconnect(); };
+    src.start(t, Math.max(0, start + this.slip), len); this.live++; src.onended = () => { this.live--; tail.disconnect(); wet.disconnect(); };
     this.duck(o.rank, o.in ?? 0);
     if (this.log.length < 4000) this.log.push({ t, cut, i, rank: o.rank, gain });
   }

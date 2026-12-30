@@ -45,7 +45,7 @@ export type Step = Base & (
 
 const say = (...b: Beat[]): Scene => () => b;
 const f = (type: Spawn['type'], x: number, z: number): Spawn => ({ type, x, z });
-const has = (s: StoryState, k: string) => s.flags[k] === true;
+export const has = (s: StoryState, k: string) => s.flags[k] === true;
 const when = (on: boolean, ...b: Beat[]): Beat[] => (on ? b : []);
 
 // ---------------------------------------------------------------- chapter 1
@@ -111,7 +111,6 @@ const MEADOW: Step[] = [
 
 const AMBERWOOD: Step[] = [
   { id: 'arrive', goal: '', do: 'scene', scene: say(
-    { show: { cam: [-15, 7, -56, 2, 1.5, -32, 1.1, 0, 0.35, 48], secs: 4.2 } },
     ['pip', 'WHO GOES THERE!', { cam: [2.6, 0.75, -50.5, 0, 0.7, -54, 0, 0, 0.1, 40], do: 'sign', put: { pip: [0, 4.4] }, hero: 'startle' }],
     ['pip', 'Are you a moth? You have to say if you are. It\'s the rule.', { shot: 'close', do: 'point' }],
     { show: { shot: 'hero', hero: 'shake', secs: 1.2 } },
@@ -189,7 +188,6 @@ const AMBERWOOD: Step[] = [
 
 const HOLLOWS: Step[] = [
   { id: 'arrive', goal: '', do: 'scene', scene: say(
-    { show: { cam: [9, 1.2, -61, -3, 5, -48, -0.5, 0, 0, 46], secs: 3.6, sfx: 'twist' } },
     ['flicker', 'Oh, I don\'t like this.', { shot: 'moth', do: 'shiver' }],
     ['flicker', 'I mean, I love it. It\'s dark. But it\'s listening.', { shot: 'two', do: 'look', hero: 'look' }],
     ['*', 'Hello?', { cam: [-6, 1, -50, 2, 6, -36, 0.3, 0, 0, 40], sfx: 'rustle' }],
@@ -291,7 +289,6 @@ const HOLLOWS: Step[] = [
 
 const LOWTIDE: Step[] = [
   { id: 'arrive', goal: '', do: 'scene', scene: say(
-    { show: { cam: [-4, 9, -44, 6, 1, 20, 0.6, 0, 0.9, 50], secs: 4.4 } },
     ['flicker', 'What is THAT?', { shot: 'moth', do: 'startle', hero: 'up' }],
     { show: { shot: 'hero', hero: 'shrug', secs: 1.4 } },
     ['flicker', 'It\'s moving. It goes all the way along. Who left it there?', { shot: 'two', do: 'look', hero: 'look' }],
@@ -376,7 +373,6 @@ const LOWTIDE: Step[] = [
 
 const HARBOUR: Step[] = [
   { id: 'arrive', goal: '', do: 'scene', scene: say(
-    { show: { cam: [-16, 8, -46, 4, 2, 0, 1, 0, 0.8, 48], secs: 4.4 } },
     { show: { cam: [0, 5, 10, 11, 3, 34, 0.5, 0, 0.2, 42], secs: 3 } },
     ['flicker', 'That\'s it. That\'s their ship. The sails are...', { shot: 'moth', do: 'up' }],
     ['flicker', 'I\'ll be in your hood. I know you haven\'t got a hood. I\'ll be very small.', { shot: 'two', do: 'hide', hero: 'nod' }]) },

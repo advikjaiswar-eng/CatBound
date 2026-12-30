@@ -5,7 +5,7 @@ A 3D action RPG about a small cat knight with a sword that is far too big. In th
 **Playable now:** Act 1 of the story, chapters 1 to 5. Five regions, each with its own lantern, two or more
 camps, people to talk to and a side job. Four weapons, six spells, eleven enemy types, two bosses, and
 Flicker, a moth with three commands of her own.
-**Still to do:** Acts 2 and 3, finishers with Flicker, music outside the first meadow, sculpted versions of the
+**Still to do:** Acts 2 and 3, finishers with Flicker, sculpted versions of the
 other enemies, and the rest of the meadow's art.
 
 At each lantern you choose **Blaze** or **Ember**. Both help, both cost something, and you can change your
@@ -19,7 +19,8 @@ npm run dev
 ```
 
 `npm test` runs the gameplay tests, `npm run build` makes a deployable `dist/`, and
-`npm run build:single` makes one self-contained HTML file in `dist-single/`.
+`npm run build:single` puts the game in one HTML file in `dist-single/`, with the music beside it in `sound/`.
+Without that folder the game still runs, but has no music.
 
 ## Where things live
 
@@ -28,7 +29,7 @@ npm run dev
 | `src/data` | Every tuning number, weapon, spell, enemy, camp, key binding and line of text |
 | `src/core` | Fixed 60 Hz loop, hit-stop, the simulation, events, maths |
 | `src/player` `src/combat` `src/enemies` | Rules, plus a separate `*View` file for how each looks |
-| `src/story` | Chapters, dialogue, choices, Flicker, and the people you meet. `script.ts` holds every line with its camera and acting cues, `director.ts` picks the shots, `acting.ts` holds the gestures, `film.ts` is the opening, `missions.ts` the jobs that are not fights |
+| `src/story` | Chapters, dialogue, choices, Flicker, and the people you meet. `script.ts` holds every line with its camera and acting cues, `director.ts` picks the shots, `acting.ts` holds the gestures, `film.ts` is the opening, `missions.ts` the jobs that are not fights, `arrival.ts` the way into each region, `rests.ts` the places to sit |
 | `src/world` | Terrain, physics, scenery and lighting. `kit.ts` builds the houses, boats and trees |
 | `src/camera` `src/input` `src/ui` `src/audio` `src/vfx` `src/save` | As named |
 | `src/assets` | Sculpted models, the older procedural ones, materials, model registry |
@@ -74,4 +75,5 @@ may reveal. It spoils everything.
 ## Art, sound and credits
 
 `STYLE.md` holds the style rules and `AUDIT.md` the findings behind them. Sculpts are built by `tools/sculpt`
-and sounds are cut by `tools/sound`. Recordings and textures are all CC0, listed in `SOUND-CREDITS.md`.
+and sounds are cut by `tools/sound/cut.py`. The score is written in `tools/sound/score.py` and played on recorded instruments by `band.py`;
+`src/audio/score.ts` decides what plays. Nothing in the game is synthesised. Recordings and textures are all CC0, listed in `SOUND-CREDITS.md`.

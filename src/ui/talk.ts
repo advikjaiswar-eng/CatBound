@@ -19,7 +19,7 @@ export class TalkBox {
     this.skip.style.setProperty('--k', String(held)); this.skip.classList.toggle('busy', held > 0.12);
     const text = film ? film.line : t?.text ?? '', key = `${t?.n}|${text}|${!!t?.options}|${device}|${!!film}|${show}`; if (key !== this.key) {
       this.key = key; const go = codeName(this.binds().interact[device]);
-      this.skip.innerHTML = t?.options ? '' : film ? `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> next, hold to skip` : '';
+      this.skip.innerHTML = t?.options ? '' : film ? `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> ${t.secs === Infinity && !t.text ? 'stand up' : 'next, hold to skip'}` : '';
       this.sub.innerHTML = show && text && !t?.options ? `${t && NAMES[t.who] ? `<b>${esc(NAMES[t.who])}</b>` : ''}<span class="${film || t?.who === '*' ? 'told' : ''}">${esc(text)}</span>` : '';
       this.opts.innerHTML = t?.options ? t.options.map((o, i) => `<button tabindex="-1" data-i="${i}"><span>${esc(o.label)}</span>${o.note ? `<small>${esc(o.note)}</small>` : ''}</button>`).join('') : '';
       this.opts.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerenter = () => { if (story?.talk) story.talk.cursor = Number(b.dataset.i); }; });
