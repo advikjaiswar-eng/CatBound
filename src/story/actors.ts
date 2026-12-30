@@ -18,10 +18,10 @@ import { flames } from './state';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
 
-interface Outfit { scale: number; wide?: number; coat: number; mark: number; pale: number; cloth: number; hem: number; knit: number; stoop?: number; hands: [number[], number[]]; tail?: number; wear: (k: Kit, on: 'head' | 'torso' | 'handR' | 'handL') => void }
+interface Outfit { scale: number; wide?: number; coat: number; mark: number; pale: number; cloth: number; hem: number; knit: number; stoop?: number; hands: [number[], number[]]; /** How high it is carried. False when a gown covers it. */ tail?: number | false; /** Shoulder out, shoulder up, width and reach of the arms. Drawn in under a shawl. */ arm?: [number, number, number, number]; wear: (k: Kit, on: 'head' | 'torso' | 'handR' | 'handL') => void }
 /** How each villager stands and what they never put down. Nobody but Wick wears orange. */
 const OUTFITS: Partial<Record<NpcId | Shade | 'kitB' | 'kitC', Outfit>> = {
-  tansy: { scale: 0.92, coat: 0xb9b2bd, mark: 0x8c8496, pale: 0xeee8e4, cloth: 0x7a5f93, hem: 0x57426f, knit: 0xd8cfe2, stoop: 0.16, hands: [[0.2, 0.42, 0.26], [-0.28, 0.5, 0.2]], tail: -0.1, wear: (k, on) => {
+  tansy: { scale: 0.92, coat: 0xb9b2bd, mark: 0x8c8496, pale: 0xeee8e4, cloth: 0x7a5f93, hem: 0x57426f, knit: 0xd8cfe2, stoop: 0.16, hands: [[0.2, 0.42, 0.26], [-0.28, 0.5, 0.2]], tail: -0.1, arm: [0.1, 0.6, 0.06, 0.36], wear: (k, on) => {
     if (on === 'head') { for (const x of [-0.105, 0.105]) k.add(new THREE.TorusGeometry(0.082, 0.011, 6, 18), 0xb8995c, 'metal', { p: [x, 0, 0.285] }); k.box(0.06, 0.012, 0.012, 0xb8995c, 'metal', { p: [0, 0.01, 0.3], wonk: 0 }); }
     if (on === 'torso') for (let i = 0; i < 3; i++) k.add(new THREE.ConeGeometry(0.27 + i * 0.045, 0.2, 16, 2, true), [0xcdbfdc, 0xb6a3cc, 0xa08bbb][i]!, 'knit', { p: [0, 0.2 - i * 0.09, 0], s: [1.05, 1, 0.85] });
     // The duster she has used on the lantern for sixty years.
@@ -52,7 +52,7 @@ Object.assign(OUTFITS, {
   'g-kit': { ...DUST, scale: 0.6, wide: 0.94, hands: [[0.3, 0.5, 0.1], [-0.3, 0.5, 0.1]], tail: 0.7, wear: bare },
   tam: { ...DUST, scale: 0.68, wide: 0.96, hands: [[0.3, 0.46, 0.1], [-0.3, 0.46, 0.1]], tail: 0.6, wear: (k, on) => { if (on === 'torso') k.add(new THREE.CylinderGeometry(0.262, 0.32, 0.42, 16, 3, true, -1.1, 2.2), 0x9db3a6, 'leather', { p: [0, -0.04, 0.01] }); } },
   'g-herald': { ...DUST, scale: 1.12, wide: 0.96, hands: [[0.17, 0.7, 0.34], [-0.17, 0.62, 0.34]], wear: (k, on) => { if (on === 'handL') { k.box(0.36, 0.42, 0.02, 0xffffff, 'linen', { p: [-0.16, 0.02, 0.05], r: [-0.35, 0, 0] }); for (const y of [-0.2, 0.22]) k.cyl(0.03, 0.03, 0.42, 0xaebfb4, 'wood', { p: [-0.16, y, 0.05 - y * 0.35], r: [0, 0, Math.PI / 2] }); } } },
-  'g-queen': { ...DUST, scale: 1.3, wide: 0.92, hands: [[0.12, 0.52, 0.26], [-0.12, 0.54, 0.26]], tail: -0.5, wear: (k, on) => { if (on === 'head') for (let i = 0; i < 7; i++) { const a = -1.2 + i * 0.4; k.add(new THREE.ConeGeometry(0.035, 0.26 - Math.abs(i - 3) * 0.035, 6), 0xffffff, 'metal', { p: [Math.sin(a) * 0.2, 0.32, Math.cos(a) * 0.14 - 0.06] }); } if (on === 'torso') k.add(new THREE.ConeGeometry(0.52, 0.86, 20, 4, true), 0xc6d8cb, 'linen', { p: [0, -0.1, -0.04], s: [1, 1, 0.9] }); } },
+  'g-queen': { ...DUST, scale: 1.3, wide: 0.92, hands: [[0.12, 0.52, 0.26], [-0.12, 0.54, 0.26]], tail: false, wear: (k, on) => { if (on === 'head') for (let i = 0; i < 7; i++) { const a = -1.2 + i * 0.4; k.add(new THREE.ConeGeometry(0.035, 0.26 - Math.abs(i - 3) * 0.035, 6), 0xffffff, 'metal', { p: [Math.sin(a) * 0.2, 0.32, Math.cos(a) * 0.14 - 0.06] }); } if (on === 'torso') k.add(new THREE.ConeGeometry(0.52, 0.86, 20, 4, true), 0xc6d8cb, 'linen', { p: [0, -0.1, -0.04], s: [1, 1, 0.9] }); } },
   kitB: { ...DUST, coat: 0xc98a5a, mark: 0x7d4b34, pale: 0xf6e6cf, cloth: 0xd0567a, hem: 0x9a3a5a, knit: 0xf0dfc4, scale: 0.56, hands: [[0.3, 0.5, 0.1], [-0.3, 0.5, 0.1]], tail: 0.7, wear: bare },
   kitC: { ...DUST, coat: 0x8d93a8, mark: 0x565c74, pale: 0xeef0f6, cloth: 0x5f86b8, hem: 0x3f5f8c, knit: 0xf6d56a, scale: 0.6, hands: [[0.3, 0.5, 0.1], [-0.3, 0.5, 0.1]], tail: 0.6, wear: bare },
 } satisfies Partial<Record<Shade | 'kitB' | 'kitC', Outfit>>);
@@ -104,9 +104,9 @@ export class Villager implements Body {
     // Shadows from the near side: a low tail's far side is too close to the ground for the sun's bias, and streaks.
     const rest = craft({ rest: true }), c = new THREE.Color(), bars = (t: number, k: number) => c.set(o.coat).lerp(tmp.set(o.mark), smooth(0.15, 0.7, Math.sin(t * k)) * 0.6);
     rest.shadowSide = THREE.FrontSide;
-    const sleeve = { r0: 0.074, r1: 0.05, bend: 0.42, pole: V(0, -0.35, -0.9), layer: (t: number) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t: number) => (t < 0.62 ? c.set(o.cloth).lerp(tmp.set(o.hem), smooth(0.4, 0.62, t) * 0.8) : bars(t, 40)) }, leg = { r0: 0.094, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t: number) => bars(t, 22) };
-    for (const [from, to, look] of [[V(0.17, 0.66, 0), this.n.handL, sleeve], [V(-0.17, 0.66, 0), this.n.handR, sleeve], [V(0.105, 0.36, 0), this.n.footL, leg], [V(-0.105, 0.36, 0), this.n.footR, leg]] as const) { const limb = new Limb(look, rest); m.add(limb.mesh); this.limbs.push({ limb, from, to, leg: look === leg }); }
-    this.tail = new Limb({ r0: 0.05, r1: 0.044, bend: 0.62, pole: V(0.25, -0.9, -0.2), layer: () => LAYER.fur, colors: (t) => (t > 0.85 ? c.set(o.mark) : bars(t, 34)) }, rest); m.add(this.tail.mesh);
+    const [ax, ay, ar, reach] = o.arm ?? [0.17, 0.66, 0.074, 0.42], sleeve = { r0: ar, r1: 0.05, bend: reach, pole: V(0, -0.35, -0.9), layer: (t: number) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t: number) => (t < 0.62 ? c.set(o.cloth).lerp(tmp.set(o.hem), smooth(0.4, 0.62, t) * 0.8) : bars(t, 40)) }, leg = { r0: 0.09, tuck: 0.5, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t: number) => bars(t, 22) };
+    for (const [from, to, look] of [[V(ax, ay, 0), this.n.handL, sleeve], [V(-ax, ay, 0), this.n.handR, sleeve], [V(0.08, 0.36, 0), this.n.footL, leg], [V(-0.08, 0.36, 0), this.n.footR, leg]] as const) { const limb = new Limb(look, rest); m.add(limb.mesh); this.limbs.push({ limb, from, to, leg: look === leg }); }
+    this.tail = new Limb({ r0: 0.05, r1: 0.044, bend: 0.62, pole: V(0.25, -0.9, -0.2), layer: () => LAYER.fur, colors: (t) => (t > 0.85 ? c.set(o.mark) : bars(t, 34)) }, rest); m.add(this.tail.mesh); this.tail.mesh.visible = o.tail !== false;
     this.mouth.position.set(0, -0.118, 0.292); this.mouth.scale.set(0.001, 0.001, 0.001); this.n.head.add(this.mouth);
     this.root.add(m); if (shade) { this.dust = personalise(this.root, false); this.dust.tint(0.82, 0.98, 0.86, 0.45); this.mouth.visible = false; }
     this.root.scale.set(o.scale * (o.wide ?? 1), o.scale, o.scale * (o.wide ?? 1));
@@ -141,7 +141,7 @@ export class Villager implements Body {
     const say = clamp(q.mouth, 0, 1); this.mouth.scale.set(0.034 + 0.012 * say, 0.004 + 0.036 * say, 0.02); this.mouth.position.y = -0.118 - 0.02 * say; this.mouth.visible = !this.dust && say > 0.08;
     n.body.updateMatrix();
     for (const l of this.limbs) { const from = this.a.copy(l.from); if (l.leg) from.applyMatrix4(n.body.matrix).lerp(this.b.copy(l.from), 0.25); else from.applyMatrix4(n.body.matrix); const to = this.b.copy(l.to.position); to.y += l.leg ? 0.12 : 0.05; if (l.leg) to.z -= 0.025; l.limb.update(from, to); }
-    const sway = vn(time * 0.4, this.period * 7) - 0.5; this.tip.lerp(this.b.set(0.3 * Math.sign(this.hip || 1) + sway * 0.4, 0.2 + (o.tail ?? 0) * 0.3 + sway * 0.12, -0.46), damp(2.5, dt)); this.b.copy(this.tip); this.b.y += q.tail * 0.3 + q.y; this.tail.update(this.a.set(0, 0.36, -0.12).applyMatrix4(n.body.matrix), this.b);
+    const sway = vn(time * 0.4, this.period * 7) - 0.5; this.tip.lerp(this.b.set(0.3 * Math.sign(this.hip || 1) + sway * 0.4, 0.2 + (o.tail || 0) * 0.3 + sway * 0.12, -0.46), damp(2.5, dt)); this.b.copy(this.tip); this.b.y += q.tail * 0.3 + q.y; this.tail.update(this.a.set(0, 0.36, -0.12).applyMatrix4(n.body.matrix), this.b);
   }
 }
 const tmp = new THREE.Color();

@@ -5,7 +5,7 @@ import { clamp, lerp, smooth } from '../core/math';
 const RINGS = 11, SIDES = 10, CAP = 2, ALL = RINGS + CAP * 2;
 /** The rings of the limb, and a small dome over each end: a sleeve or a tail is not always buried in what it joins. `t` is how far along, `c` and `s` how far over the dome. */
 const RING = Array.from({ length: ALL }, (_, i) => { const k = i - CAP, a = ((k < 0 ? k : Math.max(0, k - RINGS + 1)) / CAP) * Math.PI * 0.5; return { t: clamp(k / (RINGS - 1), 0, 1), c: Math.cos(a), s: Math.sin(a) }; }), DOME = 0.7;
-export interface LimbLook { r0: number; r1: number; colors: (t: number, a: number) => THREE.Color; layer: (t: number) => number; bend: number; pole: THREE.Vector3 }
+export interface LimbLook { r0: number; r1: number; colors: (t: number, a: number) => THREE.Color; layer: (t: number) => number; bend: number; pole: THREE.Vector3; /** How much narrower it starts, 0 to 1, so the part inside the clothes stays inside. */ tuck?: number }
 
 /** A sleeve or a leg with a real elbow: the hand is placed, the joint folds to suit, and the cloth bunches there. */
 export class Limb {
@@ -35,7 +35,7 @@ export class Limb {
       this.p.set(0, 0, 0).addScaledVector(from, s * s).addScaledVector(this.mid, 2 * s * t).addScaledVector(to, t * t);
       this.t.set(0, 0, 0).addScaledVector(from, -s).addScaledVector(this.mid, s - t).addScaledVector(to, t).normalize();
       this.u.set(1, 0, 0.02).addScaledVector(this.t, -this.t.x).normalize(); this.v.crossVectors(this.t, this.u);
-      const r = lerp(this.look.r0, this.look.r1, t) * (1 + 0.16 * slack * smooth(0.35, 0, Math.abs(t - 0.5)) + (this.look.layer(t) === LAYER.linen ? 0.05 * Math.sin(t * 26) : 0));
+      const r = lerp(this.look.r0, this.look.r1, t) * (1 + 0.16 * slack * smooth(0.35, 0, Math.abs(t - 0.5)) + (this.look.layer(t) === LAYER.linen ? 0.05 * Math.sin(t * 26) : 0)) * (1 - (this.look.tuck ?? 0) * (1 - smooth(0, 0.5, t)));
       const w = r * flat; this.p.addScaledVector(this.t, over * r * DOME);
       for (let k = 0; k < SIDES; k++) {
         const a = (k / SIDES) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), j = i * SIDES + k, x = this.u.x * c + this.v.x * q, y = this.u.y * c + this.v.y * q, z = this.u.z * c + this.v.z * q;

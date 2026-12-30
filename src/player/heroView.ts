@@ -87,8 +87,8 @@ export class HeroView {
     const skin = keep(craft({ rest: true })), hair = keep(fur(0.022, 0.4, true)), c = new THREE.Color();
     const bars = (t: number, k: number) => c.copy(COAT).lerp(BAR, smooth(0.1, 0.6, Math.sin(t * k)) * 0.8);
     const sleeve = { r0: 0.074, r1: 0.05, bend: 0.4, pole: V(0, -0.35, -0.9), layer: (t: number) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t: number) => (t < 0.62 ? c.copy(LINEN).lerp(HEM, smooth(0.4, 0.62, t) * 0.8).multiplyScalar(0.92 + 0.08 * Math.cos(t * 26)) : bars(t, 40)) };
-    const leg = { r0: 0.094, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t: number) => bars(t, 22) };
-    for (const [from, to, look] of [[V(0.17, 0.66, 0), this.n.handL, sleeve], [V(-0.17, 0.66, 0), this.n.handR, sleeve], [V(0.105, 0.36, 0), this.n.footL, leg], [V(-0.105, 0.36, 0), this.n.footR, leg]] as const) {
+    const leg = { r0: 0.09, tuck: 0.5, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t: number) => bars(t, 22) };
+    for (const [from, to, look] of [[V(0.17, 0.66, 0), this.n.handL, sleeve], [V(-0.17, 0.66, 0), this.n.handR, sleeve], [V(0.08, 0.36, 0), this.n.footL, leg], [V(-0.08, 0.36, 0), this.n.footR, leg]] as const) {
       const limb = new Limb(look, skin); if (look === leg) limb.mesh.add(this.hair(limb.mesh, hair));
       model.add(limb.mesh); this.limbs.push({ limb, from, to });
     }
