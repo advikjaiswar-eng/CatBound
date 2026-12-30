@@ -16,9 +16,6 @@ import { WICK } from './wick';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-/** The shared limb winds its triangles inwards, so only the far inside wall was ever drawn. Turned the right way out here; the story game still has it. */
-const outward = (l: Limb) => { const i = l.mesh.geometry.index!; for (let k = 0; k < i.count; k += 3) { const b = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, b); } return l; };
-
 /** Turns the fight's numbers into a body. Both ticks either side of now are kept, so it moves on every frame a screen can show. */
 abstract class Figure {
   readonly root = new THREE.Group(); readonly tip = V(); readonly base = V(); protected readonly p: Pose = { ...REST }; protected x = 0; protected z = 0; protected yaw = 0;
@@ -62,7 +59,7 @@ export class WickView extends Figure {
     const furry = (m: THREE.Mesh) => { const h = furMesh(m, hair); h.frustumCulled = false; m.add(h); };
     const sleeve: LimbLook = { r0: 0.074, r1: 0.05, bend: 0.4, pole: V(0, -0.35, -0.9), layer: (t) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t) => (t < 0.62 ? c.copy(LINEN).lerp(HEM, smooth(0.4, 0.62, t) * 0.8).multiplyScalar(0.92 + 0.08 * Math.cos(t * 26)) : bars(t, 40)) };
     const leg: LimbLook = { r0: 0.094, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t) => bars(t, 22) };
-    for (const [from, to, look] of [[V(0.17, 0.66, 0), 'handL', sleeve], [V(-0.17, 0.66, 0), 'handR', sleeve], [V(0.105, 0.36, 0), 'footL', leg], [V(-0.105, 0.36, 0), 'footR', leg]] as const) { const limb = outward(new Limb(look, skin)); if (look === leg) furry(limb.mesh); model.add(limb.mesh); this.limbs.push({ limb, from, hand: look === sleeve, to: this.n[to]! }); }
+    for (const [from, to, look] of [[V(0.17, 0.66, 0), 'handL', sleeve], [V(-0.17, 0.66, 0), 'handR', sleeve], [V(0.105, 0.36, 0), 'footL', leg], [V(-0.105, 0.36, 0), 'footR', leg]] as const) { const limb = new Limb(look, skin); if (look === leg) furry(limb.mesh); model.add(limb.mesh); this.limbs.push({ limb, from, hand: look === sleeve, to: this.n[to]! }); }
     this.tail = new Tube(new Chain(12, 0.075, 2.1), (t) => lerp(0.046, 0.05, t) * (t > 0.99 ? 0.3 : t > 0.9 ? 0.8 : 1), skin, (t) => (t > 0.86 ? c.copy(BAR) : bars(t, 34)), [LAYER.fur / 16, 0.95, 0, 0.9]); furry(this.tail.mesh);
     const cloth = keep(craft({ rest: true, doubleSide: true })), dye = (t: number) => c.copy(MADDER).lerp(MADDER_WORN, 0.35 + 0.65 * t), w: [number, number, number, number] = [LAYER.knit / 16, 1, 0, 1];
     this.scarf = [new Ribbon(new Chain(10, 0.1, 0.25), 0.15, cloth, dye, w), new Ribbon(new Chain(7, 0.095, 0.25), 0.13, cloth, dye, w)];
@@ -130,7 +127,7 @@ export class KeeperView extends Figure {
     const boot = () => add(this.root, new Shape().ball(STRAP, 0.11, { p: [0, 0.08, 0.09], s: [0.95, 0.75, 1.5] }, 14).tube(STRAP, 0.085, 0.1, 0.24, { p: [0, 0.18, 0] }, 12).box(IRON, 0.14, 0.05, 0.1, { p: [0, 0.075, 0.2] }).ring(IRON, 0.092, 0.018, { p: [0, 0.28, 0], r: [Math.PI / 2, 0, 0] }), hide); this.boots = [boot(), boot()];
     this.root.add(this.body); const c = new THREE.Color(), skin = craft({ rest: true }); this.mats.push(skin);
     const arm: LimbLook = { r0: 0.115, r1: 0.075, bend: 0.82, pole: V(0, -0.55, -0.7), layer: () => LAYER.leather, colors: (t) => c.set(WAX).multiplyScalar(0.9 + 0.12 * Math.cos(t * 30)) }, leg: LimbLook = { r0: 0.13, r1: 0.085, bend: 0.8, pole: V(0, 0.1, 0.95), layer: () => LAYER.linen, colors: (t) => c.set(0x3a3548).multiplyScalar(0.95 + 0.1 * Math.cos(t * 22)) };
-    for (const [from, look] of [[V(0.31, 1.52, 0), arm], [V(-0.31, 1.52, 0), arm], [V(0.13, 0.9, 0), leg], [V(-0.13, 0.9, 0), leg]] as const) { const limb = outward(new Limb(look, skin)); this.root.add(limb.mesh); this.limbs.push({ limb, from, hand: look === arm }); }
+    for (const [from, look] of [[V(0.31, 1.52, 0), arm], [V(-0.31, 1.52, 0), arm], [V(0.13, 0.9, 0), leg], [V(-0.13, 0.9, 0), leg]] as const) { const limb = new Limb(look, skin); this.root.add(limb.mesh); this.limbs.push({ limb, from, hand: look === arm }); }
     const cloth = craft({ rest: true, doubleSide: true }); this.mats.push(cloth); this.rag = new Ribbon(new Chain(9, 0.12, 0.2), 0.2, cloth, (t) => c.set(BONE).lerp(new THREE.Color(0xa89468), t), [LAYER.linen / 16, 1, 0, 1]); scene.add(this.rag.mesh);
   }
   update(k: number, dt: number, time: number) {

@@ -101,7 +101,9 @@ export class Villager implements Body {
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(m, k)])) as typeof this.n;
     // Node meshes were cleared of fur only; children such as ears live under groups, not meshes.
     for (const on of ['head', 'torso', 'handR', 'handL'] as const) { const k = new Kit(new Rng(7)); o.wear(k, on); if (k.empty) continue; const q = new THREE.Mesh(k.done().solid, craft({ doubleSide: true, key: 'worn' })); q.castShadow = q.receiveShadow = true; this.n[on].add(q); }
+    // Shadows from the near side: a low tail's far side is too close to the ground for the sun's bias, and streaks.
     const rest = craft({ rest: true }), c = new THREE.Color(), bars = (t: number, k: number) => c.set(o.coat).lerp(tmp.set(o.mark), smooth(0.15, 0.7, Math.sin(t * k)) * 0.6);
+    rest.shadowSide = THREE.FrontSide;
     const sleeve = { r0: 0.074, r1: 0.05, bend: 0.42, pole: V(0, -0.35, -0.9), layer: (t: number) => (t < 0.62 ? LAYER.linen : LAYER.fur), colors: (t: number) => (t < 0.62 ? c.set(o.cloth).lerp(tmp.set(o.hem), smooth(0.4, 0.62, t) * 0.8) : bars(t, 40)) }, leg = { r0: 0.094, r1: 0.058, bend: 0.36, pole: V(0, 0.15, 0.95), layer: () => LAYER.fur, colors: (t: number) => bars(t, 22) };
     for (const [from, to, look] of [[V(0.17, 0.66, 0), this.n.handL, sleeve], [V(-0.17, 0.66, 0), this.n.handR, sleeve], [V(0.105, 0.36, 0), this.n.footL, leg], [V(-0.105, 0.36, 0), this.n.footR, leg]] as const) { const limb = new Limb(look, rest); m.add(limb.mesh); this.limbs.push({ limb, from, to, leg: look === leg }); }
     this.tail = new Limb({ r0: 0.05, r1: 0.044, bend: 0.62, pole: V(0.25, -0.9, -0.2), layer: () => LAYER.fur, colors: (t) => (t > 0.85 ? c.set(o.mark) : bars(t, 34)) }, rest); m.add(this.tail.mesh);
@@ -139,7 +141,7 @@ export class Villager implements Body {
     const say = clamp(q.mouth, 0, 1); this.mouth.scale.set(0.034 + 0.012 * say, 0.004 + 0.036 * say, 0.02); this.mouth.position.y = -0.118 - 0.02 * say; this.mouth.visible = !this.dust && say > 0.08;
     n.body.updateMatrix();
     for (const l of this.limbs) { const from = this.a.copy(l.from); if (l.leg) from.applyMatrix4(n.body.matrix).lerp(this.b.copy(l.from), 0.25); else from.applyMatrix4(n.body.matrix); const to = this.b.copy(l.to.position); to.y += l.leg ? 0.12 : 0.05; if (l.leg) to.z -= 0.025; l.limb.update(from, to); }
-    const sway = vn(time * 0.4, this.period * 7) - 0.5; this.tip.lerp(this.b.set(0.3 * Math.sign(this.hip || 1) + sway * 0.4, 0.2 + (o.tail ?? 0) * 0.3 + sway * 0.12, -0.46), damp(2.5, dt)); this.b.copy(this.tip); this.b.y += q.tail * 0.3 + q.y; this.tail.update(this.a.set(this.hip + q.x, 0.36 + q.y - q.crouch * 0.9, -0.16 + q.z), this.b);
+    const sway = vn(time * 0.4, this.period * 7) - 0.5; this.tip.lerp(this.b.set(0.3 * Math.sign(this.hip || 1) + sway * 0.4, 0.2 + (o.tail ?? 0) * 0.3 + sway * 0.12, -0.46), damp(2.5, dt)); this.b.copy(this.tip); this.b.y += q.tail * 0.3 + q.y; this.tail.update(this.a.set(0, 0.36, -0.12).applyMatrix4(n.body.matrix), this.b);
   }
 }
 const tmp = new THREE.Color();
