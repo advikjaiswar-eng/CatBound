@@ -1,0 +1,17 @@
+import * as THREE from 'three';
+import { angleDelta, clamp, damp, lerp, yawOf } from '../core/math';
+import type { Duel } from './duel';
+
+/** Behind the cat, looking at the man. It runs on real time and never stops for a blow. */
+export class Eye {
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.12, 260); yaw = 0; pitch = 0.22; shakeScale = 1; private readonly at = new THREE.Vector3(0, 1, -1); private far = 4.6; private jolt = 0; private jx = 0; private jy = 0; readonly side = -0.24; private readonly want = new THREE.Vector3();
+  /** A shove, in metres. Light hits get almost nothing. */ kick(m: number, dx = 0, dy = -1) { if (m >= this.jolt) { this.jolt = m; this.jx = dx; this.jy = dy; } }
+  snap(d: Duel) { this.yaw = yawOf(d.keeper.x - d.wick.x, d.keeper.z - d.wick.z) - this.side; this.update(0, d, d.wick, d.keeper, 0, 0, 1); }
+  update(dt: number, d: Duel, w: { x: number; z: number }, k: { x: number; z: number }, lx: number, ly: number, force = 0) {
+    const gap = Math.hypot(k.x - w.x, k.z - w.z), lock = d.wick.lock && d.keeper.standing; this.pitch = clamp(this.pitch + ly, 0.06, 0.95);
+    if (lock) { const to = yawOf(k.x - w.x, k.z - w.z), rate = 6.5 * clamp((gap - 0.6) / 1.6, 0.25, 1); this.yaw += angleDelta(this.yaw, to - this.side) * (force || damp(rate, dt)); this.pitch += (0.22 - this.pitch) * damp(2, dt); } else this.yaw -= lx;
+    const m = lock ? 0.42 : 0; this.want.set(lerp(w.x, k.x, m), lock ? 1.22 : 0.95, lerp(w.z, k.z, m)); this.at.lerp(this.want, force || damp(11, dt)); this.far += ((lock ? 3.6 + gap * 0.42 : 4.4) - this.far) * (force || damp(4, dt));
+    const cp = Math.cos(this.pitch), c = this.camera; c.position.set(this.at.x - Math.sin(this.yaw) * cp * this.far, Math.max(0.25, this.at.y + Math.sin(this.pitch) * this.far), this.at.z - Math.cos(this.yaw) * cp * this.far); c.lookAt(this.at);
+    this.jolt *= Math.exp(-dt * 16); if (this.jolt > 0.0005) { const j = this.jolt * this.shakeScale; c.translateX(this.jx * j); c.translateY(this.jy * j); }
+  }
+}

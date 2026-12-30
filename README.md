@@ -95,4 +95,12 @@ The new combat lives in `src/duel/` and on its own page, `combat.html`. The stor
 - `tests/duel.test.ts` checks parry windows, cancels, equal results at 30, 60 and 144 frames a second, and five kinds of button mashing.
 - `node tools/audit/duel.cjs measure | keys | page | sheet <move> <out.jpg>` looks at the drawn result.
 
-The lamp-keeper's body and the yard are modelled in code, written by an AI. Every sound is a recording already listed in `SOUND-CREDITS.md`.
+The fight stands in the Court of the First Lantern. Nothing in this list can change a hit: the picture only listens to the fight.
+
+- `air.ts` is the sky, haze, wind and candlelight that every surface shares. `dusk()` puts a material under them.
+- `court.ts` builds the ruin, the lantern, the cliffs and the ash. `ground.ts` paints the wet floor. `candles.ts` runs the 24 candles: a perfect parry lights one, a hit blows out two. They light the floor through one small map, not 24 lights.
+- `lens.ts` takes the scene to the screen: dark corners, glow from true light sources only, light shafts, tone, grading, edge smoothing. `TIERS` holds what Low, Medium and High draw.
+- `gauge.ts` is the "Time this computer" button. It times the fight and what each effect costs on the machine it runs on.
+- `node tools/audit/views.cjs <folder>` takes the same five pictures every time, `python3 tools/audit/readable.py <folder>` scores how clearly the fighters stand out in grey, and `node tools/audit/court.cjs candles | timing | edges <out.jpg> | gauge` checks the rest.
+
+The lamp-keeper's body, the court and its textures are made in code, written by an AI. Every sound is a recording already listed in `SOUND-CREDITS.md`.

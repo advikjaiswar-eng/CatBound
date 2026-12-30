@@ -54,13 +54,13 @@ export class Fx {
       if (e.ruling === 'perfect') { this.stars[this.i++ % 2]!.show(e.at, e.last ? 0.46 : 0.38, this.reduced ? 0.06 : 0.1, 0xfffbe8, Math.random() * 3); this.spray(e.at, e.last ? 26 : 18, e.last ? 8 : 6.5, (e.n % 2 ? -1 : 1) * fz * 0.5 - fx * 0.15, -(e.n % 2 ? -1 : 1) * fx * 0.5 - fz * 0.15, [0xfff2c2, 0xffd36b, 0xffa43a, 0xffffff], 0.26, 0.03, 0.2); }
       else if (e.ruling === 'guard') this.spray(e.at, 7, 3, Math.sin(k.yaw) * 0.6, Math.cos(k.yaw) * 0.6, [0xb7bdc9, 0x8d94a0], 0.2, 0.026, 0.1, 0.7);
       else if (e.ruling === 'hit') { this.views.wick.flash = this.reduced ? 0.3 : 0.9; this.slashes[this.i++ % 3]!.show(e.at, 0.55, 0.12, 0xff5d57, side * 0.6); this.spray(e.at, 10, 3.6, Math.sin(k.yaw) * 0.7, Math.cos(k.yaw) * 0.7, [0x5e6c9c, 0x2f9c8c, 0xf0822e], 0.4, 0.035, 0.1, 0.6); }
-    } else if (e.type === 'floor') this.spray({ ...e.at, y: 0.06 }, 16, 2.6, 0, 0, [0xcdb58c, 0xb59c74, 0xe3cfa6], 0.4, 0.05, 0.06, 1.2);
-    else if (e.type === 'dodge') this.spray({ x: w.x, y: 0.04, z: w.z }, 7, 1.6, 0, 0, [0xcdb58c, 0xe3cfa6], 0.3, 0.045, 0.05, 1);
+    } else if (e.type === 'floor') this.spray({ ...e.at, y: 0.06 }, 16, 2.6, 0, 0, [0x4d5058, 0x3b3d44, 0x62656c], 0.4, 0.05, 0.06, 1.2);
+    else if (e.type === 'dodge') this.spray({ x: w.x, y: 0.04, z: w.z }, 7, 1.6, 0, 0, [0x4d5058, 0x62656c], 0.3, 0.045, 0.05, 1);
   }
   update(dt: number, cam: THREE.Camera) {
     const d = this.duel, w = d.wick, k = d.keeper; this.strokes.update(dt); for (const m of [...this.stars, ...this.slashes]) m.update(dt, cam);
-    const on = w.state === 'attack' && w.f >= w.move.on[0] - 1 && w.f <= w.move.on[1] + 2 || w.state === 'deflect' && w.f <= 4; this.wick.update(dt, on, this.views.wick.tip, this.views.wick.base, w.state === 'attack' && w.n === 2 ? 0xf6e2b4 : 0xdcebe8, 0.62);
-    const f = k.f - k.lag, hot = k.state === 'attack' && k.attack.blows.some((b) => f >= b.f - 5 && f <= b.f + 4); this.keeper.update(dt, hot, this.views.keeper.tip, this.views.keeper.base, 0x9aa3b5, 1);
+    const on = w.state === 'attack' && w.f >= w.move.on[0] - 1 && w.f <= w.move.on[1] + 2 || w.state === 'deflect' && w.f <= 4; this.wick.update(dt, on, this.views.wick.tip, this.views.wick.base, w.state === 'attack' && w.n === 2 ? 0xb89a62 : 0x8b9a98, 0.62);
+    const f = k.f - k.lag, hot = k.state === 'attack' && k.attack.blows.some((b) => f >= b.f - 5 && f <= b.f + 4); this.keeper.update(dt, hot, this.views.keeper.tip, this.views.keeper.base, 0x1f2530, 1);
     if (this.shapes.visible) {
       const put = (o: THREE.Object3D, v: { root: THREE.Object3D }) => { o.position.x = v.root.position.x; o.position.z = v.root.position.z; }; put(this.shapes.children[0]!, this.views.wick); put(this.shapes.children[1]!, this.views.keeper);
       const live = [w.striking, k.state === 'attack' && k.attack.blows.some((b) => k.f >= b.f && k.f < b.f + k.attack.on)]; [this.views.wick, this.views.keeper].forEach((v, i) => { const s = this.swords[i]!, a = v.tip, part = i ? KEEPER.blade : WICK.blade, len = part[1] - part[0], q = new THREE.Vector3().copy(v.dir).applyQuaternion(v.root.quaternion); s.visible = live[i]!; s.scale.y = len; s.position.copy(a).addScaledVector(q, -len / 2); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q); });

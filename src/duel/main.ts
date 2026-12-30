@@ -1,34 +1,46 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import './duel.css';
 import { shared } from '../assets/materials';
 import { assets } from '../assets/registry';
 import { lerp } from '../core/math';
+import { air, clean, dusk } from './air';
 import { figures } from './bodies';
+import { court } from './court';
 import { Beat, Duel, type Act, type DuelEvent } from './duel';
+import { Eye } from './eye';
 import { Fx } from './fx';
+import { gauge, words, type Reading, type Rig } from './gauge';
 import { Hands } from './hands';
 import type { Attack } from './keeper';
+import { Lens, TIERS, type Quality } from './lens';
 import { Panel } from './panel';
-import { Eye, room } from './room';
 import { Sound } from './sound';
 
-const KEEP = 'whiskerbound-room', settings = { volume: 0.8, sens: 1, shake: 1, speed: 1, timing: true, shapes: false, flash: true, only: '' as '' | Attack['name'] };
+const KEEP = 'whiskerbound-room', settings = { volume: 0.8, sens: 1, shake: 1, speed: 1, timing: true, shapes: false, calm: false, quality: 'medium' as Quality, only: '' as '' | Attack['name'] };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEEP) ?? '{}')); } catch { /* nothing saved, or not allowed to */ }
+
+/** His snuffer is dark iron near the floor and catches the sky as he lifts it, so a raised arm is always the brightest thing about him. */
+const LIFT = 'outgoingLight *= mix(0.42, 1.0, smoothstep(0.8, 1.9, wP.y));';
 
 async function boot() {
   await assets.preload();
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!, menu = document.querySelector<HTMLElement>('#menu')!, hud = document.querySelector<HTMLElement>('#hud')!;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), duel = new Duel((Date.now() & 0xffff) + 1), view = figures(scene, duel), eye = new Eye(), fx = new Fx(scene, duel, view), sound = new Sound(duel), panel = new Panel(hud, duel); room(scene);
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.45, 1.0); composer.addPass(new RenderPass(scene, eye.camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
-  let scale = 1; const resize = () => { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, 1.5) * scale; renderer.setPixelRatio(r); renderer.setSize(w, h, false); composer.setPixelRatio(r); composer.setSize(w, h); eye.camera.aspect = w / h; eye.camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
+  const scene = new THREE.Scene(), duel = new Duel((Date.now() & 0xffff) + 1), view = figures(scene, duel), eye = new Eye(), fx = new Fx(scene, duel, view), sound = new Sound(duel), panel = new Panel(hud, duel);
+  // Both fighters stand under the same sky as the stones, with the light behind them on their edges.
+  const movers = [...scene.children]; for (const m of movers) {
+    const his = m === view.keeper.root || m === view.keeper.cloth; m.userData.moves = true; const under = (o: THREE.Object3D | null, r: THREE.Object3D) => { for (; o; o = o.parent) if (o === r) return true; return false; };
+    // Weapons first: a material is only treated once, and these must shine more than the hands that hold them.
+    for (const arms of [true, false]) m.traverse((o) => { const q = (o as THREE.Mesh).material as THREE.Material | undefined, armed = under(o, view.wick.sword) || under(o, view.keeper.pole); if (q && 'isMeshStandardMaterial' in q && armed === arms) dusk(q, armed ? { rim: his ? 2.6 : 1.5, thin: his ? 1.8 : 3, fill: his ? 6 : 2, gain: his ? 5 : 2.6, body: 0.4, still: true, extra: his ? LIFT : '' } : his ? { rim: 1.3, fill: 0.3, dim: 0.8, body: 1, still: true } : q.userData.craft?.key?.startsWith('fur') ? { rim: 1.1, thin: 5, fill: 0.5, dim: [0.42, 0.55, 0.92], body: 1, still: true } : { rim: 1.2, thin: 3.6, fill: 0.6, dim: 0.8, body: 1, still: true }); });
+  }
+  if (!(settings.quality in TIERS)) settings.quality = 'medium'; const yard = court(scene, renderer, { floor: TIERS[settings.quality].floor, aniso: TIERS[settings.quality].aniso, quick: settings.quality === 'low' }), lens = new Lens(renderer, scene, eye.camera, air.uWarm); yard.update(0, 0, eye.camera.position, view.wick.root.position, view.keeper.root.position); yard.around(); clean(scene);
+  const furs: THREE.InstancedBufferGeometry[] = []; for (const m of movers) m.traverse((o) => { if (o.name === 'fur') furs.push((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry); });
+  let scale = 1; const resize = () => { lens.quality = settings.quality; lens.scale = scale; const w = innerWidth, h = innerHeight; lens.size(w, h, Math.min(devicePixelRatio, 1.5)); eye.camera.aspect = w / h; eye.camera.updateProjectionMatrix(); const T = TIERS[settings.quality]; for (const g of furs) g.instanceCount = T.fur; (yard.flakes.geometry as THREE.InstancedBufferGeometry).instanceCount = T.ash; }; addEventListener('resize', resize); resize();
 
+  /** The court answers how well you are doing. A perfect parry lights a candle; a hit blows out two. */
+  const ring = (e: DuelEvent) => { if (e.type === 'begin') yard.candles.set(0); else if (e.type === 'blow' && e.ruling === 'perfect') yard.candles.light(eye.yaw); else if (e.type === 'blow' && e.ruling === 'hit') yard.candles.snuff(2, eye.yaw); };
   /** What the camera does about it. Ordinary cuts hardly move it. */
-  const look = (e: DuelEvent) => { if (e.type === 'cut') eye.kick(e.heavy ? 0.03 : 0.008); else if (e.type === 'blow') { if (e.ruling === 'perfect') eye.kick(e.last ? 0.045 : 0.03, e.n % 2 ? -0.7 : 0.7, 0.5); else if (e.ruling === 'guard') eye.kick(0.04); else if (e.ruling === 'hit') eye.kick(0.09, 0.5, -0.8); } else if (e.type === 'floor') eye.kick(0.05); else if (e.type === 'won') eye.kick(0.08); };
+  const look = (e: DuelEvent) => { ring(e); if (e.type === 'cut') eye.kick(e.heavy ? 0.03 : 0.008); else if (e.type === 'blow') { if (e.ruling === 'perfect') eye.kick(e.last ? 0.045 : 0.03, e.n % 2 ? -0.7 : 0.7, 0.5); else if (e.ruling === 'guard') eye.kick(0.04); else if (e.ruling === 'hit') eye.kick(0.09, 0.5, -0.8); } else if (e.type === 'floor') eye.kick(0.05); else if (e.type === 'won') eye.kick(0.08); };
   const hear = () => { for (const e of duel.events) { fx.handle(e); sound.handle(e); panel.handle(e); look(e); } duel.events.length = 0; };
   let moveX = 0, moveZ = 0; const step = (press: Act[]) => { duel.tick({ x: moveX, z: moveZ, press }); view.wick.tick(); view.keeper.tick(); hear(); };
   const beat = new Beat(step), hands = new Hands(canvas, beat); let paused = true, time = 0, last = 0;
@@ -39,37 +51,47 @@ async function boot() {
   hands.onAny = () => { sound.wake(); if (duel.ended > (duel.result === 'won' ? 130 : 60)) again(); };
   hud.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.end button')) { again(); hands.grab(); } });
 
-  const apply = () => { sound.level(settings.volume); hands.sens = settings.sens; eye.shakeScale = settings.shake; beat.speed = settings.speed; panel.timing = settings.timing; fx.show = settings.shapes; fx.reduced = !settings.flash; duel.keeper.only = settings.only || null; try { localStorage.setItem(KEEP, JSON.stringify(settings)); } catch { /* not allowed here */ } };
+  const apply = () => { sound.level(settings.volume); hands.sens = settings.sens; eye.shakeScale = settings.shake; beat.speed = settings.speed; panel.timing = settings.timing; fx.show = settings.shapes; fx.reduced = yard.candles.reduced = settings.calm; if (lens.quality !== settings.quality) { scale = 1; resize(); } duel.keeper.only = settings.only || null; try { localStorage.setItem(KEEP, JSON.stringify(settings)); } catch { /* not allowed here */ } };
   const page = (first: boolean) => {
     const touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches, key = (n: string, k: string[], p: string) => `<div>${n}<span>${k.map((x) => `<kbd>${x}</kbd>`).join('')} or <kbd>${p}</kbd></span></div>`, range = (id: string, n: string, lo: number, hi: number, st: number) => `<label>${n}<input type="range" data-k="${id}" min="${lo}" max="${hi}" step="${st}" value="${settings[id as 'volume']}"></label>`, tick = (id: string, n: string) => `<label class="tick"><input type="checkbox" data-k="${id}" ${settings[id as 'timing'] ? 'checked' : ''}>${n}</label>`;
-    menu.innerHTML = `<div class="card"><h1>${first ? 'Combat test room' : 'Paused'}</h1><p>${touch ? 'This room needs a keyboard and mouse, or a gamepad. It has no touch buttons yet.' : first ? 'One man, two attacks. Parry just before the blow lands, then hit him while he recovers.' : 'The fight waits for you.'}</p>
+    menu.innerHTML = `<div class="card"><h1>${first ? 'The Court of the First Lantern' : 'Paused'}</h1><p>${touch ? 'This room needs a keyboard and mouse, or a gamepad. It has no touch buttons yet.' : first ? 'Combat test. One man, two attacks. Parry just before the blow lands and a candle catches. Get hit and two go out.' : 'The fight waits for you.'}</p>
       <div class="keys">${key('Attack, three in a row', ['Left click', 'J'], 'X')}${key('Parry', ['Right click', 'F', 'K'], 'LB')}${key('Dodge', ['Space', 'Shift', 'L'], 'B')}${key('Move', ['W A S D'], 'Left stick')}${key('Lock on, or let go', ['Q', 'Tab'], 'R3')}${key('Start the fight over', ['R'], 'Y')}</div>
-      <div class="opts">${range('volume', 'Sound', 0, 1, 0.05)}${range('shake', 'Camera shake', 0, 1, 0.1)}${range('sens', 'Mouse and stick speed', 0.3, 2.5, 0.1)}${tick('timing', 'Show parry timing')}${tick('shapes', 'Show hit shapes')}${tick('flash', 'White flash when struck')}</div>
-      <div class="opts"><div>His attacks<div class="pick" data-p="only">${[['', 'Both'], ['Knock', 'Only Knock'], ['Two-Step', 'Only Two-Step']].map(([v, n]) => `<button data-v="${v}" class="${settings.only === v ? 'on' : ''}">${n}</button>`).join('')}</div></div><div>Game speed<div class="pick" data-p="speed">${[1, 0.75, 0.5, 0.25].map((v) => `<button data-v="${v}" class="${settings.speed === v ? 'on' : ''}">${v * 100}%</button>`).join('')}</div></div></div>
-      <div class="row"><button class="go">${first ? 'Fight' : 'Carry on'} </button></div></div>`;
+      <div class="opts">${range('volume', 'Sound', 0, 1, 0.05)}${range('shake', 'Camera shake', 0, 1, 0.1)}${range('sens', 'Mouse and stick speed', 0.3, 2.5, 0.1)}${tick('timing', 'Show parry timing')}${tick('shapes', 'Show hit shapes')}${tick('calm', 'Reduce flashes and flicker')}</div>
+      <div class="opts"><div>His attacks<div class="pick" data-p="only">${[['', 'Both'], ['Knock', 'Only Knock'], ['Two-Step', 'Only Two-Step']].map(([v, n]) => `<button data-v="${v}" class="${settings.only === v ? 'on' : ''}">${n}</button>`).join('')}</div></div><div>Game speed<div class="pick" data-p="speed">${[1, 0.75, 0.5, 0.25].map((v) => `<button data-v="${v}" class="${settings.speed === v ? 'on' : ''}">${v * 100}%</button>`).join('')}</div></div><div>Picture<div class="pick" data-p="quality">${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([v, n]) => `<button data-v="${v}" class="${settings.quality === v ? 'on' : ''}">${n}</button>`).join('')}</div></div></div>
+      <div class="row"><button class="go">${first ? 'Fight' : 'Carry on'}</button><button class="time plain">Time this computer</button></div><div class="reading" aria-live="polite"></div></div>`;
     menu.classList.add('on'); hud.classList.add('off'); (menu.querySelector('.go') as HTMLElement).focus();
   };
   menu.addEventListener('input', (e) => { const i = e.target as HTMLInputElement, k = i.dataset.k; if (!k) return; Object.assign(settings, { [k]: i.type === 'checkbox' ? i.checked : Number(i.value) }); apply(); });
   const pause = () => { if (paused) return; paused = true; hands.live = false; hands.release(); sound.sleep(true); page(false); };
   const go = (grab: boolean) => { paused = false; hands.live = true; menu.classList.remove('on'); hud.classList.remove('off'); sound.wake(); sound.sleep(false); beat.rest(); canvas.focus(); if (grab) hands.grab(); };
-  menu.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; const p = b.parentElement!.dataset.p; if (p) { Object.assign(settings, { [p]: p === 'speed' ? Number(b.dataset.v) : b.dataset.v }); for (const o of b.parentElement!.children) o.classList.toggle('on', o === b); apply(); } else if (b.classList.contains('go')) go(e.detail > 0); });
+  /** Times this computer and says so in plain words, with a copy to paste. */
+  let timing = false, halt = false; const measure = async () => {
+    if (timing) { halt = true; return; } timing = true; halt = false; const box = menu.querySelector<HTMLElement>('.reading')!, b = menu.querySelector<HTMLElement>('.time')!, was = scale; b.textContent = 'Stop'; scale = 1; resize(); hud.style.display = 'none';
+    const say = (n: number) => { box.textContent = `Drawing the fight as fast as it can. ${Math.round(n * 100)}% done`; }; say(0); const furry = (on: boolean) => { for (const m of movers) m.traverse((o) => { if (o.name === 'fur') o.visible = on; }); };
+    const rig: Rig = { renderer, lens, now: settings.quality, step, draw: (dt) => draw(1, dt), start: begin, swing: () => { duel.wick.hp = 100; duel.wick.place(0, -1.3, 0); duel.keeper.place(0, 1.3, Math.PI); duel.keeper.strike(duel, 'Two-Step'); }, quality: () => undefined, candles: (n) => yard.candles.set(n),
+      switches: [['Dark corners (AO)', (v) => { lens.on.ao = v; }], ['Glow round flames', (v) => { lens.on.bloom = v; }], ['Light shafts', (v) => { lens.on.shafts = v; }], ['Edge smoothing', (v) => { lens.on.smooth = v; }], ['Fighters\' shadows', (v) => { renderer.shadowMap.autoUpdate = v; }], ['Fur', furry], ['Ash', (v) => { yard.flakes.visible = v; }], ['Sea mist', (v) => { yard.mist.visible = v; }], ['Flames', (v) => { yard.candles.flames.visible = v; }], ['Stone floor', (v) => { yard.pave.mesh.visible = v; }]] };
+    let r: Reading | null = null; try { r = await gauge(rig, say, () => halt || !paused); } catch (err) { box.textContent = `Could not time it: ${String(err)}`; } for (const [, set] of rig.switches) set(true); scale = was; resize(); hud.style.display = ''; begin(); timing = false; last = performance.now(); if (!b.isConnected) return; b.textContent = 'Time this computer'; if (!r) { if (halt) box.textContent = 'Stopped.'; return; }
+    const ok = r.mean < 13 && r.slow < 0.05 ? `${r.quality[0]!.toUpperCase()}${r.quality.slice(1)} holds 60 frames a second here.` : r.mean < 16.7 ? 'Close to 60 frames a second here, with some slower frames. It will draw fewer pixels when it has to.' : `Too slow for 60 frames a second at this setting${r.quality === 'low' ? '' : '. Try a lower one'}.`;
+    box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: ok }), Object.assign(document.createElement('pre'), { textContent: words(r) })); const c = document.createElement('button'); c.className = 'plain'; c.textContent = 'Copy these numbers'; c.onclick = () => { navigator.clipboard?.writeText(words(r!)).then(() => { c.textContent = 'Copied'; }, () => { getSelection()?.selectAllChildren(box.querySelector('pre')!); c.textContent = 'Selected. Press Ctrl+C'; }) ?? getSelection()?.selectAllChildren(box.querySelector('pre')!); }; box.append(c);
+  };
+  menu.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.classList.contains('time')) { void measure(); return; } if (timing) halt = true; const p = b.parentElement!.dataset.p; if (p) { Object.assign(settings, { [p]: p === 'speed' ? Number(b.dataset.v) : b.dataset.v }); for (const o of b.parentElement!.children) o.classList.toggle('on', o === b); apply(); } else if (b.classList.contains('go') && !timing) go(e.detail > 0); });
   let escT = 0; hands.onPause = () => { const n = performance.now(); if (!paused) { pause(); escT = n; } else if (n - escT > 250 && hud.childElementCount && !menu.querySelector('.wait')) go(false); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   const draw = (alpha: number, dt: number) => {
     time += dt; shared.uTime.value = time; const w = duel.wick, k = duel.keeper; view.wick.update(alpha, dt, time); view.keeper.update(alpha, dt, time); eye.update(dt, duel, view.wick.root.position, view.keeper.root.position, hands.lookX, hands.lookY); hands.lookX = hands.lookY = 0; fx.update(dt, eye.camera);
-    shared.uHero.value.copy(view.wick.root.position).y += 0.6; panel.update(dt, w.hp, k.hp, hands.device); const c = eye.camera; c.getWorldDirection(ahead); sound.listen(c.position, ahead); composer.render(dt);
+    shared.uHero.value.copy(view.wick.root.position).y += 0.6; panel.update(dt, w.hp, k.hp, hands.device); const c = eye.camera; c.getWorldDirection(ahead); sound.listen(c.position, ahead); yard.update(dt, time, c.position, view.wick.root.position, view.keeper.root.position); yard.fit(view.wick.root.position, view.keeper.root.position, TIERS[settings.quality].shadow); lens.render();
   }; const ahead = new THREE.Vector3();
   const steer = () => { const y = eye.yaw + (duel.wick.lock && duel.keeper.standing ? eye.side : 0), s = Math.sin(y), c = Math.cos(y); moveX = -hands.x * c + hands.z * s; moveZ = hands.x * s + hands.z * c; };
   // If the machine cannot keep up, draw fewer pixels, never fewer ticks.
   let slow = 0, quick = 0;
   const frame = (now: number) => {
-    requestAnimationFrame(frame); if (lab.held) return; const dt = Math.min((now - last) / 1000, 0.1); last = now; hands.poll(dt, now);
+    requestAnimationFrame(frame); if (lab.held || timing) return; const dt = Math.min((now - last) / 1000, 0.1); last = now; hands.poll(dt, now);
     if (paused) { draw(1, 0); return; } steer(); beat.advance(now); draw(beat.alpha, dt);
-    if (dt > 0.0205 && dt < 0.09) { slow++; quick = 0; } else { quick++; slow = Math.max(0, slow - 0.4); } if (slow > 24 && scale > 0.55) { scale = Math.max(0.55, scale - 0.15); slow = 0; resize(); } else if (quick > 1500 && scale < 1) { scale = Math.min(1, scale + 0.15); quick = 0; resize(); }
+    if (dt > 0.0205 && dt < 0.09) { slow++; quick = 0; } else { quick++; slow = Math.max(0, slow - 0.4); } if (slow > 24 && scale > 0.6) { scale = Math.max(0.6, scale - 0.1); slow = 0; resize(); } else if (quick > 1500 && scale < 1) { scale = Math.min(1, scale + 0.1); quick = 0; resize(); }
   };
   /** For the tools: hold the clock and move it by hand. */
-  const lab = { held: false, duel, view, eye, beat, hands, sound, scene, renderer, settings, panel, draw, apply, go, begin, step(n = 1, press: Act[] = [], x = 0, z = 0) { moveX = x; moveZ = z; for (let i = 0; i < n; i++) step(i ? [] : press); }, lerp };
+  const lab = { held: false, court: yard, lens, air, measure, fx, duel, view, eye, beat, hands, sound, scene, renderer, settings, panel, draw, apply, go, begin, step(n = 1, press: Act[] = [], x = 0, z = 0) { moveX = x; moveZ = z; for (let i = 0; i < n; i++) step(i ? [] : press); }, lerp };
   (window as unknown as { lab: typeof lab }).lab = lab;
   begin(); apply(); page(true); last = performance.now(); requestAnimationFrame(frame);
 }

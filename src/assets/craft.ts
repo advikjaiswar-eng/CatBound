@@ -13,7 +13,7 @@ const SCALE = [3.4, 2.6, 4.2, 2.6, 1.1, 0.42, 0.7, 0.8, 1.5, 3.6];
 
 const detail = new THREE.DataArrayTexture(new Uint8Array(LAYERS).fill(128), 1, 1, LAYERS);
 detail.format = THREE.RedFormat; detail.needsUpdate = true;
-const uDetail = { value: detail as THREE.DataArrayTexture };
+export const uDetail = { value: detail as THREE.DataArrayTexture };
 
 /** Must finish before the first material compiles. */
 export async function loadDetail() {
