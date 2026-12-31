@@ -2,7 +2,7 @@ import { REST, track, type Pose, type Track } from './pose';
 
 /** The Snuffer, in his first form: the Keeper. Heavy, patient, precise. Every number of his is here. */
 export const KEEPER = {
-  /** Everything he does takes this many times as long as it is written below. He is an early boss. A later form, or a later boss, can be 1. */ slow: 1.3,
+  /** Everything he does takes this many times as long as it is written below. He is an early boss. A later form, or a later boss, can be 1. */ slow: 1.6, /** The same for the Swat he answers non-stop swinging with. */ swat: 1.3,
   hp: 900, radius: 0.4, height: 2.15,
   /** The weapon that hurts: from here to here along the pole, and how thick it is. */ blade: [0.7, 1.78] as const, thick: 0.17,
   /** Radians a frame while he may still turn, and how long before contact he stops. */ turn: 0.1, commit: 8,

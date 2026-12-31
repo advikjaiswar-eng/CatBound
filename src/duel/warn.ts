@@ -8,9 +8,9 @@ import type { Answer } from './keeper';
  * What he is about to do, told ahead of time. His weapon takes the colour of the answer as soon as he starts to wind up, and a ring
  * closes on Wick. When the ring reaches the small one round his feet, press. It reads the fight and changes nothing in it.
  */
-export const PRESS: Record<Answer, number> = { /** Inside the sharp window. */ parry: 3, /** High enough by the time it passes under. */ jump: 10, dodge: 7 };
+export const PRESS: Record<Answer, number> = { /** Inside the sharp window. */ parry: 4, /** High enough by the time it passes under. */ jump: 10, dodge: 7 };
 /** Ticks the ring takes to close, always at the same speed, so every blow is the same thing to read. */
-export const LEAD = 28;
+export const LEAD = 36;
 /** Once this few ticks are left before a blow he has shown it, and has to go through with it. */
 export const shown = (a: Answer) => LEAD + PRESS[a];
 export interface Warning { answer: Answer; /** Ticks until the blow. */ due: number; /** Ticks until the press; below nought it is a little late, and still good. */ left: number; /** How far through his wind-up he is, 0 to 1. */ built: number; /** What to look at: his weapon, his shoulder, or the wave along the floor. */ from: 'weapon' | 'body' | 'wave' }
@@ -24,7 +24,7 @@ export function warning(d: Duel): Warning | null {
 
 /** Blue, green, pink: told apart by shape as well, for anybody who cannot tell them apart by colour. */
 export const HUE: Record<Answer, readonly [number, number, number]> = { parry: [0.16, 0.62, 1.7], jump: [0.5, 1.35, 0.06], dodge: [1.6, 0.14, 1.0] };
-const g0 = () => ({ value: new THREE.Color() }), SHAPE: Record<Answer, number> = { parry: 0, jump: 1, dodge: 2 }, FEET = 0.52, FAST = 0.052, HALF = 2.3;
+const g0 = () => ({ value: new THREE.Color() }), SHAPE: Record<Answer, number> = { parry: 0, jump: 1, dodge: 2 }, FEET = 0.52, FAST = 0.043, HALF = 2.3;
 
 export class Warn {
   level: 'full' | 'ring' | 'colour' = 'full'; calm = false;

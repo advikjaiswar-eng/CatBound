@@ -145,7 +145,7 @@ export class Keeper extends Body {
   private answer(d: Duel, on: boolean) { const n = this.mind.answer(); if (!n) return false; this.greed = 0; this.left = Math.max(3, this.mind.length(d.rng)); this.wary = KEEPER.wary; this.begin(d, MOVES[n], false, on); return true; }
   /** How many times as long as written, and the same for the move he is in. His answer to somebody who will not stop swinging is never slowed: that is all it is for. */ slow: number = KEEPER.slow; tempo = 1;
   private begin(d: Duel, which: Move, final: boolean, on: boolean) {
-    const m = paced((this.tempo = which.name === 'Swat' ? 1 : this.slow))[which.name];
+    const m = paced((this.tempo = which.name === 'Swat' ? Math.min(KEEPER.swat, this.slow) : this.slow))[which.name];
     const from = this.pose, wide = Math.abs(from.ba - m.keys[1]!.p.ba); this.attack = m; this.final = final; this.mind.note(m.name);
     this.enter('attack', m.keys, from, on ? 13 : 9); this.over = clamp((wide - 1.6) / 1.4, 0, 1) * 1.1; this.landed = this.heaved = 0; this.goal = 0; this.floor = false; this.leave = this.hung = -1; d.emit({ type: 'wind', attack: m.name, on });
   }
