@@ -106,6 +106,12 @@ export class Sound {
       case 'begin': r.purr(false); return;
       // Said without words: a breath from him, a flutter from her.
       case 'say': if (e.who === 'him') { r.play('heave', { rank: 'voice', gain: 0.7, rate: 0.55, ...near }); r.play('strap', { rank: 'voice', gain: 0.4, rate: 0.6, in: 0.3, ...near }); } else r.play('rustle', { rank: 'voice', gain: 0.5, rate: 1.3 }); return;
+      case 'hush': r.play('gust', { rank: 'ambience', gain: 0.35, rate: 0.6 }); r.play('chime', { rank: 'ambience', gain: 0.16, rate: 0.5, take: 1, in: 1 }); return;
+      // Two flames at a time, and a drum under them that gets nearer.
+      case 'puff': r.play('gust', { rank: 'hit', gain: 0.3 + e.n * 0.02, rate: 2.3 - e.n * 0.05 }); r.play('lint', { rank: 'hit', gain: 0.5, rate: 0.7, in: 0.03 }); if (e.n % 2 === 0) r.play('drum', { rank: 'hit', gain: 0.35 + e.n * 0.05, rate: 0.55 }); return;
+      case 'whirl': r.play('swing', { rank: 'danger', gain: 0.8, rate: 0.6, ...near, size: 8 }); r.play('ring', { rank: 'danger', gain: 0.2, rate: 0.55, take: 1, wet: 0.8, ...near }); return;
+      case 'crater': r.play('boom', { rank: 'danger', gain: 1.2, rate: 0.6, at: e.at, size: 12 }); r.play('stones', { rank: 'hit', gain: 0.9, rate: 0.7, in: 0.05, at: e.at, size: 9 }); r.play('ring', { rank: 'danger', gain: 0.7, rate: 0.35, take: 1, wet: 0.9, in: 0.03, at: e.at, size: 12 }); return;
+      case 'entered': return;
       case 'pin': r.purr(false); r.play('thud', { rank: 'hit', gain: 1.3, rate: 0.7 }); r.play('land', { rank: 'hit', gain: 1, rate: 0.7, in: 0.12 }); r.play('yowl', { rank: 'voice', gain: 0.35, rate: 1.1, in: 0.04 }); return;
       case 'knock': r.play('thud', { rank: 'danger', gain: 0.9, rate: 1.25, at: e.at, size: 9 }); r.play('ring', { rank: 'danger', gain: 0.35, rate: 0.7, take: 1, wet: 0.9, at: e.at, size: 9 }); return;
       case 'save': r.play('gust', { rank: 'danger', gain: 0.9, rate: 1.5 }); r.play('chime', { rank: 'danger', gain: 0.5, rate: 1.4, take: 1 }); r.play('heave', { rank: 'danger', gain: 1, rate: 0.9, in: 0.05, ...near }); return;

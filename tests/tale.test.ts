@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Duel, type Act, type DuelEvent } from '../src/duel/duel';
 import { SPOT, TALE } from '../src/duel/tale';
+import { ENTER, type Shot } from '../src/duel/entrance';
 import { WEAPON_IDS } from '../src/data/weapons';
 
 const tick = (d: Duel, press: Act[] = [], x = 0, z = 0) => d.tick({ press, x, z } as Parameters<Duel['tick']>[0]);
@@ -26,4 +27,17 @@ describe('the first meeting', () => {
   it('after a loss he wakes, and the fight is back inside four seconds', () => { const d = start(); until(d, 'fight'); d.wick.hp = 1; for (let i = 0; i < 4000 && !d.result; i++) tick(d); expect(d.result).toBe('dead'); d.begin(); expect(d.tale!.phase).toBe('wake'); let n = 0; while (d.tale!.phase === 'wake') { tick(d); n++; } expect(n).toBeLessThan(150); expect(d.events.filter((e) => e.type === 'say')).toHaveLength(1); });
   it('he can be caught in the air, by any road to the last of his health, and lands on the floor', () => { for (const a of ['jump', 'heavy', 'thunder', 'star', 'flame', 'mark'] as Act[]) { const d = brink(); d.wick.mana = 100; d.wick.sparks = 3; d.keeper.hp = TALE.at + 1; for (let i = 0; i < 900 && d.tale!.phase === 'fight'; i++) tick(d, i % 40 === 0 ? [a] : i % 40 === (a === 'jump' ? 8 : 30) ? ['attack'] : []); until(d, 'pin'); for (let i = 0; i < 30; i++) tick(d); expect(d.wick.y, a).toBeCloseTo(0, 3); expect(d.wick.state, a).toBe('scene'); until(d, 'blind'); expect(d.result, a).toBeNull(); } });
   it('is the same every time', () => { const go = () => { const d = pinned(); until(d, 'blind'); return JSON.stringify(d.events as DuelEvent[]); }; expect(go()).toBe(go()); });
+});
+
+describe('the entrance', () => {
+  const film = (story: boolean) => { const d = new Duel(3); d.story = story; d.begin(true); return d; };
+  const all = (d: Duel, seen: (d: Duel) => void = () => undefined) => { let n = 0; while (d.entrance && n++ < 2000) { tick(d); seen(d); } return n; };
+  it('only plays when it is asked for', () => { const d = new Duel(3); d.story = true; d.begin(); expect(d.entrance).toBeNull(); });
+  for (const story of [true, false]) it(`leaves both of them where a ${story ? 'first meeting' : 'plain fight'} starts, unhurt`, () => {
+    const d = film(story); expect(all(d)).toBe(ENTER.total); expect([d.wick.x, d.keeper.x, d.keeper.z, d.keeper.y, d.wick.y].map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, 0, 1.6, 0, 0]); expect(d.wick.z).toBeCloseTo(-2.6, 1); expect(d.wick.hp).toBe(125); expect(d.wick.state).toBe('move'); expect(d.tale?.phase).toBe(story ? 'falter' : undefined); expect(d.keeper.state).toBe(story ? 'scene' : 'stalk'); expect(Math.abs(d.keeper.pose.ba)).toBeLessThan(3);
+  });
+  it('any press ends it, and the fight is the same one', () => { for (const at of [30, 300, 610, 700, 820]) { const d = film(false); for (let i = 0; i < at; i++) tick(d); tick(d, ['attack']); expect(d.entrance).toBeNull(); expect([d.wick.x, d.wick.z, d.wick.y, d.keeper.x, d.keeper.z, d.keeper.y]).toEqual([0, -2.6, 0, 0, 1.6, 0]); expect(d.wick.state).toBe('move'); for (let i = 0; i < 400; i++) tick(d); expect(d.events.some((e) => e.type === 'wind')).toBe(true); } });
+  it('he never goes through the floor, or anywhere all at once', () => { const d = film(true); let far = 0, low = 9; all(d, () => { if (!d.entrance) return; far = Math.max(far, Math.hypot(d.keeper.x - d.keeper.px, d.keeper.y - d.keeper.oy, d.keeper.z - d.keeper.pz)); low = Math.min(low, d.keeper.y); }); expect(far).toBeGreaterThan(0.3); expect(far).toBeLessThan(1.2); expect(low).toBe(0); });
+  it('the camera is always above the stone and inside the cliffs', () => { const d = film(true), o = {} as Shot; all(d, () => { if (!d.entrance) return; for (const k of [0, 0.5, 1]) { d.entrance.shot(o, k, d); for (const v of Object.values(o)) expect(Number.isFinite(v)).toBe(true); expect(o.y).toBeGreaterThan(0.2); expect(Math.hypot(o.x, o.z)).toBeLessThan(13); } }); });
+  it('puts out all twenty-four, two at a time, and knocks three times and once more', () => { const d = film(true); all(d); expect(d.events.filter((e) => e.type === 'puff')).toHaveLength(12); expect(d.events.filter((e) => e.type === 'knock')).toHaveLength(4); });
 });

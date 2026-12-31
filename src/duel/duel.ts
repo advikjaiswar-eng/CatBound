@@ -9,6 +9,7 @@ import { KEEPER, ringAt, type Answer, type Blow, type Name } from './keeper';
 import { mix, onBlade, REST, sample, set, toPost, type Pose, type Track } from './pose';
 import { EFFECT, MANA, POWER_IDS, POWERS, TRICK_IDS, TRICKS, VEIL, type Trick } from './powers';
 import { Keeper } from './snuffer';
+import { Entrance } from './entrance';
 import { Tale } from './tale';
 import { DASH, DEAD, dodgeTrack, DRINK, HURT, JUMP, slipTrack, WICK, type Bolt, type Hit, type Kind, type Swing } from './wick';
 
@@ -38,7 +39,9 @@ export type DuelEvent =
   | { type: 'singe'; by: SpellId | 'burn' | 'storm'; at: V3; damage: number } | { type: 'zap'; from: V3; to: V3 } | { type: 'fire' } | { type: 'held'; why: Held; frames: number } | { type: 'free'; why: Held; shattered: boolean; at: V3 }
   | { type: 'trick'; trick: Trick; at: V3 } | { type: 'decoy'; at: V3; yaw: number }
   /** The first meeting. */
-  | { type: 'say'; who: 'him' | 'moth'; text: string } | { type: 'pin' } | { type: 'knock'; at: V3 } | { type: 'save' } | { type: 'kindle'; at: V3 } | { type: 'lantern' } | { type: 'wake' };
+  | { type: 'say'; who: 'him' | 'moth'; text: string } | { type: 'pin' } | { type: 'knock'; at: V3 } | { type: 'save' } | { type: 'kindle'; at: V3 } | { type: 'lantern' } | { type: 'wake' }
+  /** The entrance: all is quiet, two candles go out, the pole goes round, and it is over. */
+  | { type: 'hush' } | { type: 'puff'; n: number } | { type: 'whirl' } | { type: 'crater'; at: V3 } | { type: 'entered'; skipped: boolean };
 
 const A = v3(), B = v3(), tmp: Pose = { ...REST };
 /** Fills in a pose for a part of a frame. */
@@ -303,13 +306,15 @@ export class Duel {
   t = 0; readonly wick = new Wick(); readonly keeper = new Keeper(); readonly events: DuelEvent[] = []; readonly touch = v3(); rng: Rng;
   /** How many frames a blow waits for a parry from a player whose screen runs behind. 0 for everybody else. */ grace = 0;
   lastHit = -999; slipped = -999; /** Frames since somebody lost, or -1. */ ended = -1; result: 'dead' | 'won' | null = null; began = 0;
-  /** Set to play the first meeting instead of the plain fight. */ story = false; tale: Tale | null = null;
+  /** Set to play the first meeting instead of the plain fight. */ story = false; tale: Tale | null = null; entrance: Entrance | null = null;
   constructor(seed = 1) { this.rng = new Rng(seed); this.begin(); }
   emit(e: DuelEvent) { this.events.push(e); }
   /** Nothing left in the air. */ clear() { this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; }
-  begin() { const woken = this.result === 'dead'; this.tale = null; this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); if (this.story) this.tale = new Tale(this, woken); }
+  /** The entrance is over: on with whichever fight it was. */ entered() { this.entrance = null; this.began = this.t; if (this.story) this.tale = new Tale(this, false); else this.keeper.resume(this); }
+  /** `film`: with the entrance in front of it. */
+  begin(film = false) { const woken = this.result === 'dead' && !film; this.tale = this.entrance = null; this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); if (film) this.entrance = new Entrance(this); else if (this.story) this.tale = new Tale(this, woken); }
   over(r: 'dead' | 'won') { if (this.result) return; this.result = r; this.ended = 0; this.emit({ type: r }); }
-  tick(c: Cmd) { this.t++; if (this.ended >= 0) this.ended++; if (this.tale) c = this.tale.tick(this, c); this.wick.tick(this, c); if (this.decoy && this.t - this.decoy.t > TRICKS.veil.time) this.decoy = null; this.keeper.tick(this); this.wave(); this.fly(); this.sky(); }
+  tick(c: Cmd) { this.t++; if (this.ended >= 0) this.ended++; if (this.entrance) c = this.entrance.tick(this, c); else if (this.tale) c = this.tale.tick(this, c); this.wick.tick(this, c); if (this.decoy && this.t - this.decoy.t > TRICKS.veil.time) this.decoy = null; this.keeper.tick(this); this.wave(); this.fly(); this.sky(); }
   /** Frames since a blow that this press was meant for, or a big number. */
   late(ago: number) { const by = this.t - ago - this.lastHit; if (by <= 0 || by > 12) return 999; this.emit({ type: 'late', by }); this.lastHit = -999; return by; }
 
@@ -369,6 +374,7 @@ export class Duel {
 
   /** Bodies do not share a spot, and nobody leaves the ring. */
   apart(b: Body) {
+    if (this.entrance) return;
     const o = b === this.wick ? this.keeper : this.wick; if (Math.abs(o.y - b.y) < 1 && !this.wick.gone && !(this.wick.state === 'mark' && this.wick.f <= WICK.mark.go[1])) this.part(b, o); const r = Math.hypot(b.x, b.z), edge = ARENA - 0.5; if (r > edge) { b.x *= edge / r; b.z *= edge / r; }
   }
   private part(b: Body, o: Body) {

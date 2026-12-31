@@ -107,9 +107,9 @@ export class Moth {
   constructor(scene: THREE.Scene) { this.her.root.scale.setScalar(0.72); this.root.add(this.her.root); scene.add(this.root); }
   /** Off she goes, for this many seconds. */ send(secs: number, him: boolean) { this.busy = secs; this.over = him; }
   /** She keeps to the left of him on the screen. Anywhere behind his shoulder she would hang in front of the one man you have to watch. */
-  update(dt: number, time: number, wick: WickView, keeper: KeeperView, cam: THREE.Camera, tale: Tale | null = null, lamp: { x: number; z: number } | null = null) {
+  update(dt: number, time: number, wick: WickView, keeper: KeeperView, cam: THREE.Camera, tale: Tale | null = null, lamp: { x: number; z: number } | null = null, film = false) {
     // She has not come yet. When she does, it is from high up behind him, on the lantern side.
-    const alone = !!tale?.alone; this.root.visible = !alone; if (alone) { this.here = false; this.sat = 0; return; } if (tale && !this.here && lamp) { const p = keeper.root.position; this.at.set(p.x + lamp.x * 0.22, 3.1, p.z + lamp.z * 0.12); } this.here = true;
+    const alone = film || !!tale?.alone; this.root.visible = !alone; if (alone) { this.here = false; this.sat = 0; return; } if (tale && !this.here && lamp) { const p = keeper.root.position; this.at.set(p.x + lamp.x * 0.22, 3.1, p.z + lamp.z * 0.12); } this.here = true;
     if (tale && (tale.phase === 'after' ? tale.f > TALE.lands : tale.phase === 'lit')) {
       // Down on his shoulder. She looks at him, says it, and then looks at the dead lantern for longer than she should.
       const s = Math.sin(wick.root.rotation.y), c = Math.cos(wick.root.rotation.y), p = wick.root.position; this.to.set(p.x + c * 0.19 - s * 0.05, p.y + 0.8, p.z - s * 0.19 - c * 0.05); this.sat = Math.min(1, this.sat + dt * 1.6); this.at.lerp(this.to, this.sat >= 1 ? 1 : damp(7, dt)); this.her.root.position.copy(this.at); this.her.flying = damp(5, dt) * (0 - this.her.flying) + this.her.flying; this.her.effort = 0;

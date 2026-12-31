@@ -88,7 +88,7 @@ and sounds are cut by `tools/sound/cut.py`. The score is written in `tools/sound
 
 ## Combat rebuild: the test room
 
-The new combat lives in `src/duel/` and on its own page, `combat.html`. The story game does not use it yet. `src/duel/tale.ts` plays the first meeting from chapter 1 on top of the fight; the menu can switch it off.
+The new combat lives in `src/duel/` and on its own page, `combat.html`. The story game does not use it yet. `src/duel/tale.ts` plays the first meeting from chapter 1 on top of the fight; the menu can switch it off. `src/duel/entrance.ts` is the filmed entrance in front of either fight: fifteen seconds, any button skips it, and `duel.begin(true)` plays it. It needs only a `Duel`, so it can move into the story game with the fight.
 
 - `npm run dev`, then open `/combat.html`. `npm run build:room` makes one file, `dist-room/combat.html`.
 - `pose.ts` holds one set of poses that both the fight and the picture read, `duel.ts` the fight itself, `wick.ts` and `keeper.ts` every number.

@@ -58,7 +58,7 @@ export class Keeper extends Body {
   pop(d: Duel) { const damage = Math.round(this.scorch + WICK.mark.worth * this.wax); this.marked = this.wax = this.scorch = 0; this.joltL -= 0.4; d.emit({ type: 'pop', at: { x: this.x, y: 1.25, z: this.z }, damage }); this.harm(d, damage); }
   private enter(s: Keeper['state'], t: Track[], from = this.pose, ease = 1) { set(this.from, from); this.state = s; this.f = 0; this.track = t; this.lag = 0; this.ease = ease; this.over = 0; }
 
-  /** Where the story puts him this tick. */ slideX = 0; slideZ = 0;
+  /** Where the story puts him this tick. */ slideX = 0; slideZ = 0; /** How far off the ground it holds him. */ high = 0;
   play(t: Track[], ease = 10) { this.final = this.cold = false; this.left = this.greed = this.marked = this.burn = this.chill = this.stop = 0; this.leave = this.hung = -1; this.catchK = 0; this.enter('scene', t, this.pose, ease); }
   resume(d: Duel) { if (this.state === 'scene') { this.rest(d); this.wait = 24; } }
 
@@ -97,7 +97,7 @@ export class Keeper extends Body {
       if (this.f >= a.total) this.rest(d);
     } else if (this.state === 'reel') { this.vx = this.vz = 0; if (this.f <= 8) { mx = -Math.sin(this.yaw) * 0.045; mz = -Math.cos(this.yaw) * 0.045; } if (this.f >= REEL.total + this.linger) this.rest(d); }
     else if (this.state === 'scene') { mx = this.slideX; mz = this.slideZ; this.slideX = this.slideZ = 0; this.vx = this.vz = 0; this.yaw = approachAngle(this.yaw, to, 0.12); }
-    else { if (this.state === 'held' && this.f >= this.heldFor) this.thaw(d, false); this.vx = this.vz = 0; } if (this.state !== 'attack') this.y = Math.max(0, this.y - 0.2);
+    else { if (this.state === 'held' && this.f >= this.heldFor) this.thaw(d, false); this.vx = this.vz = 0; } if (this.state === 'scene' && this.high > 0) this.y = this.high; else if (this.state !== 'attack') this.y = Math.max(0, this.y - 0.2);
     // Gale Tail drags him back, away from you, and he leans into it.
     const s = d.storm; if (s && this.standing && this.y < 0.05) { const dx = s.x - this.x, dz = s.z - this.z, h = Math.hypot(dx, dz); if (h > 0.2 && h < EFFECT.gale.radius) { mx += (dx / h) * EFFECT.gale.pull; mz += (dz / h) * EFFECT.gale.pull; } }
     this.x += mx; this.z += mz; d.apart(this);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { lerp, TAU, type V3 } from '../core/math';
 import { air } from './air';
 import type { KeeperView, WickView } from './bodies';
-import { ATTACK, CAST, CRIT, DODGE, DUST, eased, FLOOR, FULL, grow, GULP, HOP, LAND, LANDED, LEAP, LOOSE, MEET, POP, QUAKE, SCRAPE, sheet, SHATTER, SINGE, SPELL, SWINGS, THAW, TINTS, TREAD, WAXED, WHIFF, type Cue, type Spot, type Tint } from './cues';
+import { ATTACK, CAST, CRATER, CRIT, DODGE, DUST, eased, FLOOR, FULL, grow, GULP, HOP, LAND, LANDED, LEAP, LOOSE, MEET, POP, QUAKE, SCRAPE, sheet, SHATTER, SINGE, SPELL, SWINGS, THAW, TINTS, TREAD, WAXED, WHIFF, type Cue, type Spot, type Tint } from './cues';
 import { parried, type Duel, type DuelEvent, type Keeper, type Wick } from './duel';
 import { Chips, FINE, Flashes, kit, Lights, Marks, Ribbon, Rings, Smoke, Sparks, WAVE } from './fxkit';
 import { KEEPER, ringAt } from './keeper';
@@ -65,6 +65,7 @@ export class Fx {
       // The same blow, going on into the floor a moment after it met him: dust and stone, but one bright shape is enough.
       case 'floor': { const l = FLOOR[e.attack] ?? MEET.floor; this.floorT = this.duel.t; this.cue(this.duel.t - this.met < 12 ? l.filter((c) => c.stage !== 'contact') : l, this.stage(1, { ...e.at, y: 0.05 })); return; }
       case 'ring': this.rings.ring(this.duel.t, V(e.at.x, 0.03, e.at.z), V(0, 1, 0), 9.5, WAVE, 'wave', 'void'); return;
+      case 'crater': this.cue(CRATER, { ...this.stage(1, { ...e.at, y: 0.05 }), dir: V(0, 1, 0) }); return;
       case 'scrape': { const s = this.stage(1, { ...e.at }); s.dir.y = 0; this.cue(SCRAPE[e.hard ? 'hard' : 'soft'], s); return; }
       case 'leap': this.cue(LEAP, { ...this.stage(1, { x: k.x, y: 0, z: k.z }), dir: V(0, 1, 0) }); return;
       case 'jump': case 'land': this.cue(e.type === 'jump' ? HOP : LANDED, { ...this.stage(0, { x: w.x, y: 0, z: w.z }), dir: V(0, 1, 0) }); return;

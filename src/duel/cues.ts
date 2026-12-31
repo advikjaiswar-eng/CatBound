@@ -175,6 +175,11 @@ export const SCRAPE: Record<'soft' | 'hard', Cue[]> = {
 };
 export const LEAP: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 9, size: 0.75, speed: 2.4, spot: 'feet' }, { f: 0, stage: 'burst', kind: 'chips', n: 6, of: 'stone', speed: 2.6, spot: 'feet' }, { f: 0, stage: 'burst', kind: 'shove', power: 0.8 }];
 export const HOP: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 3, size: 0.3, speed: 1, spot: 'feet' }];
+/** A man in an iron coat, from ten metres up. Only the entrance has this one. */
+export const CRATER: Cue[] = [
+  { f: 0, stage: 'burst', kind: 'dust', n: 22, size: 1.9, speed: 6.4, spot: 'under' }, { f: 2, stage: 'burst', kind: 'dust', n: 16, size: 2.3, speed: 3.4, spot: 'under' }, { f: 6, stage: 'burst', kind: 'dust', n: 12, size: 2.0, speed: 1.4, spot: 'under' }, { f: 0, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 7, frames: 40 },
+  { f: 0, stage: 'burst', kind: 'chips', n: 34, of: 'stone', speed: 8, spot: 'under' }, { f: 0, stage: 'burst', kind: 'shove', power: 2.6 }, { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'iron', size: 5.6, frames: 520, spot: 'under' },
+];
 export const LANDED: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 4, size: 0.34, speed: 1.2, spot: 'feet' }];
 /** Feet. */
 export const DODGE: Cue[] = [{ f: 1, stage: 'burst', kind: 'dust', n: 4, size: 0.34, speed: 1.1, spot: 'feet' }, { f: 1, stage: 'burst', kind: 'shove', power: 0.25 }];
