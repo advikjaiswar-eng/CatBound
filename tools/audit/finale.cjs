@@ -1,4 +1,4 @@
-/** The end of chapter 5 as one road, in the built game: `npm run build:single && node tools/audit/finale.cjs road|saves|places|touch`. Lamp, shutters, boat, sea, rock, fight, harbour. Exits 1 on any failure. */
+/** The end of chapter 5 as one road, in the built game: `npm run build:single && node tools/audit/finale.cjs road|saves|places|touch|button`. Lamp, shutters, boat, sea, rock, fight, harbour. Exits 1 on any failure. */
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), { build } = require(path.resolve(__dirname, '../../node_modules/rolldown')), root = path.resolve(__dirname, '../../dist-single');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mp3': 'audio/mpeg' }, server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split(/[?#]/)[0]), f = path.join(root, u === '/' ? 'index.html' : u); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404).end(); return; } r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }).end(fs.readFileSync(f)); });
 let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, extra); };
@@ -63,5 +63,14 @@ const R = ['meadow', 'amberwood', 'hollows', 'lowtide', 'harbour'], state = (v, 
     await send('touchStart', b1); check('a finger held down feeds the flame', await until('wb.duel.duel.vigil.flame > 0.06')); await send('touchEnd'); check('lifting it lets go', await until('!wb.duel.duel.vigil.on')); await p.screenshot({ path: path.join(process.env.OUT || require('os').tmpdir(), 'touch-hold.png') });
     await p.evaluate("wb.duel.duel.vigil.skip(wb.duel.duel)"); await p.waitForTimeout(1200); const f = await box('.fork button'); check('the shutter buttons fit a thumb', !!f && f.h >= 44, JSON.stringify(f)); await p.screenshot({ path: path.join(process.env.OUT || require('os').tmpdir(), 'touch-fork.png') }); await send('touchStart', f); await send('touchEnd'); check('a tap chooses', await until("wb.duel.duel.vigil?.light === 'blaze'")); check('and it is remembered', await until("!wb.duel && !!wb.story.s.flags['mount-blaze']")); check('no page errors (touch)', !p.errs.length, p.errs.join(' | ')); await p.close();
   };
-  await Promise.all([road, saves, places, touch].filter((f) => !process.argv[2] || f.name === process.argv[2]).map((f) => f().catch((e) => check(f.name, false, e.message.slice(0, 400))))); await b.close(); server.close(); console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);
+  const button = async () => {
+    // The temporary test button: straight to the last blow, and nothing in the story moves.
+    const p = await page(state(4, 9)), until = (f) => p.waitForFunction(f, null, { timeout: 45000 }).then(() => true, () => false); await p.evaluate('run(2)'); const was = await p.evaluate('JSON.stringify(wb.story.s)');
+    for (const way of ['ember', 'leave']) {
+      await p.evaluate('wb.input.onPause()'); await p.locator('#ending').click(); check(`the test button goes straight to the last blow (${way})`, await until("wb.duel?.duel.vigil?.part === 'still' && !document.querySelector('#curtain').classList.contains('on')")); await p.evaluate('wb.duel.lens.render = () => {}'); check('he goes on to sit by the lamp', await until("wb.duel.duel.vigil.part === 'come'"));
+      if (way === 'leave') { await p.evaluate('wb.duel.hands.onPause()'); await p.waitForTimeout(500); await p.locator('#duel .leave').click(); } else await p.evaluate("wb.duel.duel.vigil.skip(wb.duel.duel); wb.duel.duel.vigil.choose(wb.duel.duel, 'ember')");
+      check('and ends back where it was opened', await until('!wb.duel && wb.input.playing')); check('and the story has not moved', await p.evaluate('JSON.stringify(wb.story.s)') === was); }
+    check('no page errors (button)', !p.errs.length, p.errs.join(' | ')); await p.close();
+  };
+  await Promise.all([road, saves, places, touch, button].filter((f) => !process.argv[2] || f.name === process.argv[2]).map((f) => f().catch((e) => check(f.name, false, e.message.slice(0, 400))))); await b.close(); server.close(); console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);
 })();

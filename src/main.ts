@@ -177,11 +177,11 @@ async function boot() {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** The Snuffer. The combat test's own fight, laid over this page while everything here stands still. */
   let away: Awaited<ReturnType<typeof import('./duel/mount').mount>> | null = null, leaving = false;
-  const fight = async (film: boolean, met?: () => void, resume = false, felled?: () => void) => {
+  const fight = async (film: boolean, met?: () => void, resume = false, felled?: () => void, blow = false) => {
     if (away || leaving) return null; leaving = true; playing = input.playing = false; input.clear(); menu.close(); L.hud.setVisible(false); curtain.classList.add('on');
     try {
       const [{ mount }] = await Promise.all([import('./duel/mount'), wait(720)]); audio.away(true); const s = save.settings, touch = input.device === 'touch';
-      return await new Promise<{ how: 'won' | 'left'; light: 'blaze' | 'ember' | null }>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film, met, resume, felled, sea: recording('amb-sea'),
+      return await new Promise<{ how: 'won' | 'left'; light: 'blaze' | 'ember' | null }>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film, met, resume, felled, last: blow, sea: recording('amb-sea'),
         done: (how, arm, light) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } writeSave(save); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done({ how, light }); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
     } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
   };
@@ -190,6 +190,8 @@ async function boot() {
     const s = L.story!; try { const r = await fight(!s.has('faced') && !s.has('felled'), () => { s.s.flags.faced = true; writeSave(save); }, s.has('felled'), () => { s.s.flags.faced = s.s.flags.felled = true; writeSave(save); }), won = r?.how === 'won'; s.fought(won, r?.light ?? null); if (won) { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.hud.say('That is as far as the road goes', 'What comes after the light is not built yet. The islands are open.', 8); titled = 8; } } catch (e) { console.error(e); s.fought(false); } play();
   };
   menu.canSkip = () => L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
+  // Neither test button touches the story: no flag is set, and the choice made there is thrown away.
+  menu.onEnding = () => { fight(false, undefined, false, undefined, true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
