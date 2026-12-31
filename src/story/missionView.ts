@@ -6,15 +6,17 @@ import { clamp, damp, lerp, Rng, smooth } from '../core/math';
 import type { Sim } from '../core/sim';
 import { Kit, kitModel } from '../world/kit';
 import { bodyFor, Moth, type Body } from './actors';
-import { Bells, Carry, Herd, Lead, Seek } from './missions';
+import { Bells, BELLS, Carry, Herd, Lead, Seek } from './missions';
+import { STEPS } from './script';
 import { RESTS } from './rests';
 import type { Story } from './story';
 
 const once = new Map<string, THREE.BufferGeometry>();
 const model = (id: string, make: (k: Kit) => void) => { let g = once.get(id); if (!g) { const k = new Kit(new Rng(id.length * 31 + 5)); make(k); g = k.done().solid; once.set(id, g); } return g; };
 const jar = () => model('jar', (k) => { k.cyl(0.12, 0.12, 0.2, 0x8c3b5e, 'metal', { p: [0, 0.1, 0], rough: 0.22, relief: 0.1 }); k.cyl(0.135, 0.12, 0.05, 0xf2e6cd, 'linen', { p: [0, 0.225, 0] }); k.box(0.1, 0.07, 0.012, 0xf6ead2, 'linen', { p: [0, 0.1, 0.12] }); });
-const post = () => model('bellpost', (k) => { for (const x of [-0.62, 0.62]) k.pole([x, -0.2, 0], [x * 0.9, 2.15, 0], 0.075, 0x8f7280, 'wood'); k.pole([-0.78, 2.1, 0], [0.78, 2.1, 0], 0.07, 0xb9977a, 'wood'); k.tube([[-0.5, 2.1, 0.02], [0, 2.02, 0.05], [0.5, 2.1, 0.02]], 0.022, 0xd8c39a, 'linen'); });
-const bell = () => model('bell', (k) => { const p = [[0.03, 0], [0.16, -0.03], [0.2, -0.16], [0.23, -0.34], [0.33, -0.47], [0.35, -0.52], [0.29, -0.52], [0.19, -0.34]].map(([x, y]) => new THREE.Vector2(x, y)); k.add(new THREE.LatheGeometry(p, 20), 0xd9a94e, 'metal', { rough: 0.32 }); k.ball(0.065, 0x6f5a52, 'metal', { p: [0, -0.52, 0] }); });
+/** Its colour hangs from the beam, and its number stands on it. */
+const post = (i: number) => model(`bellpost${i}`, (k) => { const c = BELLS[i]!.color; for (const x of [-0.46, 0.46]) k.box(0.24, 0.62, 0.03, c, 'linen', { p: [x, 1.76, 0.075] }); for (let n = 0; n <= i; n++) k.ball(0.075, 0xfff3d6, 'linen', { p: [(n - i / 2) * 0.21, 2.22, 0] }); for (const x of [-0.62, 0.62]) k.pole([x, -0.2, 0], [x * 0.9, 2.15, 0], 0.075, 0x8f7280, 'wood'); k.pole([-0.78, 2.1, 0], [0.78, 2.1, 0], 0.07, 0xb9977a, 'wood'); k.tube([[-0.5, 2.1, 0.02], [0, 2.02, 0.05], [0.5, 2.1, 0.02]], 0.022, 0xd8c39a, 'linen'); });
+const bell = (i: number) => model(`bell${i}`, (k) => { const p = [[0.03, 0], [0.16, -0.03], [0.2, -0.16], [0.23, -0.34], [0.33, -0.47], [0.35, -0.52], [0.29, -0.52], [0.19, -0.34]].map(([x, y]) => new THREE.Vector2(x, y)); k.add(new THREE.LatheGeometry(p, 20), BELLS[i]!.color, 'metal', { rough: 0.32 }); k.ball(0.065, 0x6f5a52, 'metal', { p: [0, -0.52, 0] }); });
 
 const cushion = () => model('cushion', (k) => { k.ball(0.42, 0x4f8f93, 'linen', { p: [0, 0.07, 0], s: [1, 0.3, 1] }); k.ball(0.05, 0xf2e6cd, 'linen', { p: [0, 0.19, 0], s: [1, 0.5, 1] }); });
 const mug = () => model('mug', (k) => { k.cyl(0.075, 0.06, 0.13, 0xf6ead2, 'linen', { p: [0, 0.065, 0] }); k.cyl(0.06, 0.06, 0.01, 0x8a5a3c, 'linen', { p: [0, 0.128, 0] }); });
@@ -25,19 +27,21 @@ export const wool = () => { const o = assets.create('yarn'); personalise(o, true
 /** Whatever the current job needs you to see. Built when it starts and thrown away when it is over. */
 export class MissionView {
   private root: THREE.Group | null = null; private of: unknown = null; private play: ((dt: number, time: number, hero: THREE.Vector3) => void) | null = null;
-  private loose: THREE.Object3D | null = null; private looseT = 0; private readonly far = new THREE.Group(); private farT = 0;
+  private readonly bellSet: { s: THREE.Group; mat: ReturnType<typeof craft> }[] = []; private loose: THREE.Object3D | null = null; private looseT = 0; private readonly far = new THREE.Group(); private farT = 0;
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story, private readonly mat: THREE.Material) {
     // Somewhere to sit.
     const r = RESTS[story.region], g = (x: number, z: number) => sim.terrain.heightAt(x, z), seat = new THREE.Mesh(cushion(), mat), cup = new THREE.Mesh(mug(), mat), sx = Math.sin(r.yaw), sz = Math.cos(r.yaw), cx = r.x + sz * 0.62 + sx * 0.12, cz = r.z - sx * 0.62 + sz * 0.12;
     seat.position.set(r.x, g(r.x, r.z), r.z); seat.rotation.y = r.yaw; cup.position.set(cx, g(cx, cz), cz); for (const m of [seat, cup]) { m.castShadow = m.receiveShadow = true; scene.add(m); }
     // Somebody out at sea, answering.
     for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 1.05, 0.62), transparent: true, opacity: 0, fog: false })); l.position.set(12 + i * 4, 6.5 + (i % 2) * 1.6, 92 + i); this.far.add(l); } scene.add(this.far);
+    // The harbour bells were there before anybody asked for them to be rung, and they stay.
+    for (const q of STEPS[story.region]) if (q.do === 'task' && q.task.do === 'bells') this.hang(q.task.bells);
   }
   private mesh(g: THREE.BufferGeometry) { const m = new THREE.Mesh(g, this.mat); m.castShadow = m.receiveShadow = true; this.root!.add(m); return m; }
 
   update(dt: number, time: number, hero: THREE.Vector3) {
     const m = this.story.mission;
-    if (m !== this.of) { if (this.root) this.scene.remove(this.root); this.of = m; this.root = null; this.play = null; if (m) { this.root = new THREE.Group(); this.scene.add(this.root); this.play = m instanceof Herd ? this.herd(m) : m instanceof Carry ? this.carry(m) : m instanceof Lead ? this.lead(m) : m instanceof Bells ? this.bells(m) : m instanceof Seek ? this.seek(m) : null; } }
+    if (m !== this.of) { if (this.root) this.scene.remove(this.root); for (const b of this.bellSet) { b.s.rotation.x = 0; b.mat.emissiveIntensity = 0; } this.of = m; this.root = null; this.play = null; if (m) { this.root = new THREE.Group(); this.scene.add(this.root); this.play = m instanceof Herd ? this.herd(m) : m instanceof Carry ? this.carry(m) : m instanceof Lead ? this.lead(m) : m instanceof Bells ? this.bells(m) : m instanceof Seek ? this.seek(m) : null; } }
     this.play?.(dt, time, hero);
     // Old Tansy's knitting makes a run for it while she is still talking.
     const off = !m && this.story.step.id === 'tansy' && this.story.region === 'meadow' && this.story.has('yarn-off'); if (off && !this.loose) { this.loose = wool(); this.loose.scale.setScalar(0.8); this.looseT = 0; this.scene.add(this.loose); }
@@ -80,10 +84,15 @@ export class MissionView {
     });
   }
 
+  private hang(at: readonly { x: number; z: number }[]) {
+    const cx = at.reduce((a, b) => a + b.x, 0) / at.length;
+    at.forEach((b, i) => {
+      const g = new THREE.Group(), p = new THREE.Mesh(post(i), this.mat), s = new THREE.Group(), mat = craft({ key: `bell${i}` }), o = new THREE.Mesh(bell(i), mat); mat.emissive = new THREE.Color(BELLS[i]!.color).lerp(new THREE.Color(0xffd98a), 0.35); mat.emissiveIntensity = 0;
+      p.castShadow = o.castShadow = p.receiveShadow = true; o.scale.setScalar(1.35 - i * 0.12); s.position.y = 2.02; s.add(o); g.add(p, s); g.position.set(b.x, this.sim.terrain.heightAt(b.x, b.z), b.z); g.rotation.y = Math.PI + (b.x - cx) * 0.05; this.scene.add(g); this.bellSet.push({ s, mat });
+    });
+  }
   private bells(m: Bells) {
-    const q = this.story.step; if (q.do !== 'task' || q.task.do !== 'bells') return null; const task = q.task, t = this.sim.terrain, cx = task.bells.reduce((a, b) => a + b.x, 0) / 4;
-    const set = task.bells.map((b, i) => { const g = new THREE.Group(), size = 1.35 - i * 0.2, p = new THREE.Mesh(post(), this.mat), s = new THREE.Group(), mat = craft({ key: `bell${i}` }), o = new THREE.Mesh(bell(), mat); mat.emissive = new THREE.Color(0xffc25a); mat.emissiveIntensity = 0; p.castShadow = o.castShadow = p.receiveShadow = true; o.scale.setScalar(size); s.position.y = 2.02; s.add(o); g.add(p, s); g.position.set(b.x, t.heightAt(b.x, b.z), b.z); g.rotation.y = (b.x - cx) * -0.09; this.root!.add(g); return { s, mat }; });
-    return (_: number, time: number) => set.forEach((b, i) => { const w = m.swing[i]!; b.s.rotation.x = 0.75 * w * Math.sin(time * 8.5); b.mat.emissiveIntensity = 0.85 * smooth(0.35, 1, w); });
+    return (_: number, time: number) => this.bellSet.forEach((b, i) => { const w = m.swing[i]!, call = m.hint === i ? 0.26 + 0.2 * Math.sin(time * 5) : 0; b.s.rotation.x = 0.75 * w * Math.sin(time * 8.5); b.mat.emissiveIntensity = Math.max(call, 0.6 * smooth(0.35, 1, w)); });
   }
 
   private seek(m: Seek) {

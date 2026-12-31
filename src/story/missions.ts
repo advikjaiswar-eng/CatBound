@@ -119,35 +119,45 @@ export class Lead implements Mission {
   }
 }
 
-/** Four bells and somebody humming. */
+/** So the four can be told apart, by name and by eye. Each also has its number on its beam. */
+export const BELLS = [{ name: 'red', color: 0xd9534a }, { name: 'yellow', color: 0xf0bd42 }, { name: 'green', color: 0x4fae6e }, { name: 'blue', color: 0x4b84d6 }] as const;
+
+/** Four bells and somebody humming. The order is on the screen, so it is a tune to play and not one to remember. */
 export class Bells implements Mission {
-  readonly kind = 'bells'; readonly swing: number[]; round = 0; at = 0; phase: 'wait' | 'show' | 'play' | 'done' = 'wait'; private t = 0; private misses = 0;
-  constructor(private readonly sim: Sim, private readonly d: Extract<Task, { do: 'bells' }>, private readonly say: Say) { this.swing = d.bells.map(() => 0); }
+  readonly kind = 'bells'; readonly swing: number[]; round = 0; /** How much of this call has been rung. */ at = 0; phase: 'wait' | 'show' | 'play' | 'done' = 'wait';
+  /** The bell being hummed, or -1. */ hum = -1;
+  private t = 0; private lost = false; readonly mid: P;
+  constructor(private readonly sim: Sim, private readonly d: Extract<Task, { do: 'bells' }>, private readonly say: Say) { const b = d.bells; this.swing = b.map(() => 0); this.mid = { x: b.reduce((a, q) => a + q.x, 0) / b.length, z: b.reduce((a, q) => a + q.z, 0) / b.length }; }
   get tune() { return this.d.tunes[Math.min(this.round, this.d.tunes.length - 1)]!; }
-  get tally() { return this.phase === 'show' ? 'watch and listen' : this.phase === 'play' ? `${this.at} of ${this.tune.length}` : `${this.round} of ${this.d.tunes.length} calls`; }
-  private get mid() { const b = this.d.bells; return { x: b.reduce((a, q) => a + q.x, 0) / b.length, z: b.reduce((a, q) => a + q.z, 0) / b.length }; }
-  private get far() { return distXZ(this.mid, this.sim.player.pos) > 9; }
-  /** Told outright only after getting the same call wrong twice. */
-  get marks() { return this.far ? [this.mid] : this.phase === 'play' && this.misses > 1 ? [{ ...this.d.bells[this.tune[this.at]!]! }] : []; }
-  get helm() { return this.phase === 'play' ? this.d.bells[this.tune[this.at]!]! : this.far ? this.mid : null; }
+  get tally() { return `call ${Math.min(this.round + 1, this.d.tunes.length)} of ${this.d.tunes.length}`; }
+  private get far() { return distXZ(this.mid, this.sim.player.pos) > 13; }
+  /** The bell that glows: always in the first call, and later after a mistake or a long think. */
+  get hint() { return this.phase === 'play' && (this.round === 0 || this.lost || this.t > 6) ? this.tune[this.at]! : -1; }
+  get marks() { return this.far || this.round === 0 && this.phase !== 'play' && this.phase !== 'done' ? [this.mid] : this.hint >= 0 ? [{ ...this.d.bells[this.hint]! }] : []; }
+  get helm() { return this.far ? this.mid : this.phase === 'play' ? this.d.bells[this.tune[this.at]!]! : null; }
   /** The bell in reach. */
   get near() { let best = -1, d = 1.9; this.d.bells.forEach((b, i) => { const q = distXZ(b, this.sim.player.pos); if (q < d) { d = q; best = i; } }); return best; }
-  get prompt() { return this.phase === 'play' && this.near >= 0 ? 'Ring the bell' : ''; }
+  get prompt() { return (this.phase === 'play' || this.phase === 'show') && this.near >= 0 ? `Ring the ${BELLS[this.near]!.name} bell` : ''; }
   private ring(i: number) { this.swing[i] = 1; const b = this.d.bells[i]!; this.sim.emit({ type: 'bell', index: i, pos: { x: b.x, y: this.sim.terrain.heightAt(b.x, b.z) + 1.5, z: b.z } }); }
   use() {
-    const i = this.near; if (this.phase !== 'play' || i < 0) return; this.ring(i);
-    if (i === this.tune[this.at]) { this.at++; if (this.at >= this.tune.length) { this.round++; this.misses = 0; this.t = 0; this.phase = this.round >= this.d.tunes.length ? 'done' : 'wait'; this.say(this.phase === 'done' ? 'bells-done' : `bells-${this.round}`, 0); } }
-    else { this.misses++; this.phase = 'wait'; this.t = -0.5; this.say(this.misses > 1 ? 'bells-help' : 'bells-wrong', 0); }
+    const i = this.near;
+    // One press too many at the end of a call is not a mistake in the next. After that, nobody has to wait for the humming.
+    if (this.phase === 'done' || this.phase === 'wait' || i < 0) return; if (this.phase === 'show') { this.phase = 'play'; this.hum = -1; }
+    this.ring(i); this.t = 0;
+    // A wrong bell costs nothing. The right one glows until it is rung.
+    if (i !== this.tune[this.at]) { this.lost = true; this.say('bells-wrong', 4); return; }
+    this.lost = false; if (++this.at < this.tune.length) return;
+    this.round++; const done = this.round >= this.d.tunes.length; this.phase = done ? 'done' : 'wait'; if (!done) this.at = 0; this.say(done ? 'bells-done' : `bells-${this.round}`, 0);
   }
   tick(dt: number) {
     for (let i = 0; i < this.swing.length; i++) this.swing[i] = Math.max(0, this.swing[i]! - dt * 0.7);
-    if (this.phase === 'done') { this.t += dt; return this.t > 1.6; }
-    if (this.phase === 'play') { return false; }
-    if (this.far) { this.t = 0; this.phase = 'wait'; return false; }
     this.t += dt;
-    if (this.phase === 'wait') { if (this.t > 1.5) { this.phase = 'show'; this.t = 0; this.at = 0; } return false; }
-    const gap = 0.72, k = Math.floor(this.t / gap); if (k >= this.at && this.at < this.tune.length) { this.ring(this.tune[this.at]!); this.at++; }
-    if (this.t > this.tune.length * gap + 0.35) { this.phase = 'play'; this.at = 0; } return false;
+    if (this.phase === 'done') return this.t > 1.6;
+    if (this.phase === 'play') return false;
+    if (this.far) { this.t = 0; this.phase = 'wait'; this.hum = -1; return false; }
+    if (this.phase === 'wait') { if (this.t > 1.5) { this.phase = 'show'; this.t = 0; } return false; }
+    const k = Math.floor(this.t / 0.8); if (k >= this.tune.length) { this.phase = 'play'; this.hum = -1; this.t = 0; } else if (k !== this.hum) { this.hum = k; this.ring(this.tune[k]!); }
+    return false;
   }
 }
 

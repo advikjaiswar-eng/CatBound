@@ -48,6 +48,7 @@ export class Terrain {
         let h = rolling(x, z) * (MAP?.hills ?? 1);
         // The beach falls away evenly, so the tide line is a line.
         if (MAP?.sea) h = lerp(h * 0.7 + 1.9, h * 0.28 + MAP.sea.floor, smooth(MAP.sea.shore - 24, MAP.sea.shore + 22, z));
+        const s = MAP?.sea?.shelf; if (s) h -= s.depth * Math.max(smooth(s.from, s.to, z), smooth(s.side, s.side + s.to - s.from, Math.abs(x)) * smooth(MAP!.sea!.shore - 4, MAP!.sea!.shore + 26, z));
         for (const f of flats) h = lerp(f.h, h, smooth(f.r * 0.6, f.r * 1.7, Math.hypot(x - f.x, z - f.z)));
         const r = Math.hypot(x, z) + (valueNoise(x / 9, z / 9 + 70) - 0.5) * 5;
         h += smooth(WORLD.rimStart, WORLD.rimEnd, r) * WORLD.rimHeight * (MAP?.sea ? 1 - smooth(MAP.sea.shore - 30, MAP.sea.shore + 4, z) : 1);

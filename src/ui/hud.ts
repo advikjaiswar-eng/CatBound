@@ -5,6 +5,7 @@ import { VIEW } from '../core/view';
 import { CAMPS, MAP } from '../data/world';
 import { COMMAND_INFO, COMMANDS } from '../story/flicker';
 import { LANTERN_NAMES, NAMES, type Who } from '../story/script';
+import { Bells, BELLS } from '../story/missions';
 import type { Story } from '../story/story';
 import { MANA, SPELLS, type SpellId } from '../data/spells';
 import { COMMAND_ICON, PETAL, SPELL_ICON, WEAPON_ICON } from './icons';
@@ -27,7 +28,7 @@ export class Hud {
   private readonly mana: HTMLElement; private readonly manaBox: HTMLElement; private readonly gear: HTMLElement; private slots: { e: HTMLElement; cd: HTMLElement; id: SpellId; k: number; poor: boolean }[] = []; private manaT = 0; private lastMana = -1; private gearKey = '';
   /** What the story adds to the screen. Null in the bare game. */
   story: Story | null = null;
-  private readonly petals: HTMLElement; private readonly boss: HTMLElement; private readonly bossFill: HTMLElement; private readonly pins: { e: HTMLElement; d: HTMLElement }[] = []; private readonly barkEl: HTMLElement; private barkT = 0; private readonly moth: HTMLElement; private mothSlots: { e: HTMLElement; cd: HTMLElement; k: number }[] = []; private mothKey = ''; private lastPetals = -1; private readonly tide: HTMLElement; private lastTide = '';
+  private readonly petals: HTMLElement; private readonly boss: HTMLElement; private readonly bossFill: HTMLElement; private readonly pins: { e: HTMLElement; d: HTMLElement }[] = []; private readonly barkEl: HTMLElement; private barkT = 0; private readonly moth: HTMLElement; private mothSlots: { e: HTMLElement; cd: HTMLElement; k: number }[] = []; private mothKey = ''; private lastPetals = -1; private readonly tide: HTMLElement; private readonly tune: HTMLElement; private lastTune = ''; private lastTide = '';
   showNumbers = true; device: Device = 'kb';
 
   constructor(private readonly root: HTMLElement, private readonly sim: Sim, private readonly rig: CameraRig, private readonly binds: () => Bindings) {
@@ -40,7 +41,7 @@ export class Hud {
     this.manaBox = hp.querySelector('.mana')!; this.mana = hp.querySelector('.mana i')!; this.gear = el('div', 'gear', root);
     this.ghost = hp.querySelector('.ghost')!; this.fill = hp.querySelector('.fill')!; this.hpText = hp.querySelector('b')!;
     for (let i = 0; i < 6; i++) { const e = el('div', 'pin', root, '<svg viewBox="0 0 24 24"><path d="M12 2 21 12 12 22 3 12Z" fill="#ffcf4d" stroke="#2b1d42" stroke-width="3" stroke-linejoin="round"/></svg><span></span>'); this.pins.push({ e, d: e.lastElementChild as HTMLElement }); }
-    this.petals = el('div', 'petals', root, `${PETAL}<b>0</b>`); this.tide = el('div', 'tide', root); this.boss = el('div', 'boss', root, '<span></span><div><i></i></div>'); this.bossFill = this.boss.querySelector('i')!; this.barkEl = el('div', 'bark', root, '<b></b><span></span>'); this.moth = el('div', 'moth', root);
+    this.petals = el('div', 'petals', root, `${PETAL}<b>0</b>`); this.tide = el('div', 'tide', root); this.tune = el('div', 'tune', root); this.boss = el('div', 'boss', root, '<span></span><div><i></i></div>'); this.bossFill = this.boss.querySelector('i')!; this.barkEl = el('div', 'bark', root, '<b></b><span></span>'); this.moth = el('div', 'moth', root);
     this.goal = el('div', 'goal', root); this.hint = el('div', 'hint', root); this.prompt = el('div', 'prompt', root);
     this.banner = el('div', 'banner', root, '<strong></strong><span></span>'); this.fade = el('div', 'fade', root); this.fpsEl = el('div', 'fps', root);
     this.refreshKeys();
@@ -105,6 +106,9 @@ export class Hud {
       q.e.style.display = d < 3 ? 'none' : 'block'; q.e.style.transform = `translate(${x}px,${Y}px)`; q.d.textContent = `${Math.round(d)} m`;
     });
     const sea = MAP?.sea, t = sea && sea.high > sea.low && p.z > 2 ? (s.tideRising ? 'The tide is coming in' : s.sea < sea.low + 0.05 ? `Low tide for ${Math.ceil(s.tideIn)} s` : 'High tide. Wait for it to turn') : ''; if (t !== this.lastTide) this.tide.textContent = this.lastTide = t; this.tide.classList.toggle('soon', s.tideRising || s.tideIn < 12 && s.sea < 0);
+    // The call to ring, in order: what is done, what is next, or what is being hummed.
+    const bells = !talk && st.mission instanceof Bells && st.mission.phase !== 'done' ? st.mission : null, humming = bells?.phase !== 'play', tk = bells ? `${bells.round}|${bells.at}|${bells.hum}|${humming}` : '';
+    if (tk !== this.lastTune) { this.lastTune = tk; this.tune.classList.toggle('on', !!bells); if (bells) this.tune.innerHTML = `<span>${humming ? 'Listen' : 'Ring'}</span>${bells.tune.map((b, i) => `<i class="${humming ? (i === bells.hum ? 'now' : '') : i < bells.at ? 'done' : i === bells.at ? 'now' : ''}" style="--c:#${BELLS[b]!.color.toString(16).padStart(6, '0')}">${b + 1}</i>`).join('')}`; }
     const f = s.flicker, mk = String(f.known); if (mk !== this.mothKey) { this.mothKey = mk; this.moth.innerHTML = COMMANDS.slice(0, f.known).map((c) => `<div class="slot" data-act="${c}">${COMMAND_ICON[c]}<u></u>${this.key(c)}</div>`).join(''); this.mothSlots = [...this.moth.querySelectorAll<HTMLElement>('.slot')].map((e) => ({ e, cd: e.querySelector('u')!, k: -1 })); }
     this.mothSlots.forEach((q, i) => { const c = COMMANDS[i]!, k = Math.ceil((f.cooldown[c] / (COMMAND_INFO[c].cooldown * f.haste)) * 60) / 60; if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.2 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; } q.e.classList.toggle('armed', c === 'veil' && f.veilT > 0); });
   }

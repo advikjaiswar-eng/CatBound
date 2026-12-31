@@ -121,7 +121,7 @@ const LOWTIDE: RegionDef = {
   ambush: [at('snagmole', 8, 0), at('snagmole', -8, 0), at('dustbunny', 0, 9), at('puffspitter', 9, -8), at('kettleback', -7, 7), at('hushbell', 0, -11)],
   flats: [{ x: 8, z: 54, r: 13, h: 1.15 }, { x: 8, z: -20, r: 9, h: 2.1 }],
   trails: [[-28, -20, 8, -20], [8, -20, 8, 14], [8, -20, 62, -28]],
-  sea: { low: -1.62, high: 0.42, ebb: 62, flood: 20, turn: 7, shore: 16, floor: -1.5 },
+  sea: { low: -1.62, high: 0.42, ebb: 62, flood: 20, turn: 7, shore: 16, floor: -1.5, shelf: { from: 47, to: 74, side: 60, depth: 5 } },
   npcs: [{ id: 'bristle', x: 7.4, z: -15.4, yaw: 0.5 }, { id: 'moss', x: -54, z: -22, yaw: 1.5, when: ember('lowtide') }],
   spots: [
     { id: 'page1', x: -26, z: 24, look: 'page', label: 'Read the wet page' }, { id: 'page2', x: 34, z: 25, look: 'page', label: 'Read the wet page' }, { id: 'page3', x: -6, z: 40, look: 'page', label: 'Read the wet page' }, { id: 'page4', x: 15.6, z: 54.6, look: 'page', label: 'Read the last page' },
@@ -246,7 +246,7 @@ const FIXED: Record<Exclude<RegionId, 'meadow'>, readonly Dressing[]> = {
     put('sign', 2.4, -58, 0.1), put('stump', -7, -24, 0), put('stump', 10, 18, 1), put('mothdoor', 47.8, 5.4, -1.4),
   ],
   lowtide: [
-    put('cottage', 11.6, -23.6, -0.5), put('net', 3.4, -19.4, 0.2), put('barrel', 4.8, -21, 0), put('crate', 15.6, -18.6, 0.5), put('boat', 0.6, 1.4, 0.5), put('boat', 15.8, 4.2, -0.35, { scale: 0.85 }), put('net', 12.6, -11.4, 1.3),
+    put('cottage', 11.6, -23.6, -0.5), put('net', 3.4, -19.4, 0.2), put('barrel', 4.8, -21, 0), put('crate', 15.6, -18.6, 0.5), put('boat', 0.6, 1.4, 0.5), put('boat', 15.8, 4.2, -0.35, { scale: 0.85 }), put('net', 18.6, -9.6, 1.3),
     put('wreck', 12.4, 56, 0.55), put('mast', 1.4, 61, 0.4, { lean: 0.35 }), put('crate', 5.6, 60.6, 0.7), put('barrel', 3.6, 48, 1), put('rockA', -4, 61, 1, { scale: 1.5, sink: 0.2 }),
     put('rockB', -27.4, 25.6, 0.7, { scale: 1.6 }), put('rockA', 36, 27, 2, { scale: 1.3, sink: 0.2 }), put('rockB', -7.6, 41.6, 1.4, { scale: 1.8 }), put('rockA', -44, 14, 0.5, { scale: 2, sink: 0.4 }), put('rockA', 48, 16, 0.2, { scale: 1.8, sink: 0.4 }),
     put('crate', 30.4, -11, 0.2), put('net', 32, -8.6, 2), put('sign', 2.6, -56, 0.1), put('sign', 56, -25, -1.2), put('mothdoor', -56.2, -23, 1.5),

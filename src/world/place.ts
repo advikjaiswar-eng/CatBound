@@ -22,6 +22,13 @@ export interface Scenery {
 const C = (h: number) => new THREE.Color(h), tmp = new THREE.Color(), SPAN = 170;
 const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
 
+/** Shared by both halves of the sea: the ground under it, which keeps falling past the edge of the map, and a long swell coming in (height, then slope). */
+const SEA = `uniform sampler2D uH; uniform float uTime;
+        float ground(vec2 p){ vec2 q = clamp(p / 208.0 + 0.5, 0.002, 0.998) * 256.0 - 0.5, i = floor(q), f = fract(q);
+          return mix(mix(texelFetch(uH, ivec2(i), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,0), 0).r, f.x), mix(texelFetch(uH, ivec2(i) + ivec2(0,1), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,1), 0).r, f.x), f.y) - 0.25 * length(max(abs(p) - 102.0, 0.0)); }
+        vec3 wave(vec2 p, vec2 dir, float k, float w, float a){ float s = dot(p, dir) * k - uTime * w; return vec3(sin(s), cos(s) * k * dir) * a; }
+        vec3 swell(vec2 p){ return wave(p, vec2(0.15, -0.99), 0.24, 0.9, 0.09) + wave(p, vec2(-0.5, -0.87), 0.43, 1.3, 0.045) + wave(p, vec2(0.62, -0.78), 0.33, 1.05, 0.04); }`;
+
 /** The regions after the meadow, built from Kettle Rise's ground, turf, stone, wood and light. */
 export class PlaceView implements Scenery {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -167,30 +174,41 @@ export class PlaceView implements Scenery {
     const [shallow, deep] = this.def.look.water!, m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: { uH: { value: map }, uTime: shared.uTime, uShallow: { value: C(shallow) }, uDeep: { value: C(deep) }, uSky: { value: C(0) }, uLight: { value: C(0xffffff) }, uFog: { value: this.fog.color }, uFar: { value: 200 }, uSun: { value: this.sunDir } },
-      vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `varying vec3 vW; uniform sampler2D uH; uniform float uTime, uFar; uniform vec3 uShallow, uDeep, uSky, uLight, uFog, uSun;
-        float hs(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
-        float ground(vec2 p){ vec2 q = clamp(p / 208.0 + 0.5, 0.002, 0.998) * 256.0 - 0.5, i = floor(q), f = fract(q); 
-          return mix(mix(texelFetch(uH, ivec2(i), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,0), 0).r, f.x), mix(texelFetch(uH, ivec2(i) + ivec2(0,1), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,1), 0).r, f.x), f.y); }
+      vertexShader: `varying vec3 vW; varying float vSwell; ${SEA}
         void main(){
-          float d = vW.y - ground(vW.xz), dist = distance(vW, cameraPosition); vec2 p = vW.xz;
-          float w1 = n(p * vec2(0.35, 0.9) + vec2(uTime * 0.25, -uTime * 0.5)), w2 = n(p * vec2(1.1, 2.4) + vec2(-uTime * 0.4, -uTime * 0.7));
-          vec3 c = mix(uShallow, uDeep, smoothstep(0.2, 2.6, d + (w1 - 0.5) * 0.7));
-          vec3 v = normalize(cameraPosition - vW), nn = normalize(vec3((w1 - 0.5) * 0.5 + (w2 - 0.5) * 0.35, 1.0, (w2 - 0.5) * 0.6));
-          float fr = pow(1.0 - max(0.0, dot(v, nn)), 4.0); c = mix(c, uSky, 0.12 + 0.55 * fr);
-          c *= 0.86 + 0.28 * smoothstep(0.35, 0.75, w1 * 0.6 + w2 * 0.4);
-          // Broken crests, only where the water is moving over something shallow.
-          float line = smoothstep(0.62, 0.7, n(vec2(p.x * 0.5, d * 5.0 + uTime * 0.7 + w1 * 1.5))) * smoothstep(0.95, 0.15, d);
-          float foam = max(line * 0.8, smoothstep(0.13 + 0.1 * w2, 0.04, d)); c = mix(c, vec3(0.97, 0.97, 0.94), foam * 0.85);
-          c *= uLight; c += vec3(1.0, 0.92, 0.75) * 0.5 * smoothstep(0.985, 0.995, dot(reflect(-v, nn), uSun)) * step(0.3, d);
-          float a = max(smoothstep(0.0, 1.5, d) * 0.42 + 0.5, foam) * smoothstep(0.0, 0.03, d);
-          gl_FragColor = vec4(mix(c, uFog, smoothstep(40.0, uFar, dist)), a);
+          vec4 w = modelMatrix * vec4(position, 1.0); vSwell = swell(w.xz).x * smoothstep(0.3, 2.6, w.y - ground(w.xz)) * smoothstep(170.0, 60.0, distance(w.xz, cameraPosition.xz)); w.y += vSwell;
+          vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: `varying vec3 vW; varying float vSwell; uniform float uFar; uniform vec3 uShallow, uDeep, uSky, uLight, uFog, uSun; ${SEA}
+        float hs(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
+        float chop(vec2 p){ return n(p * vec2(0.42, 0.8) + vec2(uTime * 0.22, uTime * 0.55)) * 0.62 + n(p * vec2(1.3, 1.9) + vec2(-uTime * 0.5, uTime * 0.8)) * 0.24; }
+        void main(){
+          vec2 p = vW.xz; float d = vW.y - ground(p), dist = distance(vW, cameraPosition), calm = 1.0 / (1.0 + dist * 0.013);
+          // Small waves fade with distance, so the far sea is smooth and does not flicker.
+          float c0 = chop(p); vec2 slope = vec2(chop(p + vec2(0.3, 0.0)) - c0, chop(p + vec2(0.0, 0.3)) - c0) * 1.3 * calm + swell(p).yz * smoothstep(0.3, 2.6, d) * 1.6;
+          vec3 nn = normalize(vec3(-slope.x, 1.0, -slope.y)), v = normalize(cameraPosition - vW);
+          // Clear over sand, then green, then a blue with nothing under it.
+          vec3 c = mix(uShallow, uDeep, smoothstep(0.15, 2.4, d + (c0 - 0.43) * 0.8)); c = mix(c, uDeep * vec3(0.42, 0.6, 0.82), smoothstep(1.8, 6.0, d));
+          float crest = smoothstep(0.35, 0.8, c0 + vSwell * 1.6); c = mix(c, uShallow, crest * 0.3 * calm); c *= 0.84 + 0.3 * smoothstep(0.28, 0.62, c0) + swell(p).x * 1.1 * smoothstep(1.0, 4.0, d);
+          float fr = 0.03 + 0.97 * pow(1.0 - max(0.0, dot(v, nn)), 5.0); c = mix(c, uSky, min(0.62, fr));
+          // Lines of surf walk up the beach, break up, and leave lace behind them.
+          float ragged = n(p * 0.55 + 7.0), lace = n(p * vec2(1.5, 1.7) + vec2(0.0, uTime * 0.25)), roll = fract(d * 0.85 + uTime * 0.11 + ragged * 0.55 + p.x * 0.012);
+          float surf = smoothstep(0.72, 0.97, roll) * smoothstep(1.0, 0.985, roll) * smoothstep(1.7, 0.25, d) * smoothstep(0.28, 0.6, lace + 0.25 * ragged);
+          float edge = smoothstep(0.17 + 0.12 * lace, 0.05, d), caps = smoothstep(0.62, 0.69, c0 + vSwell * 0.9) * smoothstep(1.4, 3.0, d) * smoothstep(0.35, 0.6, lace) * smoothstep(130.0, 40.0, dist);
+          float foam = clamp(max(max(surf * 0.9, edge), caps * 0.75), 0.0, 1.0); c = mix(c, vec3(0.97, 0.98, 0.95), foam * 0.9);
+          c *= uLight;
+          // The sun, scattered over the ripples in a path towards you.
+          float glint = max(0.0, dot(reflect(-v, normalize(nn + vec3((lace - 0.5) * 0.12, 0.0, (ragged - 0.5) * 0.1))), uSun)); c += vec3(1.0, 0.92, 0.74) * (0.55 * smoothstep(0.984, 0.995, glint) + 0.1 * pow(glint, 24.0)) * step(0.25, d);
+          float a = max(smoothstep(0.0, 1.6, d) * 0.46 + 0.5, foam) * smoothstep(0.0, 0.04, d);
+          gl_FragColor = vec4(mix(c, uFog, 0.6 * smoothstep(60.0, uFar * 1.5, dist)), a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
-    const g = new THREE.PlaneGeometry(700, 420).rotateX(-Math.PI / 2).translate(0, 0, 190), mesh = new THREE.Mesh(g as THREE.BufferGeometry, m); mesh.frustumCulled = false; mesh.renderOrder = 1; return mesh;
+    // Close together near the shore, where the swell can be seen from the side, and wide apart far out.
+    const g = new THREE.PlaneGeometry(2, 2, 110, 100).rotateX(-Math.PI / 2), q = g.getAttribute('position'); for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = (q.getZ(i) + 1) / 2; q.setXYZ(i, Math.sign(x) * (Math.abs(x) * 110 + Math.abs(x) ** 3 * 290), 0, -20 + z * 160 + z ** 4 * 270); }
+    const mesh = new THREE.Mesh(g as THREE.BufferGeometry, m); mesh.frustumCulled = false; mesh.renderOrder = 1; return mesh;
   }
 
   private mood(get: (m: Mood) => number, out: THREE.Color) { const l = this.def.look, w = this.w; out.setRGB(0, 0, 0); for (const k of ['dark', 'blaze', 'ember'] as const) { tmp.set(get(l[k])); out.r += tmp.r * w[k]; out.g += tmp.g * w[k]; out.b += tmp.b * w[k]; } return out; }

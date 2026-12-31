@@ -1,3 +1,4 @@
+import { Bells } from './story/missions';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -235,6 +236,7 @@ async function boot() {
     // Held upright, the thumbs cover the bottom half, so everything worth seeing moves above them.
     rise += ((up && cam.aspect < 0.9 ? 0.15 : 0) - rise) * damp(5, dt); if (rise > 0.002) cam.setViewOffset(VIEW.w, VIEW.h, 0, VIEW.h * rise, VIEW.w, VIEW.h);
     if (cam.aspect >= 1.25) return; const v = cam.fov, k = clamp(1.25 / cam.aspect, 1, 1.6); cam.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(v) / 2) * k)); cam.updateProjectionMatrix(); cam.fov = v; };
+  let shown: unknown = null;
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
     if (travelling) { if (!manual) requestAnimationFrame(frame); return; }
@@ -250,7 +252,11 @@ async function boot() {
       if (intro && !arrival.leaving) { intro = false; rig.snap(sim.player.pos, sim.player.yaw); }
       if (arrival.music) { audio.score?.sting(arrival.music, 1, arrival.music === 's_place' ? 3 : 10.5); arrival.music = null; }
       if (!arrival.on) { hud.setVisible(true); input.clear(); }
-    } else if (playing) { arrival.update(0, dt); corners(); }
+    } else if (playing) {
+      arrival.update(0, dt); corners();
+      // Bristle has just pointed at them, so look that way.
+      const job = story?.mission ?? null; if (job !== shown && !story?.talk) { shown = job; if (job instanceof Bells) rig.snap(sim.player.pos, Math.atan2(job.mid.x - sim.player.pos.x, job.mid.z - sim.player.pos.z)); }
+    }
     if (playing && story?.talk) {
       const t = story.talk; t.age += dt; story.advance(input.talk.go, input.talk.move, input.talk.pick);
       // Lines move on by themselves. Pictures always do.
