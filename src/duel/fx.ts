@@ -70,7 +70,7 @@ export class Fx {
       case 'clang': this.cue(MEET.floor, this.stage(1, e.at)); this.cue(SCRAPE.hard, this.stage(1, e.at)); return;
       case 'crater': this.cue(CRATER, { ...this.stage(1, { ...e.at, y: 0.05 }), dir: V(0, 1, 0) }); return;
       // No sparks in it. Dust where the pole lands and where he sits, and one breath of fire when the lamp takes.
-      case 'vigil': if (e.what === 'drop' || e.what === 'sat') this.cue(DUST, { ...this.stage(0, { ...e.at, y: 0.05 }), dir: V(0, 1, 0) }); return;
+      case 'vigil': return;
       case 'end': {
         const t = this.duel.t, a = e.at; if (LAST[e.what]) this.cue(LAST[e.what]!, { ...this.stage(0, { ...a, y: e.what === 'fell' ? 1.2 : e.what === 'gone' ? 0.8 : Math.max(a.y, 0.05) }), dir: V(0, 1, 0), big: 1 });
         // His bell goes out across the whole floor, and further each time. Then the last of what he drew in comes to him.

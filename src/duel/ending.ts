@@ -12,6 +12,11 @@ export const END = {
   fell: 150, rise: 124, blow: 46, meet: 38, break: 168, mercy: 168, kneel: 84, ring: 64, struck: 24, rest: [60, 104, 150], walk: 110, near: 1.55, moth: 236, letgo: 700, gone: 34, away: 118, flight: 900,
   knocks: [84, 104], ask: 168, still: 760, out: 14, step: 8, last: 190, lights: 16, reach: 1.4,
 } as const;
+/** What he says on the mountain, and nowhere else: one line for each ring of his bell, and the last with the moth on his hand. Nobody explains any of it. */
+export const LINES = ['Every night, I came up here.', 'I thought, if it stays dark... he can sleep.', 'You were such a small light.', 'Goodnight, Wick.'] as const;
+/** Frames: for the bell to sound first, for a word, and for the silences after a comma, after dots, and after the line. */
+export const SAYS = { bell: 26, word: 13, comma: 16, dots: 36, rest: 44, bye: 150, slow: 1.8 } as const;
+const costs = (n: number) => LINES[n]!.split(' ').map((w) => (SAYS.word + (w.endsWith('...') ? SAYS.dots : w.endsWith(',') ? SAYS.comma : 0)) * (n === 3 ? SAYS.slow : 1)), lasts = (n: number) => costs(n).reduce((a, b) => a + b, SAYS.rest * (n === 3 ? 2 : 1));
 /** Where he makes his last stand, where Wick does, and where the pole ends up in the stone. */
 export const PLACE = { him: { x: 0, z: 0.9 }, wick: { x: 0.15, z: -2.7 }, pole: { x: -1.05, z: -0.1, y: 1.0, tilt: 0.17, az: -1.9 } } as const;
 
@@ -80,7 +85,7 @@ export interface Loose { x: number; y: number; z: number; tilt: number; az: numb
  * and carries him away. Nobody says a word. Like the entrance it needs a `Duel` and nothing else, and runs on the fight's own ticks.
  */
 export class Ending {
-  part: Part = 'fell'; f = 0; /** Times the bell has been rung. */ rung = 0; private quiet = 0; private hit = -999; /** Frames of walking to the spot. 0 is not walking. */ private going = 0; /** Lights caught. */ readonly caught: boolean[] = LIGHTS.map(() => false); /** The player struck the last blow aside, or let it come. */ parried = false; /** The third knock was given. */ answered = false; skipped = false; /** The blade is up for the last blow. It can go up at any time, and he comes down on it. */ private guard = false;
+  part: Part = 'fell'; f = 0; /** Times the bell has been rung. */ rung = 0; private quiet = 0; private hush = 0; private line = -1; private said = 0; private hit = -999; /** Frames of walking to the spot. 0 is not walking. */ private going = 0; /** Lights caught. */ readonly caught: boolean[] = LIGHTS.map(() => false); /** The player struck the last blow aside, or let it come. */ parried = false; /** The third knock was given. */ answered = false; skipped = false; /** The blade is up for the last blow. It can go up at any time, and he comes down on it. */ private guard = false;
   /** Where the moth has been steered, off its way. */ ox = 0; oy = 0; private pox = 0; private poy = 0; private vx = 0; private vy = 0; private at: V3 = v3(); private readonly from: Loose = { x: 0, y: 0, z: 0, tilt: 0, az: 0 }; private readonly side: { x: number; z: number; ux: number; uz: number; kx: number; kz: number };
   constructor(d: Duel) {
     const w = d.wick, k = d.keeper, dx = k.x - w.x, dz = k.z - w.z, h = Math.hypot(dx, dz) || 1, q = (k.x * -dz + k.z * dx) > 0 ? -1 : 1; d.clear(); k.fixed = true; k.play(DOWN, 1);
@@ -96,9 +101,11 @@ export class Ending {
   get ash() { return this.part === 'bell' ? [1, 0.12, -1.2, -3][this.rung]! : this.part === 'moth' || this.part === 'away' ? -3 : this.part === 'flight' ? -4 : this.after ? 0.5 : 1; }
   /** 0 to 1. */
   get dark() { return this.done ? 0.86 : this.part === 'last' ? 0.86 * io(96, END.last, this.f) : this.part === 'alone' ? 1 - io(0, 34, this.f) : this.part === 'flight' ? io(END.flight - 34, END.flight, this.f) : this.part === 'rise' ? 1 - io(0, 16, this.f) : this.part === 'fell' ? io(END.fell - 16, END.fell, this.f) : 0; }
+  /** What he is saying, how many of its words are out, and whether he is saying it now. */
+  get speech(): { text: string; words: number; on: boolean } | null { if (this.line < 0) return null; let at = 0, n = 0; for (const c of costs(this.line)) { if (this.said <= at) break; n++; at += c; } return { text: LINES[this.line]!, words: n, on: this.said > 0 && this.said < lasts(this.line) && (this.part === 'bell' || this.part === 'moth') }; }
   /** What the player can do now, if it is anything. */
   asks(d: Duel): 'parry' | 'walk' | 'ring' | 'letgo' | 'steer' | 'knock' | null {
-    const f = this.f; return this.part === 'blow' ? this.guard ? null : 'parry' : this.part === 'bell' ? this.rung > 2 || this.quiet > 0 || this.going > 0 || d.wick.state === 'scene' ? null : this.near(d) ? 'ring' : 'walk' : this.part === 'moth' ? f > END.moth ? 'letgo' : null : this.part === 'flight' ? f < 260 ? 'steer' : null : this.part === 'alone' ? f > END.ask ? 'knock' : null : null;
+    const f = this.f; return this.part === 'blow' ? this.guard ? null : 'parry' : this.part === 'bell' ? this.rung > 2 || this.quiet > 0 || this.going > 0 || d.wick.state === 'scene' ? null : this.near(d) ? 'ring' : 'walk' : this.part === 'moth' ? f > END.moth && !this.speech?.on ? 'letgo' : null : this.part === 'flight' ? f < 260 ? 'steer' : null : this.part === 'alone' ? f > END.ask ? 'knock' : null : null;
   }
   near(d: Duel) { return Math.hypot(d.wick.x - PLACE.pole.x, d.wick.z - PLACE.pole.z) < END.near; }
   private tell(d: Duel, what: Moment, n = 0, at: { x: number; y?: number; z: number } = PLACE.him) { d.emit({ type: 'end', what, n, at: { x: at.x, y: at.y ?? 0, z: at.z } }); }
@@ -108,7 +115,7 @@ export class Ending {
   private hand(d: Duel): V3 { const k = d.keeper, p = k.pose; return toWorld(v3(), k, p.px + Math.sin(p.la) * p.lr, p.py + p.ly + 0.1, p.pz + Math.cos(p.la) * p.lr); }
 
   tick(d: Duel, c: Cmd): Cmd {
-    const f = ++this.f, w = d.wick, k = d.keeper, none: Cmd = { ...c, x: 0, z: 0, press: [], hold: [] }, hit = c.press.some((a: Act) => a === 'attack' || a === 'heavy'), any = hit || c.press.some((a) => a === 'parry' || a === 'jump' || a === 'dodge'); this.pox = this.ox; this.poy = this.oy;
+    const f = ++this.f, w = d.wick, k = d.keeper, none: Cmd = { ...c, x: 0, z: 0, press: [], hold: [] }, hit = c.press.some((a: Act) => a === 'attack' || a === 'heavy'), any = hit || c.press.some((a) => a === 'parry' || a === 'jump' || a === 'dodge'); this.pox = this.ox; this.poy = this.oy; if (this.line >= 0) this.said++;
     switch (this.part) {
       case 'fell': if (f >= END.fell) { w.lock = true; w.place(PLACE.wick.x, PLACE.wick.z, 0); k.place(PLACE.him.x, PLACE.him.z, Math.PI); k.play(RISE, 1); w.play(CAT.watch, 1e9); this.go('rise'); this.tell(d, 'cut'); } /* He backs away from what he has done. */ if (f > 16 && f < 76 && Math.hypot(w.x - k.x, w.z - k.z) < 3) return { ...none, x: -this.side.ux * 0.8, z: -this.side.uz * 0.8 }; return none;
       case 'rise': k.slideZ = f > 58 ? -0.022 : 0; if (f % 9 === 1 && f < 108) this.tell(d, 'gather', Math.floor(f / 9), k); if (f >= END.rise) { k.play(COMES, 12); this.go('blow'); } return none;
@@ -121,11 +128,11 @@ export class Ending {
       case 'kneel': k.slideZ = clamp(PLACE.him.z - k.z, -0.03, 0.03); if (f === 34) this.tell(d, 'knees', 0, k); if (f >= END.kneel) { w.stand(); this.go('bell'); } return none;
       case 'bell': {
         if (this.quiet > 0 && --this.quiet === 0 && this.rung > 2) { w.place(0.5, -1.5, Math.atan2(k.x - 0.5, k.z + 1.5)); w.play(CAT.see, 1e9); k.play(OFFER, 20); this.go('moth'); this.tell(d, 'cut'); this.tell(d, 'moth'); return none; }
-        const T = TAP[w.arm.id]; if (w.state === 'scene') { const n = f - this.hit, up = END.struck; /* He turns to it as the weapon goes up. */ w.face(w.yaw + angleDelta(w.yaw, 0) * (n < 14 ? 0.3 : 1)); w.high = n < up ? T.hop * io(up - 12, up, n) : T.hop * (1 - io(up + 2, up + 16, n)); if (n === END.struck) { this.rung++; this.quiet = END.rest[this.rung - 1]!; k.play(HEAR[this.rung - 1]!, 10); this.tell(d, 'bell', this.rung, BELL); } return none; }
+        const T = TAP[w.arm.id]; if (w.state === 'scene') { const n = f - this.hit, up = END.struck; /* He turns to it as the weapon goes up. */ w.face(w.yaw + angleDelta(w.yaw, 0) * (n < 14 ? 0.3 : 1)); w.high = n < up ? T.hop * io(up - 12, up, n) : T.hop * (1 - io(up + 2, up + 16, n)); if (n === END.struck) { this.rung++; this.hush = this.quiet = END.rest[this.rung - 1]!; if (d.summit) { this.line = this.rung - 1; this.said = -SAYS.bell; this.hush = this.quiet = Math.max(this.quiet, SAYS.bell + Math.ceil(lasts(this.line))); } k.play(HEAR[this.rung - 1]!, 10); this.tell(d, 'bell', this.rung, BELL); } return none; }
         if (hit && !this.going && this.quiet <= 0 && this.rung < 3 && this.near(d)) this.going = 1;
         if (this.going) { const go = this.approach(w, T); if (go && this.going++ < END.walk) return { ...none, ...go }; this.going = 0; this.hit = f; w.slide(T.x, T.z, w.yaw); w.play(T.keys, END.ring); return none; } return { ...c, press: [], hold: [] };
       }
-      case 'moth': if (f === END.moth - 40) this.tell(d, 'lands', 0, this.hand(d)); if (f > END.moth && (any || f > END.letgo)) { this.at = this.hand(d); w.play(CAT.up, 1e9); this.go('away'); this.tell(d, 'letgo'); } return none;
+      case 'moth': if (d.summit && f === SAYS.bye) { this.line = 3; this.said = 0; } if (f === END.moth - 40) this.tell(d, 'lands', 0, this.hand(d)); if (f > END.moth && (any || f > END.letgo)) { this.at = this.hand(d); w.play(CAT.up, 1e9); this.go('away'); this.tell(d, 'letgo'); } return none;
       case 'away': if (f === END.gone) this.tell(d, 'gone'); if (f >= END.away) this.go('flight'); return none;
       case 'flight': {
         const s = f / END.flight, free = 1 - io(0.76, 0.84, s); this.vx += (c.x * 0.07 - this.vx) * 0.09; this.vy += (c.z * 0.055 - this.vy) * 0.09; this.ox = clamp(this.ox + this.vx, -2.5, 2.5) * lerp(0.95, 1, free); this.oy = clamp(this.oy + this.vy, -1.7, 1.7) * lerp(0.95, 1, free);
@@ -175,8 +182,8 @@ export class Ending {
     } else if (this.part === 'mercy') { if (f < 78) move(o, io(0, 78, f), [3.7, 0.8, -1.5, 0.05, 1.2, -1.0], [3.3, 0.95, -1.7, 0, 1.2, -1.25], 42, 40); else move(o, io(78, END.mercy, f), [-2.9, 0.4, -2.6, L.x + 0.3, 1.15, L.z + 0.3], [-2.5, 0.5, -2.9, 0, 1.0, 0.5], 42, 40); }
     else if (this.part === 'kneel') { move(o, io(0, 50, f), [-2.5, 0.5, -2.9, 0, 1.0, 0.5], [-2.2, 0.62, -3.3, 0, 0.9, 0.6], 40, 44); o.own = io(30, END.kneel, f); }
     else if (this.part === 'bell') {
-      const n = f - this.hit; if (this.rung === 3 && n > 44) move(o, io(44, 172, n), [0, 17, -6.5, 0, 0, 0.4], [0, 21, -5.5, 0, 0, 0], 48, 46);
-      else { move(o, 0, [L.x + 2.5, 0.75, L.z - 2.3, L.x + 0.05, 1.38, L.z], [0, 0, 0, 0, 0, 0], 46); const at = this.rung > 0 || n < 200 ? io(0, 14, n) * (this.rung < 3 ? 1 - io(58, 86, n) : 1) : 0; o.own = 1 - at; }
+      const n = f - this.hit, /* While he is speaking the camera stays with him. */ late = d.summit ? Math.max(58, END.struck + this.hush - 40) : 58; if (this.rung === 3 && n > 44) move(o, io(44, 172, n), [0, 17, -6.5, 0, 0, 0.4], [0, 21, -5.5, 0, 0, 0], 48, 46);
+      else { move(o, 0, [L.x + 2.5, 0.75, L.z - 2.3, L.x + 0.05, 1.38, L.z], [0, 0, 0, 0, 0, 0], 46); const at = this.rung > 0 || n < 200 ? io(0, 14, n) * (this.rung < 3 ? 1 - io(late, late + 28, n) : 1) : 0; o.own = 1 - at; }
     } else if (this.part === 'moth') {
       if (f < 112) { this.moth(A, part, d); move(o, s(0, 112), [-1.3, 0.55, -2.0, A.x, A.y, A.z], [-1.1, 0.6, -1.7, A.x * 0.6, lerp(A.y, 1.5, 0.35), A.z * 0.6 + 0.3], 50, 44); } else move(o, io(112, END.moth + 60, f), [1.45, 1.05, -0.75, 0, 1.05, 0.55], [1.3, 1.05, -0.7, 0.02, 1.02, 0.55], 40, 36);
     } else if (this.part === 'away') { this.moth(A, part, d); const e = io(0, 62, f), g = io(30, END.away, f) * 0.55; move(o, e, [1.3, 1.05, -0.7, 0.02, 1.02, 0.55], [2.3, 1.15, -2.4, lerp(0.02, A.x, g), lerp(0.85, A.y, g), lerp(0.7, A.z, g)], 36, 46); }

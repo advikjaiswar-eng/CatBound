@@ -1,4 +1,5 @@
 import type { Moment } from './ending';
+import type { VigilMoment } from './vigil';
 import bed from './music/bed.mp3?url';
 import flight from './music/flight.mp3?url';
 import goodnight from './music/goodnight.mp3?url';
@@ -17,6 +18,19 @@ const LOUD: Record<Piece, number> = { lament: 1.5, bed: 2.1, warm: 2, song: 2, h
 /** The music for how he dies, written in tools/sound/dirge.py. It listens to what happens, and never holds anything up. */
 export class Dirge extends Tapes<Piece> {
   constructor(ctx: BaseAudioContext, out: AudioNode) { super(ctx, out, FILES, LOUD, ROUND); }
+  private lamps = false;
+  /** Lighting the lamp. The four layers from the bell come back with the flame, thin out if it is let go, and are all there when the lamp takes. */
+  lamp(what: VigilMoment, n: number) {
+    switch (what) {
+      case 'cut': case 'wake': this.lamps = false; return;
+      case 'spark': if (!this.lamps) { this.lamps = true; this.stop('last', 2.5); this.stop('goodnight', 2.5); const t = this.ctx.currentTime + 0.05; for (const k of VIGIL) this.start(k, k === 'bed' ? 1 : 0, k === 'bed' ? 2.5 : 0, true, t); } else this.level('bed', 1, 0.8); return;
+      case 'sinks': this.level('bed', 0.4, 2); this.level('warm', 0, 2); this.level('song', 0, 2); return;
+      case 'touch': if (n > 0) this.level('warm', 1, 1.2); if (n > 1) this.level('song', 1, 1.2); return;
+      case 'swell': this.level(VIGIL[n]!, 1, 1.4); return;
+      case 'lit': if (!n) this.level('high', 1, 0.6); return; case 'over': this.hush(1.2); return;
+      default:
+    }
+  }
   handle(what: Moment, n: number) {
     switch (what) {
       case 'fell': this.hush(0.3); this.start('lament', 1, 0); return;

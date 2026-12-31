@@ -26,13 +26,13 @@ export class Parting {
   }
   handle(e: DuelEvent) { if (e.type === 'end' && e.what === 'moth') this.laid = 0; }
   update(k: number, time: number, calm: boolean) {
-    const d = this.duel, E = d.ending, L = E ?? d.vigil; this.loose.roll = 0; this.him.left(L?.pole(this.loose, k) ? this.loose : null, !!E?.gone); this.moth.visible = this.lights.visible = false; if (!E) return; const f = E.f - 1 + k, P = PLACE.him;
-    if (E.gone) {
+    const d = this.duel, E = d.ending, L = E ?? d.vigil; this.loose.roll = 0; this.him.left(L?.pole(this.loose, k) ? this.loose : null, !!L?.gone); this.moth.visible = this.lights.visible = false; if (!L) return; const f = L.f - 1 + k, P = PLACE.him;
+    if (L.gone) {
       // The coat stands a moment on nothing, and then there is only cloth. The hat comes down last, rocking.
-      const n = E.part === 'away' ? f - END.gone : 999, s = smooth(0, 34, n); this.coat.visible = true; this.coat.position.set(P.x, 0, P.z); this.coat.rotation.y = 0.3; this.coat.scale.set(lerp(0.8, 0.9, s), lerp(1.7, 0.5, s ** 0.7), lerp(0.8, 0.9, s));
+      const n = L.part === 'away' ? f - END.gone : 999, s = smooth(0, 34, n); this.coat.visible = true; this.coat.position.set(P.x, 0, P.z); this.coat.rotation.y = 0.3; this.coat.scale.set(lerp(0.8, 0.9, s), lerp(1.7, 0.5, s ** 0.7), lerp(0.8, 0.9, s));
       const h = Math.min(1, n / 52), rock = (1 - h) * Math.sin(n * 0.2); this.him.hat.position.set(P.x + rock * 0.3, lerp(1.18, 0.1, h * h * (3 - 2 * h)), P.z - 0.1 + rock * 0.1); this.him.hat.rotation.set(0.1 + rock * 0.22, 0.5, -0.12 + rock * 0.26);
     }
-    if (E.moth(this.o, k, d)) {
+    if (!E) return; if (E.moth(this.o, k, d)) {
       this.was.copy(this.at); this.at.set(this.o.x, this.o.y, this.o.z); this.moth.visible = true; const sat = E.part === 'moth' && E.f > END.moth - 40, flap = sat ? 0.95 + 0.25 * Math.sin(time * 1.6) : 0.25 + 0.85 * Math.sin(time * (calm ? 13 : 19)); this.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * flap; });
       this.moth.position.copy(this.at); const dx = this.at.x - this.was.x, dz = this.at.z - this.was.z; if (sat) this.moth.rotation.set(-0.15, 0.2, 0); else if (Math.hypot(dx, dz) > 1e-4) { const y = Math.atan2(dx, dz); this.moth.rotation.set(-0.3, y, 0, 'YXZ'); }
       // What it carries is small, and only there once he is not.

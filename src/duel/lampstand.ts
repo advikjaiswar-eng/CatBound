@@ -42,15 +42,15 @@ export class Lampstand {
   }
   /** After the effects, whose second light it borrows. */
   update(dt: number, time: number, calm: boolean) {
-    const E = this.duel.vigil; if (!(this.root.visible = !!E && E.part !== 'still')) { this.shown = 0; return; } const run = E!.running, gone = E!.lit || run >= 0, want = gone ? 0.12 : E!.flame;
+    const E = this.duel.vigil; if (!(this.root.visible = !!E)) { this.shown = 0; return; } const run = E!.running, gone = E!.lit || run >= 0, want = gone ? 0.12 : E!.flame;
     this.shown += (want - this.shown) * Math.min(1, dt * (gone ? 2 : 9)); const s = this.shown, live = s > 0.004; this.fire.visible = live;
     // A spark at first, and at the end as tall as the cat holding it.
     const big = 0.2 + 1.05 * s ** 1.1, wob = calm ? 0 : 1, beat = 1 + wob * (0.05 * Math.sin(time * 9) + 0.035 * Math.sin(time * 17.3)); this.inner.scale.set(0.4 + 0.75 * s, big * beat, 0.4 + 0.75 * s); this.outer.scale.set(0.4 + 0.8 * s, big * (2 - beat), 0.4 + 0.8 * s); this.fire.rotation.set(air.uWind.value.y * 0.12 * wob, time * 0.6, -air.uWind.value.x * 0.12 * wob);
     if (live) { const p = this.fire.position; air.uFx.value[1]!.set(p.x, p.y + 0.12 + 0.22 * big, p.z, (0.05 + 0.29 * s) * (calm ? 1 : beat)); air.uFxC.value[1]!.setRGB(1.0, 0.5, 0.17); }
     this.spark.visible = run >= 0; const k = E!.lit ? 1 : Math.max(0, run) ** 1.25; if (run >= 0) { this.cord.getPointAt(Math.min(1, k), this.p); this.spark.position.copy(this.p); air.uFx.value[0]!.set(this.p.x, this.p.y + 0.15, this.p.z, 0.8); air.uFxC.value[0]!.setRGB(1.0, 0.5, 0.17); }
-    // The lamp throws its own light down the steps and over the two of them.
+    // The lamp throws its own light down the steps and over the cat.
     if (E!.lit) { this.glow = Math.min(1, this.glow + dt * 0.9); const p = spot(15.6, 0.2); air.uFx.value[0]!.set(p.x, 3.0, p.z, 7 * E!.size * this.glow); air.uFxC.value[0]!.setRGB(1.0, 0.55, 0.2); } else this.glow = 0;
-    const cool = E!.part === 'catch' ? 1 - smooth(120, 240, E!.f) : 0; this.burnt.visible = cool > 0 && (run >= 0 || E!.lit); if (this.burnt.visible) { this.burnt.geometry.setDrawRange(0, Math.floor(k * 120) * 36); (this.burnt.material as THREE.MeshBasicMaterial).color.setRGB(2.2 * cool, 0.72 * cool, 0.12 * cool); }
+    const cool = E!.part === 'catch' ? 1 - smooth(192, 312, E!.f) : 0; this.burnt.visible = cool > 0 && (run >= 0 || E!.lit); if (this.burnt.visible) { this.burnt.geometry.setDrawRange(0, Math.floor(k * 120) * 36); (this.burnt.material as THREE.MeshBasicMaterial).color.setRGB(2.2 * cool, 0.72 * cool, 0.12 * cool); }
     const open = E!.shutters; for (const l of this.leaves) l.rotation.y = -(l.userData.s as number) * open * 2.35; this.lever.rotation.z = (open - 0.3) * 1.3;
   }
 }
