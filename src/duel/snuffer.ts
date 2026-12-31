@@ -37,7 +37,7 @@ export class Keeper extends Body {
   /** Frames of this opening still to come. */
   get remains() { return this.state === 'reel' ? REEL.total + this.linger - this.f : this.state === 'held' ? this.heldFor - this.f : this.open ? this.attack.total - this.f : 0; }
   /** Health, gone. Everything that hurts him comes through here. */
-  private harm(d: Duel, n: number) { const T = d.tale; if (T?.phase === 'blind') n = this.hp; else if (T?.spare(d, this.hp - n)) { this.hp = Math.min(this.hp, Math.max(TALE.at, this.hp - n)); return; } this.hp -= n; this.scorchT = 0; this.scorch = Math.min(this.scorch, Math.max(0, this.hp)); if (this.hp <= 0) { this.hp = 0; this.marked = this.burn = 0; this.enter('down', DOWN); this.stop = 8; d.over('won'); } }
+  private harm(d: Duel, n: number) { const T = d.tale; if (T?.phase === 'blind') n = this.hp; else if (T?.spare(d, this.hp - n)) { this.hp = Math.min(this.hp, Math.max(TALE.at, this.hp - n)); return; } this.hp -= n; this.scorchT = 0; this.scorch = Math.min(this.scorch, Math.max(0, this.hp)); if (this.hp <= 0) { this.hp = 0; this.marked = this.burn = 0; if (this.state === 'scene' && d.ending) return; this.enter('down', DOWN); this.stop = 8; d.over('won'); } }
   /** A cut. `sure`: how much of it gets in whatever he is doing. Returns what it was worth, and how much of it got past the pole. */
   struck(d: Duel, by: Wick, full: number, how: { sure: number; heavy: boolean; rude: number; stop: number }) {
     const open = this.open, behind = Math.abs(angleDelta(this.yaw, yawOf(by.x - this.x, by.z - this.z))) > KEEPER.behind, share = open || behind ? 1 : Math.max(how.sure, this.state === 'stalk' || this.wary > 0 ? KEEPER.braced : KEEPER.guarded), crack = this.state === 'held' && this.why === 'ice' && how.heavy;
@@ -58,7 +58,7 @@ export class Keeper extends Body {
   pop(d: Duel) { const damage = Math.round(this.scorch + WICK.mark.worth * this.wax); this.marked = this.wax = this.scorch = 0; this.joltL -= 0.4; d.emit({ type: 'pop', at: { x: this.x, y: 1.25, z: this.z }, damage }); this.harm(d, damage); }
   private enter(s: Keeper['state'], t: Track[], from = this.pose, ease = 1) { set(this.from, from); this.state = s; this.f = 0; this.track = t; this.lag = 0; this.ease = ease; this.over = 0; }
 
-  /** Where the story puts him this tick. */ slideX = 0; slideZ = 0; /** How far off the ground it holds him. */ high = 0;
+  /** He does not turn to follow anybody. */ fixed = false; /** Where the story puts him this tick. */ slideX = 0; slideZ = 0; /** How far off the ground it holds him. */ high = 0;
   play(t: Track[], ease = 10) { this.final = this.cold = false; this.left = this.greed = this.marked = this.burn = this.chill = this.stop = 0; this.leave = this.hung = -1; this.catchK = 0; this.enter('scene', t, this.pose, ease); }
   resume(d: Duel) { if (this.state === 'scene') { this.rest(d); this.wait = 24; } }
 
@@ -96,7 +96,7 @@ export class Keeper extends Body {
       if (a.name === 'Low Sweep' && this.f > 24 * this.slow && this.f < 50 * this.slow && this.f % 3 === 0) { onBlade(A, this, this.pose, 1.78); d.emit({ type: 'scrape', at: { x: A.x, y: 0.03, z: A.z }, hard: this.f > 35 * this.slow }); }
       if (this.f >= a.total) this.rest(d);
     } else if (this.state === 'reel') { this.vx = this.vz = 0; if (this.f <= 8) { mx = -Math.sin(this.yaw) * 0.045; mz = -Math.cos(this.yaw) * 0.045; } if (this.f >= REEL.total + this.linger) this.rest(d); }
-    else if (this.state === 'scene') { mx = this.slideX; mz = this.slideZ; this.slideX = this.slideZ = 0; this.vx = this.vz = 0; this.yaw = approachAngle(this.yaw, to, 0.12); }
+    else if (this.state === 'scene') { mx = this.slideX; mz = this.slideZ; this.slideX = this.slideZ = 0; this.vx = this.vz = 0; if (!this.fixed) this.yaw = approachAngle(this.yaw, to, 0.12); }
     else { if (this.state === 'held' && this.f >= this.heldFor) this.thaw(d, false); this.vx = this.vz = 0; } if (this.state === 'scene' && this.high > 0) this.y = this.high; else if (this.state !== 'attack') this.y = Math.max(0, this.y - 0.2);
     // Gale Tail drags him back, away from you, and he leans into it.
     const s = d.storm; if (s && this.standing && this.y < 0.05) { const dx = s.x - this.x, dz = s.z - this.z, h = Math.hypot(dx, dz); if (h > 0.2 && h < EFFECT.gale.radius) { mx += (dx / h) * EFFECT.gale.pull; mz += (dz / h) * EFFECT.gale.pull; } }

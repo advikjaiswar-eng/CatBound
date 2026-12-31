@@ -12,6 +12,7 @@ import { Chain, Ribbon, Tube } from '../player/cloth';
 import { Drape, Tunic } from '../player/drape';
 import { Limb, type LimbLook } from '../player/limb';
 import type { Duel, Keeper, Wick } from './duel';
+import type { Loose } from './ending';
 import { TALE, type Tale } from './tale';
 import type { Foot } from './feet';
 import { KEEPER } from './keeper';
@@ -45,6 +46,7 @@ abstract class Figure {
     const cb = Math.cos(p.be), sb = Math.sin(p.be), sa = Math.sin(p.ba), ca = Math.cos(p.ba), e = p.edge * Math.PI * 0.5, ce = Math.cos(e), se = Math.sin(e);
     this.dir.set(sa * cb, sb, ca * cb); this.thin.set(-sb * sa * ce + ca * se, cb * ce, -sb * ca * ce - sa * se);
   }
+  /** No shadow under somebody who is not there. */ protected fade(gone: boolean) { this.blob.visible = !gone; }
   protected hold(o: THREE.Object3D, at = this.hand) { o.position.copy(at); const y = this.dir, z = this.thin, x = this.c.crossVectors(y, z); o.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z)); }
 }
 
@@ -149,7 +151,7 @@ export class KeeperView extends Figure {
     // Head: a wide tin hat pulled low, a linen wrap, and two small dark eyes.
     add(this.head, new Shape().ball(BONE, 0.155, { p: [0, 0.1, 0.02], s: [0.95, 1.2, 1] }, 16).ring(0xcbb994, 0.15, 0.03, { p: [0, 0.03, 0.02], r: [Math.PI / 2 + 0.1, 0, 0] }).ring(0xd9caa8, 0.17, 0.045, { p: [0, -0.07, 0.01], r: [Math.PI / 2, 0.08, 0] }).cone(0xcbb994, 0.045, 0.17, { p: [0, 0.09, 0.2], r: [Math.PI / 2 + 0.35, 0, 0] }, 8), linen);
     add(this.head, new Shape().ball(0x17131c, 0.022, { p: [0.06, 0.125, 0.158] }, 8).ball(0x17131c, 0.022, { p: [-0.06, 0.125, 0.158] }, 8), wax);
-    add(this.head, new Shape().add(lathe([[0.36, 0.13], [0.345, 0.155], [0.2, 0.21], [0.165, 0.25], [0.15, 0.36], [0.1, 0.42], [0, 0.43]], 24), IRON, { r: [0.12, 0, -0.05] }).ring(TIN, 0.352, 0.014, { p: [0, 0.142, 0], r: [Math.PI / 2 + 0.12, -0.05, 0] }).box(IRON_LIT, 0.1, 0.09, 0.012, { p: [0.09, 0.31, 0.12], r: [-0.12, 0.55, 0.2] }), iron);
+    this.brim = add(this.head, new Shape().add(lathe([[0.36, 0.13], [0.345, 0.155], [0.2, 0.21], [0.165, 0.25], [0.15, 0.36], [0.1, 0.42], [0, 0.43]], 24), IRON, { r: [0.12, 0, -0.05] }).ring(TIN, 0.352, 0.014, { p: [0, 0.142, 0], r: [Math.PI / 2 + 0.12, -0.05, 0] }).box(IRON_LIT, 0.1, 0.09, 0.012, { p: [0.09, 0.31, 0.12], r: [-0.12, 0.55, 0.2] }), iron);
     this.head.position.set(0, 1.78, 0.07); this.body.add(this.head);
     // The skirt of the coat goes round his knees, so it is cut finer than the rest, and its pattern is pinned to the cloth.
     const cut: [number, number][] = []; for (let i = 0; i <= 16; i++) cut.push([FLARE((i / 16) * 0.63), (i / 16) * -0.63]); for (let i = 0; i <= 8; i++) cut.push([FLARE(0.63 - (i / 8) * 0.33) - 0.012, -0.635 + (i / 8) * 0.33]);
@@ -165,13 +167,16 @@ export class KeeperView extends Figure {
     const arm: LimbLook = { r0: 0.115, r1: 0.075, bend: 0.82, pole: V(0, -0.55, -0.7), layer: () => LAYER.leather, colors: (t) => c.set(WAX).multiplyScalar(0.9 + 0.12 * Math.cos(t * 30)) }, leg: LimbLook = { r0: 0.13, tuck: 0.35, r1: 0.085, bend: 0.8, pole: V(0, 0.1, 0.95), layer: () => LAYER.linen, colors: (t) => c.set(0x3a3548).multiplyScalar(0.95 + 0.1 * Math.cos(t * 22)) };
     for (const [from, look] of [[V(0.31, 1.52, 0), arm], [V(-0.31, 1.52, 0), arm], [V(0.12, 0.9, 0), leg], [V(-0.12, 0.9, 0), leg]] as const) { const limb = new Limb(look, skin); this.root.add(limb.mesh); this.limbs.push({ limb, from, hand: look === arm }); }
     this.legs = [...this.limbs.flatMap((l) => (l.hand ? [] : l.limb.line)), ...this.shafts];
-    const cloth = craft({ rest: true, doubleSide: true }); this.mats.push(cloth); this.rag = new Ribbon(new Chain(9, 0.12, 0.2), 0.2, cloth, (t) => c.set(BONE).lerp(new THREE.Color(0xa89468), t), [LAYER.linen / 16, 1, 0, 1]); scene.add(this.rag.mesh);
+    const cloth = craft({ rest: true, doubleSide: true }); this.mats.push(cloth); this.hat.visible = false; this.hat.userData.his = true; scene.add(this.hat); this.rag = new Ribbon(new Chain(9, 0.12, 0.2), 0.2, cloth, (t) => c.set(BONE).lerp(new THREE.Color(0xa89468), t), [LAYER.linen / 16, 1, 0, 1]); scene.add(this.rag.mesh);
   }
+  /** His hat, once there is nobody under it. */ readonly hat = new THREE.Group(); private brim!: THREE.Mesh; private free: Loose | null = null;
+  /** The pole somewhere else than in his hand, and whether he is there at all. */
+  left(pole: Loose | null, gone: boolean) { this.free = pole; if (gone === this.hat.visible) return; this.hat.visible = gone; if (gone) this.hat.add(this.brim); else this.head.add(this.brim); for (const o of this.root.children) if (o !== this.pole) o.visible = !gone; this.rag.mesh.visible = !gone; this.fade(gone); }
   update(k: number, dt: number, time: number) {
     this.blend(k, dt); const p = this.p, hip = 0.95, b = this.body, sy = 1 + p.sq, jl = lerp(this.me.joltL, this.me.joltL * 0.8, k), jt = lerp(this.me.joltT, this.me.joltT * 0.8, k);
     b.rotation.set(p.lean + jl * 0.6, p.twist + jt, p.tip + jt * 0.4); b.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy)); this.b.set(0, hip, 0).applyEuler(b.rotation); b.position.set(p.px - this.b.x, p.py + hip - this.b.y, p.pz - this.b.z);
     this.head.rotation.set(p.hx - p.lean * 0.55 + jl * 0.7, p.hy - p.twist * 0.55, -p.tip * 0.4 - jt * 0.5); this.head.position.z = 0.07 + Math.max(0, p.lean) * 0.05;
-    this.hold(this.pole); this.gloves[1]!.position.copy(this.hand);
+    this.hold(this.pole); this.gloves[1]!.position.copy(this.hand); const q = this.free; if (q) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), x = q.x - this.x, z = q.z - this.z, a = q.az - this.yaw; this.pole.position.set(c * x - s * z, q.y, s * x + c * z); this.pole.quaternion.setFromAxisAngle(this.a.set(Math.cos(a), 0, -Math.sin(a)), q.tilt); }
     const free = this.gloves[0]!.position.set(p.px + Math.sin(p.la) * p.lr, p.py + p.ly, p.pz + Math.cos(p.la) * p.lr); free.lerp(this.a.copy(this.hand).addScaledVector(this.dir, -0.34), clamp(p.two, 0, 1));
     this.boots.forEach((o, i) => { o.position.copy(this.foot[i]!); o.rotation.y = this.footYaw[i]!; o.rotation.x = clamp(this.foot[i]!.y * 2.2, 0, 0.5); });
     b.updateMatrix(); this.limbs.forEach((l, i) => {

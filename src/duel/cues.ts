@@ -1,5 +1,6 @@
 import type { Cut } from '../audio/recordings';
 import type { Ruling } from './duel';
+import type { Moment } from './ending';
 import type { SpellId } from '../data/spells';
 import type { Answer, Name } from './keeper';
 import type { Swing } from './wick';
@@ -180,6 +181,20 @@ export const CRATER: Cue[] = [
   { f: 0, stage: 'burst', kind: 'dust', n: 22, size: 1.9, speed: 6.4, spot: 'under' }, { f: 2, stage: 'burst', kind: 'dust', n: 16, size: 2.3, speed: 3.4, spot: 'under' }, { f: 6, stage: 'burst', kind: 'dust', n: 12, size: 2.0, speed: 1.4, spot: 'under' }, { f: 0, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 7, frames: 40 },
   { f: 0, stage: 'burst', kind: 'chips', n: 34, of: 'stone', speed: 8, spot: 'under' }, { f: 0, stage: 'burst', kind: 'shove', power: 2.6 }, { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'iron', size: 5.6, frames: 520, spot: 'under' },
 ];
+/** The ending. Struck aside for the last time: everything he had gathered, let go at once. */
+export const LAST: Partial<Record<Moment, Cue[]>> = {
+  fell: [{ f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.6, frames: 3, power: 12 }, { f: 1, stage: 'burst', kind: 'sparks', n: 40, speed: 11, tint: 'gold', wide: 0.9 }, { f: 1, stage: 'burst', kind: 'embers', n: 30, tint: 'gold' }, { f: 1, stage: 'burst', kind: 'dust', n: 10, size: 0.9, speed: 2.4, spot: 'under' }, { f: 0, stage: 'burst', kind: 'shove', power: 1.8 }],
+  break: [
+    { f: 0, stage: 'contact', kind: 'flash', tint: 'gold', size: 0.95, frames: 3, power: 13 }, { f: 0, stage: 'contact', kind: 'light', tint: 'gold', power: 3, frames: 26 }, ...[1, 5, 11].map((f, i): Cue => ({ f, stage: 'burst', kind: 'ring', look: 'bell', tint: i === 1 ? 'wax' : 'gold', size: 2.2 + i * 1.6, frames: 22 + i * 6 })), { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 13, frames: 54 },
+    { f: 0, stage: 'burst', kind: 'sparks', n: 90, speed: 17, tint: 'gold', wide: 1.1 }, { f: 3, stage: 'burst', kind: 'sparks', n: 50, speed: 11, tint: 'wax', wide: 1.4 }, { f: 2, stage: 'burst', kind: 'embers', n: 60, tint: 'gold' }, { f: 0, stage: 'burst', kind: 'dust', n: 20, size: 1.7, speed: 7, spot: 'under' }, { f: 4, stage: 'burst', kind: 'dust', n: 14, size: 2, speed: 3.6, spot: 'under' }, { f: 0, stage: 'burst', kind: 'chips', n: 30, of: 'stone', speed: 8, spot: 'under' }, { f: 0, stage: 'burst', kind: 'shove', power: 3 }, { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'iron', size: 4.6, frames: 9000, spot: 'under' },
+  ],
+  stuck: [{ f: 0, stage: 'burst', kind: 'chips', n: 22, of: 'stone', speed: 5.5, spot: 'under' }, { f: 0, stage: 'burst', kind: 'dust', n: 12, size: 0.9, speed: 3, spot: 'under' }, { f: 1, stage: 'burst', kind: 'ring', look: 'dust', tint: 'dull', size: 4, frames: 30 }, { f: 1, stage: 'scar', kind: 'mark', look: 'crack', tint: 'iron', size: 2.2, frames: 9000, spot: 'under' }, { f: 0, stage: 'burst', kind: 'shove', power: 1.2 }],
+  knees: [{ f: 0, stage: 'burst', kind: 'dust', n: 9, size: 0.8, speed: 1.6, spot: 'under' }],
+  bell: [{ f: 0, stage: 'contact', kind: 'light', tint: 'wax', power: 2, frames: 40 }, { f: 0, stage: 'burst', kind: 'embers', n: 26, tint: 'gold' }, { f: 0, stage: 'burst', kind: 'shove', power: 1.3 }],
+  gone: [{ f: 0, stage: 'contact', kind: 'light', tint: 'wax', power: 2.2, frames: 70 }, ...[0, 6, 12, 20, 30].map((f): Cue => ({ f, stage: 'burst', kind: 'embers', n: 30, tint: f % 12 ? 'wax' : 'gold' })), { f: 0, stage: 'burst', kind: 'dust', n: 12, size: 0.9, speed: 0.9, spot: 'under' }],
+  light: [{ f: 0, stage: 'burst', kind: 'sparks', n: 12, speed: 2.6, tint: 'gold', wide: 1.5 }],
+  knock: [{ f: 0, stage: 'burst', kind: 'dust', n: 4, size: 0.3, speed: 0.8, spot: 'under' }],
+};
 export const LANDED: Cue[] = [{ f: 0, stage: 'burst', kind: 'dust', n: 4, size: 0.34, speed: 1.2, spot: 'feet' }];
 /** Feet. */
 export const DODGE: Cue[] = [{ f: 1, stage: 'burst', kind: 'dust', n: 4, size: 0.34, speed: 1.1, spot: 'feet' }, { f: 1, stage: 'burst', kind: 'shove', power: 0.25 }];

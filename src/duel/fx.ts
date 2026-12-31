@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { lerp, TAU, type V3 } from '../core/math';
 import { air } from './air';
 import type { KeeperView, WickView } from './bodies';
-import { ATTACK, CAST, CRATER, CRIT, DODGE, DUST, eased, FLOOR, FULL, grow, GULP, HOP, LAND, LANDED, LEAP, LOOSE, MEET, POP, QUAKE, SCRAPE, sheet, SHATTER, SINGE, SPELL, SWINGS, THAW, TINTS, TREAD, WAXED, WHIFF, type Cue, type Spot, type Tint } from './cues';
+import { ATTACK, CAST, CRATER, CRIT, DODGE, DUST, eased, FLOOR, FULL, grow, GULP, HOP, LAND, LAST, LANDED, LEAP, LOOSE, MEET, POP, QUAKE, SCRAPE, sheet, SHATTER, SINGE, SPELL, SWINGS, THAW, TINTS, TREAD, WAXED, WHIFF, type Cue, type Spot, type Tint } from './cues';
 import { parried, type Duel, type DuelEvent, type Keeper, type Wick } from './duel';
 import { Chips, FINE, Flashes, kit, Lights, Marks, Ribbon, Rings, Smoke, Sparks, WAVE } from './fxkit';
 import { KEEPER, ringAt } from './keeper';
@@ -66,6 +66,12 @@ export class Fx {
       case 'floor': { const l = FLOOR[e.attack] ?? MEET.floor; this.floorT = this.duel.t; this.cue(this.duel.t - this.met < 12 ? l.filter((c) => c.stage !== 'contact') : l, this.stage(1, { ...e.at, y: 0.05 })); return; }
       case 'ring': this.rings.ring(this.duel.t, V(e.at.x, 0.03, e.at.z), V(0, 1, 0), 9.5, WAVE, 'wave', 'void'); return;
       case 'crater': this.cue(CRATER, { ...this.stage(1, { ...e.at, y: 0.05 }), dir: V(0, 1, 0) }); return;
+      case 'end': {
+        const t = this.duel.t, a = e.at; if (LAST[e.what]) this.cue(LAST[e.what]!, { ...this.stage(0, { ...a, y: e.what === 'fell' ? 1.2 : e.what === 'gone' ? 0.8 : Math.max(a.y, 0.05) }), dir: V(0, 1, 0), big: 1 });
+        // His bell goes out across the whole floor, and further each time. Then the last of what he drew in comes to him.
+        if (e.what === 'bell') for (let i = 0; i < e.n; i++) this.rings.ring(t + i * 14, V(a.x, 0.04, a.z), V(0, 1, 0), 9.6, 84 + e.n * 18, 'toll', i % 2 ? 'wax' : 'gold');
+        if (e.what === 'gather') for (let i = 0; i < 26; i++) { const g = rnd(6.283), r = rnd(6.5, 3), n = rnd(44, 28), p = V(a.x + Math.sin(g) * r, rnd(2.6, 0.2), a.z + Math.cos(g) * r); this.sparks.ember(t + rnd(6), p, V(a.x - p.x, 2.3 - p.y, a.z - p.z).multiplyScalar(60 / n), n, rnd(0.014, 0.007), i % 3 ? 'iron' : 'gold'); } return;
+      }
       case 'scrape': { const s = this.stage(1, { ...e.at }); s.dir.y = 0; this.cue(SCRAPE[e.hard ? 'hard' : 'soft'], s); return; }
       case 'leap': this.cue(LEAP, { ...this.stage(1, { x: k.x, y: 0, z: k.z }), dir: V(0, 1, 0) }); return;
       case 'jump': case 'land': this.cue(e.type === 'jump' ? HOP : LANDED, { ...this.stage(0, { x: w.x, y: 0, z: w.z }), dir: V(0, 1, 0) }); return;
