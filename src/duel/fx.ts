@@ -64,7 +64,7 @@ export class Fx {
       }
       // The same blow, going on into the floor a moment after it met him: dust and stone, but one bright shape is enough.
       case 'floor': { const l = FLOOR[e.attack] ?? MEET.floor; this.floorT = this.duel.t; this.cue(this.duel.t - this.met < 12 ? l.filter((c) => c.stage !== 'contact') : l, this.stage(1, { ...e.at, y: 0.05 })); return; }
-      case 'ring': this.rings.ring(this.duel.t, V(e.at.x, 0.03, e.at.z), V(0, 1, 0), 9.5, WAVE, 'wave', 'void'); return;
+      case 'ring': this.rings.ring(this.duel.t, V(e.at.x, 0.03, e.at.z), V(0, 1, 0), 9.5, WAVE, 'wave', 'leaf'); return;
       case 'crater': this.cue(CRATER, { ...this.stage(1, { ...e.at, y: 0.05 }), dir: V(0, 1, 0) }); return;
       case 'end': {
         const t = this.duel.t, a = e.at; if (LAST[e.what]) this.cue(LAST[e.what]!, { ...this.stage(0, { ...a, y: e.what === 'fell' ? 1.2 : e.what === 'gone' ? 0.8 : Math.max(a.y, 0.05) }), dir: V(0, 1, 0), big: 1 });

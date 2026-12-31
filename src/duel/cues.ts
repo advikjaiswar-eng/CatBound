@@ -16,6 +16,8 @@ export const TINTS = {
   gold: { hot: [1, 0.68, 0.3], deep: [0.62, 0.23, 0.045], lamp: [1, 0.47, 0.13] }, iron: { hot: [0.55, 0.82, 1.18], deep: [0.052, 0.088, 0.165], lamp: [0.42, 0.68, 1.1] }, wax: { hot: [1, 0.95, 0.78], deep: [0.46, 0.41, 0.3], lamp: [1, 0.86, 0.6] },
   red: { hot: [0.82, 0.03, 0.02], deep: [0.2, 0.005, 0.007], lamp: [1.1, 0.07, 0.03] }, dull: { hot: [0.55, 0.57, 0.62], deep: [0.16, 0.165, 0.18], lamp: [0.5, 0.52, 0.56] }, void: { hot: [0.4, 0.17, 0.62], deep: [0.012, 0.004, 0.024], lamp: [0.3, 0.1, 0.55] },
   mint: { hot: [0.5, 1, 0.72], deep: [0.07, 0.2, 0.14], lamp: [0.42, 0.95, 0.66] }, rose: { hot: [1, 0.55, 0.66], deep: [0.4, 0.13, 0.2], lamp: [1, 0.55, 0.62] },
+  // Only ever in his warnings: jump this, dodge this.
+  leaf: { hot: [0.5, 1.2, 0.08], deep: [0.012, 0.022, 0.004], lamp: [0.5, 1.1, 0.1] }, plum: { hot: [1.3, 0.16, 0.85], deep: [0.024, 0.004, 0.018], lamp: [1.1, 0.15, 0.8] },
 } as const;
 export type Tint = keyof typeof TINTS;
 export type MarkLook = 'slash' | 'crack' | 'scorch' | 'wax' | 'wet';
@@ -46,9 +48,10 @@ export const TELL = 16;
 export const TELL_NEXT = 10;
 /**
  * A warning says which answer it wants, by colour and by sound, and it is the same recording every time so it can be learned.
- * Cold light and a small high chime: parry it. Violet-black and scraped steel: it is low, jump. Violet-black and one deep drum: get out from under it.
+ * Blue and a small high chime: parry it. Green and scraped steel: it is low, jump. Pink and one deep drum: get out from under it.
+ * The colour is on his weapon long before this, and a ring closes on Wick: see warn.ts.
  */
-const SAY = { parry: ['iron', 'chime', 3, 0.55], jump: ['void', 'steel', 1, 0.6], dodge: ['void', 'drum', 2, 0.85] } as const satisfies Record<Answer, readonly [Tint, Cut, number, number]>;
+const SAY = { parry: ['iron', 'chime', 3, 0.55], jump: ['leaf', 'steel', 1, 0.6], dodge: ['plum', 'drum', 2, 0.85] } as const satisfies Record<Answer, readonly [Tint, Cut, number, number]>;
 const tell = (hit: number, next = false, answer: Answer = 'parry'): Cue[] => { const f = hit - (next ? TELL_NEXT : TELL), [tint, cut, take, gain] = SAY[answer]; return [{ f, stage: 'tell', kind: 'glint', tint, size: answer === 'parry' ? (next ? 0.62 : 0.8) : 1.15 }, { f, stage: 'tell', kind: 'sound', cut, take, gain: gain * (next ? 0.73 : 1) }]; };
 /** Knock and False Knock share this to the letter, or the false one would give itself away. */
 const RISE: Cue[] = [{ f: 2, stage: 'gather', kind: 'pull', till: 26, k: 1, motes: 38 }, { f: 4, stage: 'gather', kind: 'dust', n: 6, size: 0.5, speed: -1.1, spot: 'feet' }];

@@ -1,3 +1,4 @@
+import { shown } from './warn';
 import { angleDelta, approachAngle, clamp, smooth, v3, yawOf } from '../core/math';
 import { Body } from './body';
 import { Director, type Mood } from './director';
@@ -64,6 +65,8 @@ export class Keeper extends Body {
 
   /** The next of his blows, for whoever needs to know when: the frame it lands on, or null. */
   get coming(): Blow | null { return this.state === 'attack' ? this.attack.blows[this.landed] ?? null : null; }
+  /** The same, unless he has already made up his mind to do something else first. */
+  get telling(): Blow | null { return this.leave >= 0 ? null : this.coming; }
   get due(): number | null { return this.coming?.f ?? null; }
 
   /** His pose on a frame of this move, eased out of the one before. The pole goes over his head, never through whoever is in front. */
@@ -81,7 +84,7 @@ export class Keeper extends Body {
     this.f++; if (this.stop > 0) { this.stop--; this.lag++; } else if (this.lag > 0) this.lag--;
     const due = this.due; if (due !== null) this.lag = Math.min(this.lag, Math.max(0, due - this.f - 2));
     // Enough is enough. He drops what he was doing, but never once he has shown you it is coming.
-    if (this.fed(far) && w.state !== 'dead' && (this.state === 'stalk' || (this.state === 'attack' && !this.open && due !== null && due - this.f > 17 * this.tempo))) this.answer(d, this.state === 'attack');
+    if (this.fed(far) && w.state !== 'dead' && (this.state === 'stalk' || (this.state === 'attack' && !this.open && due !== null && due - this.f > shown(this.coming!.answer)))) this.answer(d, this.state === 'attack');
     if (this.state === 'attack' && this.leave >= 0 && this.f >= this.leave) this.goOn(d, far);
     if (this.state === 'stalk') [mx, mz] = this.quiet(d, w, to, far);
     else if (this.state === 'attack') {

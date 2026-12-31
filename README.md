@@ -88,6 +88,10 @@ and sounds are cut by `tools/sound/cut.py`. The score is written in `tools/sound
 
 ## Combat rebuild: the test room
 
+**His warnings** (`src/duel/warn.ts`). As he winds up, his weapon and the floor under him take the colour of the answer: blue is parry, green is jump, pink is dodge. A ring then closes on Wick, always at the same speed, and reaches his feet when it is time to press. It is a plain line to parry, toothed to jump and dashed to dodge, so it does not depend on colour, and each answer keeps its own sound. False Knock looks like a Knock until its ring comes. Nothing here changes when a blow lands. The menu can leave out the words, or the ring as well.
+
+**The fight's music** (`src/duel/battle.ts`, `tools/sound/battle.py`). Four layers of one 38-second loop: drums and low strings, brass, the tune, and bells with a fast line on top. The first two play from the start, the tune joins at 80% of his health, and the last when he is under 35% or Wick is under 30. It stops for the entrance, the rescue in the first meeting, his death and a loss.
+
 The new combat lives in `src/duel/` and on its own page, `combat.html`. The story game does not use it yet. `src/duel/tale.ts` plays the first meeting from chapter 1 on top of the fight; the menu can switch it off. `src/duel/entrance.ts` is the filmed entrance in front of either fight: fifteen seconds, any button skips it, and `duel.begin(true)` plays it. It needs only a `Duel`, so it can move into the story game with the fight. `src/duel/ending.ts` is how he dies, from chapters 9 and 10: a last blow to parry or let come, his bell to ring three times, one moth to let him go with and to fly, and a knock to finish. `src/duel/dirge.ts` plays its music, which `python3 tools/sound/dirge.py src/duel/music` renders (needs numpy, scipy, ffmpeg and the two libraries in SOUND-CREDITS.md). It plays when the rematch is won, never in the first meeting; retry skips it. The menu's "Test: see the ending" button (`finale` in `main.ts`) is temporary.
 
 - `npm run dev`, then open `/combat.html`. `npm run build:room` makes one file, `dist-room/combat.html`.

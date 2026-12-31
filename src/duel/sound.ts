@@ -1,6 +1,7 @@
 import { Recordings, type Cut } from '../audio/recordings';
 import type { V3 } from '../core/math';
 import type { WeaponId } from '../data/weapons';
+import { Battle } from './battle';
 import { Dirge } from './dirge';
 import type { Duel, DuelEvent } from './duel';
 import type { Moment } from './ending';
@@ -16,21 +17,24 @@ const WIND: Record<Name, Noise[]> = {
 
 /** Every sound is one of the game's own recordings. A sharp parry is three at once: the edge, the weight, and the ring after. */
 export class Sound {
-  private ctx: AudioContext | null = null; private r: Recordings | null = null; dirge: Dirge | null = null; private master!: GainNode; volume = 0.8; private scraped = -99;
+  private ctx: AudioContext | null = null; private r: Recordings | null = null; dirge: Dirge | null = null; battle: Battle | null = null; private master!: GainNode; private band!: GainNode; volume = 0.8; private song = 0.8; private scraped = -99;
   constructor(private readonly duel: Duel) {}
   /** Browsers only allow sound after a press. */
   wake() {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
-    try { const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), comp = c.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.master.gain.value = this.volume * 1.7; this.master.connect(comp).connect(c.destination); this.r = new Recordings(c, this.master); this.dirge = new Dirge(c, this.master); } catch { this.ctx = null; }
+    try { const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), comp = c.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.master.gain.value = this.volume * 1.7; this.master.connect(comp).connect(c.destination); this.r = new Recordings(c, this.master); this.band = c.createGain(); this.band.gain.value = this.song * 1.25; this.band.connect(this.master); this.dirge = new Dirge(c, this.band); this.battle = new Battle(c, this.band); } catch { this.ctx = null; }
   }
   level(v: number) { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v * 1.7, this.ctx.currentTime, 0.02); }
+  /** The music, against everything else. */
+  music(v: number) { this.song = v; if (this.ctx) this.band.gain.setTargetAtTime(v * 1.25, this.ctx.currentTime, 0.02); }
+  /** After every frame of the fight. */ tick() { this.battle?.tick(this.duel); }
   sleep(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
   listen(p: V3, f: V3) { this.r?.listen(p, f); }
   /** Milliseconds between asking for a sound and it leaving the machine, as far as the browser knows. */
   get late() { return this.ctx ? Math.round((this.ctx.baseLatency + (this.ctx.outputLatency || 0)) * 1000) : null; }
 
   /** A sound that belongs to an effect: always the same recording, so it can be learned. */
-  cue(cut: Cut, take: number, gain: number, who: 0 | 1) { const b = who ? this.duel.keeper : this.duel.wick; this.r?.play(cut, { rank: who ? 'danger' : 'step', gain, take, at: { x: b.x, y: 1.8, z: b.z }, size: 8 }); }
+  cue(cut: Cut, take: number, gain: number, who: 0 | 1) { const b = who ? this.duel.keeper : this.duel.wick; if (who) this.battle?.duck(); this.r?.play(cut, { rank: who ? 'danger' : 'step', gain, take, at: { x: b.x, y: 1.8, z: b.z }, size: 8 }); }
 
   /** For the tapping test: plays a beat `secs` from now, and says when that will be on the page's own clock. */
   beat(secs: number, first: boolean) { const c = this.ctx; if (!c || !this.r) return null; this.r.play('lid', { rank: 'deflect', gain: first ? 0.9 : 0.6, rate: 1.4, take: 2, in: secs }); return performance.now() + secs * 1000; }
@@ -128,7 +132,7 @@ export class Sound {
       case 'trick': r.play(e.trick === 'veil' ? 'cloth' : e.trick === 'lift' ? 'swing' : 'rustle', { rank: 'voice', gain: 0.65, at: e.at }); r.play('lint', { rank: 'voice', gain: 0.6, in: 0.04, at: e.at }); return;
       case 'decoy': r.play('cloth', { rank: 'step', gain: 0.6, at: e.at }); r.play('lint', { rank: 'step', gain: 0.5, in: 0.05, at: e.at }); return;
       case 'fail': r.play('lid', { rank: 'step', gain: 0.25, rate: 1.9 }); return;
-      case 'begin': r.purr(false); this.dirge?.hush(); return;
+      case 'begin': r.purr(false); this.dirge?.hush(); this.battle?.begin(); return;
       // Said without words: a breath from him, a flutter from her.
       case 'say': if (e.who === 'him') { r.play('heave', { rank: 'voice', gain: 0.7, rate: 0.55, ...near }); r.play('strap', { rank: 'voice', gain: 0.4, rate: 0.6, in: 0.3, ...near }); } else r.play('rustle', { rank: 'voice', gain: 0.5, rate: 1.3 }); return;
       case 'hush': r.play('gust', { rank: 'ambience', gain: 0.35, rate: 0.6 }); r.play('chime', { rank: 'ambience', gain: 0.16, rate: 0.5, take: 1, in: 1 }); return;
