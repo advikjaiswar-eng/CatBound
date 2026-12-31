@@ -28,6 +28,7 @@ export class Sound {
   /** The music, against everything else. */
   music(v: number) { this.song = v; if (this.ctx) this.band.gain.setTargetAtTime(v * 1.25, this.ctx.currentTime, 0.02); }
   /** After every frame of the fight. */ tick() { this.battle?.tick(this.duel); }
+  close() { void this.ctx?.close(); this.ctx = null; }
   sleep(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
   listen(p: V3, f: V3) { this.r?.listen(p, f); }
   /** Milliseconds between asking for a sound and it leaving the machine, as far as the browser knows. */

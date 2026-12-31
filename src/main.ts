@@ -144,13 +144,13 @@ async function boot() {
     playing = input.playing = true; menu.close(); L.hud.setVisible(!intro && !arrival.on); input.clear(); audio.unlock(); input.grab(); canvas.focus({ preventScroll: true });
     if (intro) { if (L.story) arrival.begin(L.story.s, { short: false, lead: 1.1, walk: false, film: L.story.step.do === 'film' }); else { intro = false; L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); arriveBanner(); } }
   };
-  const pause = () => { if (!playing || travelling) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
+  const pause = () => { if (!playing || travelling || leaving) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
   const openLoadout = () => { if (travelling || L.story?.scene) return; if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
   input.onLoadout = openLoadout;
   menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; writeSave(save); };
   input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
   input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); resize(); L.hud.device = input.device; L.hud.refreshKeys(); };
-  input.onFirstGesture = () => { audio.unlock(); menu.wake(); };
+  input.onFirstGesture = () => { if (!away) audio.unlock(); menu.wake(); };
   menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
   menu.onReset = () => { const f = freshSave(); save.progress = f.progress; save.story = f.story; writeSave(save); location.reload(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -164,6 +164,17 @@ async function boot() {
   connect();
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** The Snuffer. The combat test's own fight, laid over this page while everything here stands still. */
+  let away: Awaited<ReturnType<typeof import('./duel/mount').mount>> | null = null, leaving = false;
+  const fight = async (film: boolean) => {
+    if (away || leaving) return null; leaving = true; playing = input.playing = false; input.clear(); menu.close(); L.hud.setVisible(false); curtain.classList.add('on');
+    try {
+      const [{ mount }] = await Promise.all([import('./duel/mount'), wait(720)]); audio.away(true); const s = save.settings, touch = input.device === 'touch';
+      return await new Promise<'won' | 'left'>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film,
+        done: (how, arm) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } writeSave(save); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done(how); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
+    } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
+  };
+  menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
     if (travelling) return;
@@ -239,7 +250,7 @@ async function boot() {
   let shown: unknown = null;
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
-    if (travelling) { if (!manual) requestAnimationFrame(frame); return; }
+    if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
     const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L;
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
@@ -338,7 +349,7 @@ async function boot() {
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
     for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
-    Object.defineProperty(wb, 'travelling', { get: () => travelling }); Object.assign(window, { wb });
+    Object.defineProperty(wb, 'travelling', { get: () => travelling }); Object.defineProperty(wb, 'duel', { get: () => away?.lab.lab ?? null }); Object.assign(wb, { fight }); Object.assign(window, { wb });
   }
   last = performance.now();
   requestAnimationFrame(frame);

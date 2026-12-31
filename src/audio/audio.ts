@@ -66,6 +66,9 @@ export class Audio {
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
+  /** Something else has the speakers for a while. */
+  away(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
+
   applyVolumes() {
     if (!this.ctx) return;
     const s = this.settings(), t = this.ctx.currentTime;
