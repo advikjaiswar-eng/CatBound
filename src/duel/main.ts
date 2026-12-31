@@ -14,7 +14,7 @@ import { gauge, words, type Reading, type Rig } from './gauge';
 import { BINDS, Hands, mend, nameOf, type Binds, type Job } from './hands';
 import { ALL, MOVES, type Name } from './keeper';
 import { Lens, TIERS, type Quality } from './lens';
-import { Panel } from './panel';
+import { Panel, WAITS, type Waits } from './panel';
 import { POWER_IDS, POWERS, TRICK_IDS, TRICKS } from './powers';
 import { Props } from './props';
 import { ARMS } from './arms';
@@ -22,8 +22,8 @@ import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { calibrate, controls } from './settings';
 import { Sound } from './sound';
 
-const KEEP = 'whiskerbound-room', settings = { volume: 0.8, sens: 1, shake: 1, speed: 1, practice: false, shapes: false, calm: false, quality: 'medium' as Quality, only: '' as '' | Name, offset: 0, arm: 'sword' as WeaponId, /** Which list of controls was saved. */ version: 2, binds: structuredClone(BINDS) as Binds };
-try { const old = JSON.parse(localStorage.getItem(KEEP) ?? 'null') as Partial<typeof settings> | null; if (old) { const version = old.version ?? 1; Object.assign(settings, old, { version: 2, binds: mend(old.binds, version) }); } } catch { /* nothing saved, or not allowed to */ }
+const KEEP = 'whiskerbound-room', settings = { volume: 0.8, sens: 1, shake: 1, speed: 1, practice: false, shapes: false, calm: false, quality: 'medium' as Quality, only: '' as '' | Name, offset: 0, arm: 'sword' as WeaponId, ability: 'purr' as Waits, /** Which list of controls was saved. */ version: 3, binds: structuredClone(BINDS) as Binds };
+try { const old = JSON.parse(localStorage.getItem(KEEP) ?? 'null') as Partial<typeof settings> | null; if (old) { const version = old.version ?? 1; Object.assign(settings, old, { version: 3, binds: mend(old.binds, version) }); } } catch { /* nothing saved, or not allowed to */ }
 if (!WEAPON_IDS.includes(settings.arm)) settings.arm = 'sword';
 if (settings.only && !(settings.only in MOVES)) settings.only = ''; settings.offset = Math.max(-60, Math.min(60, Number(settings.offset) || 0));
 
@@ -56,7 +56,8 @@ async function boot() {
   const beat = new Beat(step), hands = new Hands(canvas, beat); let paused = true, time = 0, last = 0;
   const begin = () => { duel.begin(); view.wick.tick(true); view.keeper.tick(true); beat.clear(); hear(); eye.snap(duel); };
   const again = () => { if (panel.ready) begin(); };
-  hands.onRetry = () => { if (duel.ended >= 0) again(); else begin(); }; hands.onLock = () => { duel.wick.lock = !duel.wick.lock; panel.hint(duel.wick.lock ? 'Locked on' : 'Lock off. The mouse or right stick turns the view', 2.5); };
+  hands.onRetry = () => { if (duel.ended >= 0) again(); else begin(); }; const choose = (a: Waits) => { panel.chosen = settings.ability = a; hands.chosen = a; }; choose(WAITS.includes(settings.ability) ? settings.ability : 'purr'); hands.onPick = (by) => { choose(WAITS[(WAITS.indexOf(settings.ability) + by + WAITS.length) % WAITS.length]!); save(); };
+  hands.onLock = () => { duel.wick.lock = !duel.wick.lock; panel.hint(duel.wick.lock ? 'Locked on' : 'Lock off. The mouse or right stick turns the view', 2.5); };
   // The press that ends a fight must not begin the next one.
   hands.onAny = () => { sound.wake(); if (duel.ended > (duel.result === 'won' ? 130 : 60)) again(); };
   hud.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.end button')) { again(); hands.grab(); } });
@@ -65,10 +66,10 @@ async function boot() {
   const apply = () => { sound.level(settings.volume); hands.sens = settings.sens; eye.shakeScale = settings.shake; beat.speed = settings.speed; beat.lead = settings.offset; duel.grace = beat.grace; hands.bind(settings.binds); panel.retry = { keys: nameOf(settings.binds.retry[0]!), pad: nameOf(settings.binds.retry[2]!) }; panel.timing = settings.practice; fx.show = settings.shapes; fx.reduced = yard.candles.reduced = settings.calm; if (lens.quality !== settings.quality) { scale = 1; resize(); } duel.keeper.only = settings.only || null; panel.keys(settings.binds); duel.wick.arm = ARMS[settings.arm]; save(); };
   const page = (first: boolean) => {
     const touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches, range = (id: string, n: string, lo: number, hi: number, st: number) => `<label>${n}<input type="range" data-k="${id}" min="${lo}" max="${hi}" step="${st}" value="${settings[id as 'volume']}"></label>`, tick = (id: string, n: string) => `<label class="tick"><input type="checkbox" data-k="${id}" ${settings[id as 'practice'] ? 'checked' : ''}>${n}</label>`;
-    const key = (n: string, jobs: Job[]) => `<div>${n}<span>${jobs.flatMap((j) => settings.binds[j].slice(0, jobs.length > 1 ? 1 : 2)).filter(Boolean).map((c) => `<kbd>${nameOf(c)}</kbd>`).join('')} or <kbd>${jobs.length > 1 ? 'Left stick' : nameOf(settings.binds[jobs[0]!][2]!)}</kbd></span></div>`;
+    const key = (n: string, jobs: Job[]) => `<div>${n}<span>${jobs.flatMap((j) => settings.binds[j].slice(0, jobs.length > 1 ? 1 : 2)).filter(Boolean).map((c) => `<kbd>${nameOf(c)}</kbd>`).join('')} or <kbd>${jobs[0] === 'forward' ? 'Left stick' : nameOf(settings.binds[jobs[0]!][2]!)}</kbd></span></div>`;
     const pick = (p: 'only' | 'speed' | 'quality' | 'arm', n: string, l: [string | number, string][]) => `<div>${n}<div class="pick" data-p="${p}">${l.map(([v, t]) => `<button data-v="${v}" class="${settings[p] === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
     menu.innerHTML = `<div class="card"><h1>${first ? 'The Court of the First Lantern' : 'Paused'}</h1><p>${touch ? 'This room needs a keyboard and mouse, or a gamepad. It has no touch buttons yet.' : first ? 'Combat test. The Snuffer, first form: the Keeper. A cold glint and a chime means parry. Black with a steel scrape means jump. Black with a drum means dodge. Every weapon parries the same.' : 'The fight waits for you.'}</p>
-      <div class="keys">${key('Attack, three in a row', ['attack'])}${key('Heavy, hold to charge', ['heavy'])}${key('Parry', ['parry'])}${key('Drink, heals 40', ['drink'])}${key('Healing Purr', ['purr'])}${key('Wax mark, spends Sparks', ['mark'])}${key('Jump', ['jump'])}${key('Dodge', ['dodge'])}${key('Next weapon', ['swap'])}${key('Walk', ['forward', 'left', 'back', 'right'])}${key('Lock on, or let go', ['lock'])}${key('Start the fight over', ['retry'])}</div>
+      <div class="keys">${key('Attack, three in a row', ['attack'])}${key('Heavy, hold to charge', ['heavy'])}${key('Parry', ['parry'])}${key('Drink, heals 40', ['drink'])}${key('Healing Purr', ['purr'])}${key('Wax mark, spends Sparks', ['mark'])}${key('Jump', ['jump'])}${key('Dodge', ['dodge'])}${key('Next weapon', ['swap'])}${key('Pick ability', ['next', 'prev'])}${key('Use ability', ['use'])}${key('Walk', ['forward', 'left', 'back', 'right'])}${key('Lock on, or let go', ['lock'])}${key('Start the fight over', ['retry'])}</div>
       <details class="how"><summary>Spells, tricks and the wax mark</summary><ul>
         <li><b>Spells</b> cost mana, the green bar. Every cut that lands gives some back. ${POWER_IDS.map((id) => `<kbd>${nameOf(settings.binds[id][0]!)}</kbd> ${POWERS[id].name}`).join(', ')}. On a pad, hold LT and press a button.</li>
         <li><b>After a sharp parry</b>, for a third of a second: attack to strike back hard, dodge to slip behind him, jump to go over his head.</li>

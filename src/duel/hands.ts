@@ -3,10 +3,11 @@ import { WEAPON_IDS, WEAPONS } from '../data/weapons';
 import type { Act, Beat } from './duel';
 import { POWER_IDS, TRICK_IDS, TRICKS } from './powers';
 
-export type Job = Act | 'forward' | 'back' | 'left' | 'right' | 'lock' | 'retry' | 'pause';
+export type Job = Act | 'next' | 'prev' | 'use' | 'forward' | 'back' | 'left' | 'right' | 'lock' | 'retry' | 'pause';
 /** What each control is called on the page, in the order it is listed. */
 export const JOBS: [Job, string][] = [
   ['attack', 'Attack, three in a row'], ['heavy', 'Heavy attack, hold to charge'], ['parry', 'Parry, or hold and let go'], ['jump', 'Jump'], ['dodge', 'Dodge'], ['drink', 'Drink, heals 40'], ['mark', 'Wax mark, spends Sparks'],
+  ['next', 'Next ability'], ['prev', 'Ability before'], ['use', 'Use the chosen ability'],
   ...POWER_IDS.map((id): [Job, string] => [id, SPELLS[id].name]), ...TRICK_IDS.map((id): [Job, string] => [id, `Flicker: ${TRICKS[id].name}`]), ...WEAPON_IDS.map((id): [Job, string] => [id, { sword: 'Sword', claws: 'Claws', hammer: 'Hammer', staff: 'Staff' }[id] + `, "${WEAPONS[id].name}"`]), ['swap', 'Next weapon'],
   ['forward', 'Walk forward'], ['back', 'Walk back'], ['left', 'Walk left'], ['right', 'Walk right'], ['lock', 'Lock on, or let go'], ['retry', 'Start the fight over'], ['pause', 'Pause'],
 ];
@@ -18,15 +19,17 @@ export type Binds = Record<Job, string[]>;
 export const BINDS: Binds = {
   attack: ['Mouse0', 'KeyJ', 'Pad2'], heavy: ['KeyE', 'KeyO', 'Pad7'], parry: ['Mouse2', 'KeyF', 'Pad4'], jump: ['Space', 'KeyI', 'Pad0'], dodge: ['ShiftLeft', 'KeyL', 'Pad1'], drink: ['KeyC', 'KeyH', 'Pad3'], mark: ['KeyG', 'KeyU', 'Pad5'],
   purr: ['Digit1', '', 'Pad6+3'], flame: ['Digit2', '', 'Pad6+2'], frost: ['Digit3', '', 'Pad6+1'], thunder: ['Digit4', '', 'Pad6+0'], gale: ['Digit5', '', 'Pad6+4'], star: ['Digit6', '', 'Pad6+5'],
-  dazzle: ['KeyZ', '', 'Pad6+12'], veil: ['KeyX', '', 'Pad6+14'], lift: ['KeyV', '', 'Pad6+15'], sword: ['Digit7', '', 'Pad12'], claws: ['Digit8', '', 'Pad15'], hammer: ['Digit9', '', 'Pad13'], staff: ['Digit0', '', 'Pad14'], swap: ['Tab', 'WheelDown', 'Pad10'],
+  dazzle: ['KeyZ', '', 'Pad6+12'], veil: ['KeyX', '', 'Pad6+14'], lift: ['KeyV', '', 'Pad6+15'], sword: ['Digit7', '', 'Pad12'], claws: ['Digit8', '', 'Pad15'], hammer: ['Digit9', '', 'Pad13'], staff: ['Digit0', '', 'Pad14'], swap: ['Tab', '', 'Pad10'],
+  next: ['WheelDown', '', 'Pad6+11'], prev: ['WheelUp', '', 'Pad6+10'], use: ['Mouse1', 'KeyB', 'Pad6+7'],
   forward: ['KeyW', 'ArrowUp', ''], back: ['KeyS', 'ArrowDown', ''], left: ['KeyA', 'ArrowLeft', ''], right: ['KeyD', 'ArrowRight', ''],
-  lock: ['KeyQ', 'Mouse1', 'Pad11'], retry: ['KeyR', '', 'Pad8'], pause: ['KeyP', '', 'Pad9'],
+  lock: ['KeyQ', '', 'Pad11'], retry: ['KeyR', '', 'Pad8'], pause: ['KeyP', '', 'Pad9'],
 };
 /** Controls somebody saved before there were this many. Theirs stay theirs, and a new one never takes a key they are using. */
 export function mend(old: Partial<Record<Job, unknown>> | undefined, version: number): Binds {
   const out = structuredClone(BINDS); if (!old) return out; const mine = new Set<string>();
   for (const [j] of JOBS) { const l = old[j]; if (!Array.isArray(l)) continue; out[j] = [0, 1, 2].map((i) => (typeof l[i] === 'string' ? (l[i] as string) : '')); // The pad's cross used to walk, and Y used to start over.
-    if (version < 2 && ((WALK[j] && /^Pad1[2-5]$/.test(out[j][2]!)) || (j === 'retry' && out[j][2] === 'Pad3'))) out[j][2] = BINDS[j][2]!; for (const c of out[j]) if (c) mine.add(c); }
+    if (version < 2 && ((WALK[j] && /^Pad1[2-5]$/.test(out[j][2]!)) || (j === 'retry' && out[j][2] === 'Pad3'))) out[j][2] = BINDS[j][2]!; // The wheel used to change weapons, and pressing it used to lock on. It belongs to the abilities now.
+    if (version < 3 && (j === 'swap' || j === 'lock')) out[j] = out[j].map((c) => (c.startsWith('Wheel') || c === 'Mouse1' ? '' : c)); for (const c of out[j]) if (c) mine.add(c); }
   for (const [j] of JOBS) if (!Array.isArray(old[j])) out[j] = BINDS[j].map((c) => (mine.has(c) ? '' : c)); return out;
 }
 const PADS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Pad up', 'Pad down', 'Pad left', 'Pad right'], MICE = ['Left click', 'Middle click', 'Right click', 'Side button 1', 'Side button 2'];
@@ -36,7 +39,7 @@ const WALK: Partial<Record<Job, [number, number]>> = { forward: [0, 1], back: [0
 /** Keyboard, mouse and gamepad. Every press keeps the time it happened at, not the time a frame noticed it. */
 export class Hands {
   private readonly down = new Set<string>(); private readonly pad = new Set<number>(); private mixed = false; private jobs = new Map<string, Job>(); x = 0; z = 0; lookX = 0; lookY = 0; live = false; device: 'keys' | 'pad' = 'keys'; sens = 1;
-  onAny: () => void = () => {}; onPause: () => void = () => {}; onLock: () => void = () => {}; onRetry: () => void = () => {};
+  onAny: () => void = () => {}; onPause: () => void = () => {}; onLock: () => void = () => {}; onRetry: () => void = () => {}; /** Round the ring of abilities, one way or the other. */ onPick: (by: 1 | -1) => void = () => {}; /** The one that `use` uses. */ chosen: Act = 'purr';
   /** While somebody is choosing a new control, or tapping to a beat, every press goes here and nowhere else. */ catch: ((code: string, time: number) => void) | null = null;
   constructor(private readonly canvas: HTMLCanvasElement, private readonly beat: Beat) {
     this.bind(BINDS);
@@ -47,12 +50,12 @@ export class Hands {
     let eat = false; addEventListener('mousedown', (e) => { eat = false; if ((e.target as HTMLElement).closest?.('[data-free]')) return; if (caught(e, `Mouse${e.button}`)) eat = e.button === 0; }, true); addEventListener('click', (e) => { if (eat) { eat = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     canvas.addEventListener('mousedown', (e) => { if (!this.live) return; e.preventDefault(); this.device = 'keys'; this.grab(); this.down.add(`Mouse${e.button}`); this.do(this.jobs.get(`Mouse${e.button}`), e.timeStamp); }); addEventListener('mouseup', (e) => this.up(`Mouse${e.button}`, e.timeStamp));
     // One notch is one press, however many events the wheel sends for it.
-    let notch = 0; addEventListener('wheel', (e) => { const code = e.deltaY > 0 ? 'WheelDown' : 'WheelUp'; if (this.catch) { caught(e, code); return; } if (!this.live) return; e.preventDefault(); if (e.timeStamp - notch < 140) return; notch = e.timeStamp; this.do(this.jobs.get(code), e.timeStamp); }, { passive: false });
+    let notch = 0; addEventListener('wheel', (e) => { const code = e.deltaY > 0 ? 'WheelDown' : 'WheelUp'; if (this.catch) { caught(e, code); return; } if (!this.live) return; e.preventDefault(); if (e.timeStamp - notch < 90) return; notch = e.timeStamp; this.do(this.jobs.get(code), e.timeStamp); }, { passive: false });
     addEventListener('mousemove', (e) => { if (this.live && (document.pointerLockElement === canvas || e.buttons)) { this.lookX += e.movementX * 0.0024 * this.sens; this.lookY += e.movementY * 0.0018 * this.sens; } });
     addEventListener('contextmenu', (e) => e.preventDefault()); document.addEventListener('pointerlockchange', () => { if (this.live && this.had && document.pointerLockElement !== canvas) this.onPause(); this.had = document.pointerLockElement === canvas; });
   }
   bind(b: Binds) { this.jobs = new Map(Object.entries(b).flatMap(([j, l]) => l.filter(Boolean).map((c) => [c, j as Job]))); }
-  private do(j: Job | undefined, t: number) { if (!j) return; if (ACTS.has(j)) this.act(j as Act, t); else if (j === 'lock') this.onLock(); else if (j === 'retry') this.onRetry(); else if (j === 'pause') this.onPause(); }
+  private do(j: Job | undefined, t: number) { if (!j) return; if (ACTS.has(j)) this.act(j as Act, t); else if (j === 'next' || j === 'prev') this.onPick(j === 'next' ? 1 : -1); else if (j === 'use') { this.act(this.chosen, t); this.beat.release(this.chosen, t); } else if (j === 'lock') this.onLock(); else if (j === 'retry') this.onRetry(); else if (j === 'pause') this.onPause(); }
   private had = false;
   private up(code: string, t: number) { if (!this.down.delete(code)) return; const j = this.jobs.get(code); if (j && ACTS.has(j)) this.beat.release(j as Act, t); }
   /** Some pages do not allow the mouse to be held. The fight does not need it. */

@@ -175,6 +175,11 @@ describe('at the speed he really fights', () => {
   it('gives nothing away early: the two Knocks rise the same', () => { const a = slow(2.5), b = slow(2.5); strike(a, 'Knock'); strike(b, 'False Knock'); for (let k = 0; k < f(24); k++) { run(a, 1); run(b, 1); expect(a.keeper.pose).toEqual(b.keeper.pose); } });
 });
 
+it('gives the wheel to the abilities, even for somebody who saved the old controls', () => {
+  expect([BINDS.next[0], BINDS.prev[0], BINDS.use[0]]).toEqual(['WheelDown', 'WheelUp', 'Mouse1']); const old = structuredClone(BINDS) as Partial<typeof BINDS>; old.swap = ['Tab', 'WheelDown', 'Pad10']; old.lock = ['KeyQ', 'Mouse1', 'Pad11']; delete old.next; delete old.prev; delete old.use;
+  const b = mend(old, 2); expect(b).toEqual(BINDS); const mine = mend({ ...b, swap: ['WheelDown', '', ''], next: ['KeyN', '', ''] }, 3); expect(mine.swap[0]).toBe('WheelDown'); expect(mine.next[0]).toBe('KeyN');
+});
+
 describe('bodies', () => {
   it('never slides a foot that is on the ground', () => {
     const d = new Duel(5); let worst = 0; const was = new Map<object, { x: number; z: number; up: boolean }>();
