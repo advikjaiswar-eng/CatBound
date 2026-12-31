@@ -6,7 +6,7 @@ import { ALL, KEEPER, MOVES, ringAt, type Name } from '../src/duel/keeper';
 import { CHANNELS } from '../src/duel/pose';
 import { BINDS, JOBS, mend } from '../src/duel/hands';
 import { EFFECT, MANA, POWER_IDS, POWERS, TRICKS } from '../src/duel/powers';
-import { LIGHT, WICK } from '../src/duel/wick';
+import { LIGHT, READY, WICK } from '../src/duel/wick';
 import type { WeaponId } from '../src/data/weapons';
 import { BOTS, fight, player, type Fight } from '../tools/bots/minds';
 
@@ -92,6 +92,7 @@ describe('answers', () => {
     const b = ready(2); strike(b, 'False Knock'); expect(cuts(b, 0, 20)[0]).toBe(3.2); expect(cuts(ready(2), 0, 20)[0]).toBe(1.2);
     expect(of(run(ready(3.6), 40, (k) => (k === 0 ? { press: ['attack'] } : {})), 'cut')).toHaveLength(0);
   });
+  it('leaves the floor on the frame Space is pressed', () => { const d = ready(8); run(d, 1, () => ({ press: ['jump'] })); expect(d.wick.y).toBeGreaterThan(0.1); expect(d.wick.pose.py).toBeGreaterThan(READY.py - 0.02); run(d, 3); expect(d.wick.y).toBeGreaterThan(WICK.jump.clear); });
   it('jumps clear for long enough to matter, and a jump is not a way out of a high blow', () => { const d = ready(8); let up = 0, top = 0; run(d, 1, () => ({ press: ['jump'] })); for (let k = 0; k < 40; k++) { run(d, 1); top = Math.max(top, d.wick.y); if (d.wick.y >= WICK.jump.clear) up++; } expect(up).toBeGreaterThanOrEqual(14); expect(top).toBeGreaterThan(0.9); expect(d.wick.y).toBe(0); const e = ready(); strike(e, 'Knock'); expect(of(run(e, 45, at({ 22: 'jump' })), 'blow')[0]!.ruling).toBe('hit'); });
   it('scorch heals if he is left alone for 3 seconds', () => { const d = ready(7); d.keeper.scorch = 20; d.keeper.scorchT = 0; run(d, 178); expect(d.keeper.scorch).toBe(20); run(d, 100); expect(d.keeper.scorch).toBeLessThan(1); });
   it('turns no more than 60 degrees for a swing', () => { const d = ready(2); d.wick.yaw = Math.PI; run(d, 12, (k) => (k === 0 ? { press: ['attack'] } : {})); expect(Math.abs(angleDelta(Math.PI, d.wick.yaw))).toBeLessThanOrEqual(WICK.turnMax + 1e-6); });

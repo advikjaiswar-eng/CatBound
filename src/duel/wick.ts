@@ -14,13 +14,13 @@ export const WICK = {
   /** Five cups of 40. It goes down on frame `gulp`, and a hit before that spills nothing but costs the hit. */ drink: { cups: 5, heal: 40, gulp: 26, total: 36, drift: 2 },
   /** Straight through him, leaving wax on his coat. Everything passes him by on the `safe` frames. */ mark: { total: 30, safe: [3, 14] as const, go: [4, 13] as const, plant: 9, reach: 5, past: 1.5, act: 19, /** Frames before he can mark him again. */ wait: 3000, /** For each Spark spent. */ worth: 40, lasts: 240 },
   /** Round behind him, off a sharp parry. */ slip: { total: 28, safe: [1, 15] as const, go: 14, near: 1.25, act: 16 },
-  /** Over the top of him, off a sharp parry. */ vault: { up: 4, air: 24, high: 2.45, past: 1.45, act: 35, total: 44 },
+  /** Over the top of him, off a sharp parry. */ vault: { up: 1, air: 27, high: 2.45, past: 1.45, act: 35, total: 44 },
   /** Held back, the heavy swing grows for this many frames. */ charge: { at: 12, full: 30, most: 90 },
   /** Moving at him this fast, for this long, from further than this, makes the first swing a running one. */ rush: { speed: 3.6, frames: 12, far: 2.7 },
-  /** In the air he can turn a jump into a stab between these frames. */ stab: [7, 22] as const,
+  /** In the air he can turn a jump into a stab between these frames. */ stab: [4, 19] as const,
   dodge: { total: 30, safe: [3, 13] as const, far: 3.5, parry: 15, jump: 16, attack: 19, slash: 15, walk: 24 },
-  /** Off the floor after `up` frames, for `air` frames. Anything low passes under him while he is higher than `clear`. */
-  jump: { up: 3, air: 25, high: 0.98, clear: 0.42, act: 29, total: 36, drift: 4.2 },
+  /** Off the floor on the very frame he is told (`up` is how many he waits), for `air` frames. Anything low passes under him while he is higher than `clear`. */
+  jump: { up: 0, air: 25, high: 0.98, clear: 0.42, act: 26, total: 33, drift: 4.2 },
   hurt: { total: 22, act: 8, push: 0.8 },
   block: { act: 4, attack: 12, total: 18, push: 0.55 },
   fray: 180, turnMax: Math.PI / 3,
@@ -122,7 +122,7 @@ export const MORE: Record<Exclude<Kind, 'light'>, Swing> = {
   ], 'riposte'),
   // Only off a sharp parry. One paw on the pole, over his hat, and the blade straight down behind him.
   vault: swing({ damage: 17, on: [15, 17], next: 35, walk: 36, total: 44, step: 0 }, [
-    { f: 3, p: { py: -0.22, lean: 0.4, twist: 0, ga: -0.4, gy: 0.5, gr: 0.34, ba: -2.2, be: 0.3, edge: 0.5, two: 0, la: 0.1, ly: 0.9, lr: 0.5, sq: -0.14, ear: -0.4, eye: 0.6 } },
+    { f: 3, p: { py: 0, lean: 0.4, twist: 0, ga: -0.4, gy: 0.5, gr: 0.34, ba: -2.2, be: 0.3, edge: 0.5, two: 0, la: 0.1, ly: 0.9, lr: 0.5, sq: 0.1, ear: -0.4, eye: 0.6 } },
     { f: 7, e: 'lin', p: { py: 0.05, lean: 0.8, ly: 0.3, lr: 0.5, gy: 0.9, be: 1.2, ba: -1.0, lift: 1, sq: 0.14, flz: -0.3, frz: -0.42 } },
     { f: 13, e: 'io', p: { lean: 0.9, hx: 0.1, ga: 0, gy: 0.75, gr: 0.42, ba: 0, be: -0.7, two: 1, sq: 0.04 } },
     { f: 17, e: 'lin', p: { lean: 1.0, gy: 0.36, gr: 0.4, be: -1.45, flz: -0.2, frz: -0.34 } },
@@ -174,13 +174,12 @@ export const dodgeTrack = (s: number, a: number): Track[] => track(READY, [
   { f: 19, e: 'io', p: { py: -0.21, lean: 0.24 - 0.18 * a, tip: -0.16 * s, twist: 0.1 * s, hx: 0, lift: 0, flx: 0.16 + 0.16 * Math.max(0, s), flz: 0.2 * a + 0.06, frx: -0.16 + 0.16 * Math.min(0, s), frz: 0.2 * a - 0.1, sq: -0.05, eye: 1 } },
   { f: 30, e: 'io', p: { ...READY } },
 ]);
-/** Straight up off both feet, knees to his chest, and down again. */
+/** Straight up off both feet with no wind-up, knees to his chest, and down again. */
 export const JUMP = track(READY, [
-  { f: 2, p: { py: -0.2, lean: 0.34, twist: -0.1, ga: -0.9, gy: 0.36, gr: 0.36, ba: -1.9, be: -0.1, two: 0, la: 1.2, ly: 0.32, lr: 0.36, sq: -0.13, ear: 0.4, eye: 0.7 } },
-  { f: 5, e: 'lin', p: { py: 0.04, lean: 0.06, sq: 0.13, ly: 0.78, gy: 0.62, lift: 1, ear: -0.7 } },
-  { f: 15, e: 'io', p: { py: 0.06, lean: 0.42, hx: 0.25, gy: 0.72, gr: 0.42, ba: -2.0, be: 0.45, la: 1.5, ly: 0.7, lr: 0.44, sq: 0, flx: 0.13, flz: 0.1, frx: -0.13, frz: -0.02, eye: 1 } },
-  { f: 26, e: 'io', p: { py: 0.0, lean: 0.12, hx: 0.3, sq: 0.05, be: 0.6, ear: 0.6 } },
-  { f: 29, e: 'out', p: { py: -0.22, lean: 0.4, hx: 0, gy: 0.42, sq: -0.14, lift: 0, flx: 0.18, flz: 0.14, frx: -0.18, frz: -0.12, ear: 0.1 } },
-  { f: 36, e: 'io', p: { ...READY } },
+  { f: 2, p: { py: 0.04, lean: 0.06, twist: -0.1, ga: -0.9, gy: 0.62, gr: 0.36, ba: -1.9, be: -0.1, two: 0, la: 1.2, ly: 0.78, lr: 0.36, sq: 0.13, lift: 1, ear: -0.7, eye: 0.7 } },
+  { f: 12, e: 'io', p: { py: 0.06, lean: 0.42, hx: 0.25, gy: 0.72, gr: 0.42, ba: -2.0, be: 0.45, la: 1.5, ly: 0.7, lr: 0.44, sq: 0, flx: 0.13, flz: 0.1, frx: -0.13, frz: -0.02, eye: 1 } },
+  { f: 23, e: 'io', p: { py: 0.0, lean: 0.12, hx: 0.3, sq: 0.05, be: 0.6, ear: 0.6 } },
+  { f: 26, e: 'out', p: { py: -0.22, lean: 0.4, hx: 0, gy: 0.42, sq: -0.14, lift: 0, flx: 0.18, flz: 0.14, frx: -0.18, frz: -0.12, ear: 0.1 } },
+  { f: 33, e: 'io', p: { ...READY } },
 ]);
 export const parried = (r: string): r is 'sharp' | 'clean' => r === 'sharp' || r === 'clean';

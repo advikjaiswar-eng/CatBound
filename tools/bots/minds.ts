@@ -13,7 +13,7 @@ const threats = (d: Duel): Threat[] => {
 };
 export type Mind = (d: Duel) => Partial<Cmd>;
 /** Frames before contact a player means to press. For a parry that is between the middle of the best part (2.5) and the middle of the whole window (4.5). */
-const AIM: Record<Answer, number> = { parry: 4.5, dodge: 7, jump: 13 };
+const AIM: Record<Answer, number> = { parry: 4.5, dodge: 7, jump: 10 };
 const walk = (d: Duel, want: number, side = 0) => { const k = d.keeper, w = d.wick, dx = k.x - w.x, dz = k.z - w.z, h = Math.hypot(dx, dz) || 1, s = h > want + 0.1 ? 1 : h < want - 0.5 ? -0.6 : 0; return { x: (dx / h) * s + (dz / h) * side, z: (dz / h) * s - (dx / h) * side }; };
 
 export interface Style {
