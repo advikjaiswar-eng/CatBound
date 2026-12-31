@@ -1,0 +1,64 @@
+"""The music for how he dies (src/duel/dirge.ts plays it). usage: dirge.py <out folder> [piece ...]
+The same tune as everywhere else, D G E, D G E A, A E G D D, in three: the lullaby. His bell sounds E and B, so the vigil is in
+E minor and the bell belongs to it; when he is let go it turns to G. The vigil goes round for as long as the player takes."""
+import sys, os, subprocess, zlib, json
+import numpy as np
+import band
+from band import SR
+from score import Song, master
+L = 'mix'; TUNE = 'D5:2 G5:1 | E5:3 | D5:1.5 G5:.5 E5:1 | A5:3 | A5:2 E5:1 | G5:2 D5:1 | D5:3'
+def pen(s): return lambda who, n, t, d, v: [s.note(L, who, m, t, d, v, .012) for m in n.split()]
+def lament():
+    """He goes down, and gets up. It never finishes: the last blow cuts it off."""
+    s = Song(60, 4, 'Em', 2, 15); N = pen(s)
+    N('timp', 'E2', .02, 3, .6); N('bass', 'E1', 0, 6, .6); N('celli', 'E2 B2', .05, 5.4, .5); N('violas', 'G3 B3', .4, 4.6, .3)
+    N('violin', 'B4', .5, 1.1, .5); N('violin', 'G5', 1.5, 1.3, .56); N('violin', 'F#5', 2.7, .7, .5); N('violin', 'E5', 3.3, 1.9, .5)
+    N('celli', 'C3 G3', 5.2, 9, .46); N('bass', 'C2', 5.2, 9, .5); N('violas', 'E4 G4', 5.2, 9, .36); N('violin', 'D5', 5.2, .9, .5); N('violin', 'E5', 6, 1.1, .54); N('violin', 'B5', 7, 6, .5)
+    N('ctrem', 'C3 G3', 5.4, 9, .3); N('vtrem', 'B4 F#5', 6.6, 8, .3); N('horn', 'E3 B3', 6.2, 7, .34); s.hit(L, 'swell', 4.6, .4, 1, 6); return s
+VIGIL = 'Em7 C G D Am Em Bm7 D'
+def vigil(): return Song(66, 3, VIGIL, 6)
+def bed():
+    s = vigil(); s.arp(L, 'piano', 0, 8, '0.2.4./0.3.4.', .5, .32, 0, 3.2, 40); s.pad(L, ['violas'], 0, 8, .2); s.roots(L, 'bass', 0, 8, (0,), .3, 3, 28)
+    for b, n in ((1, 'E5'), (3, 'A4'), (5, 'G4'), (7, 'A4')): s.note(L, 'piano', n, b*s.bar+s.q, 3.4, .36)
+    return s
+def warm():
+    s = vigil(); s.pad(L, ['violas', 'violins', 'violins'], 0, 8, .4); s.arp(L, 'harp', 0, 8, '024354', .5, .34, 0, 2.2, 43); return s
+def song():
+    s = vigil(); s.tune(L, 'violin', TUNE, 0, .5, 0, .24); s.tune(L, 'celli', 'B3:3 | C4:2 E4:1 | D4:3 | F#4:2 D4:1 | E4:3 | B3:2 E4:1 | D4:3 | A3:3', 0, .4, 0, .2); return s
+def high():
+    s = vigil(); s.tune(L, 'violins', TUNE, 0, .5, 0, .24); s.tune(L, 'violins', TUNE, 0, .4, -12, .24); s.tune(L, 'horn', 'G3:3 | G3:3 | B3:3 | A3:3 | C4:3 | B3:3 | B3:3 | A3:3', 0, .42); s.tune(L, 'glock', TUNE, 0, .16, 12); return s
+def flight():
+    """Two seconds of letting go, and fifteen of flying. The sun comes into sight on bar five."""
+    s = Song(82, 3, 'Em C G C Em D F C G', 7, 21); N = pen(s); b = s.bar; at = lambda n, q=0: n*b+q*s.q
+    N('glass', 'B5', 0, 2.4, .3); N('violas', 'G3 B3', 0, 2.3, .26); N('celli', 'E3', 0, 2.3, .3); s.hit(L, 'rise', .45, .34); [s.note(L, 'harp', m, .6+j*.13, 2, .3+.02*j) for j, m in enumerate('D3 G3 B3 D4 G4 B4 D5 G5 B5 D6'.split())]
+    # Alone, and then everybody.
+    s.arp(L, 'harp', 2, 8, '024576', .5, .44, 0, 2, 43); s.arp(L, 'piano', 1, 8, '0.2.4.', .5, .34, 0, 3, 42); s.pad(L, ['violas', 'violas', 'violins'], 2, 5, .36); s.roots(L, 'bass', 2, 5, (0,), .44, 3, 28)
+    s.tune(L, 'violin', 'D5:2 G5:1 | E5:3', 2, .56, 0, .2); s.tune(L, 'flute', 'D5:2 G5:1 | E5:3', 2, .26, 12); N('violin', 'B4', at(1), 1.4, .4); N('violin', 'D5', at(1, 2), .8, .46)
+    for who, up, v in (('violins', 0, .6), ('violin', 0, .5), ('violins', -12, .5)): s.tune(L, who, 'D5:1.5 G5:.5 E5:1 | A5:3', 4, v, up, .2)
+    N('horn', 'G3 B3', at(4), b, .44); N('horn', 'A3 D4', at(5), b, .56); s.hit(L, 'swell', at(6)-4, .62, 1, 4.6); [s.note(L, 'timp', 'D3', at(5)+j*s.q/3, .5, .22+.05*j) for j in range(9)]
+    # The sun.
+    N('timp', 'F2', at(6), 2, .8); s.hit(L, 'cym', at(6), .6); s.hit(L, 'boom', at(6), .7); N('bells', 'A4', at(6), 6, .4); N('bells', 'G4', at(7), 6, .34); N('bells', 'D5', at(8), 7, .4)
+    for who, up, v in (('violins', 12, .56), ('violins', 0, .76), ('violins', -12, .6), ('flute', 12, .4)): s.tune(L, who, 'A5:2 E5:1 | G5:2 D5:1' if up < 12 else 'A5:2 E5:1 | G5:2 D5:1', 6, v, up, .1)
+    s.tune(L, 'horn', 'C4:1 F4:1 A4:1 | G4:2 E4:1 | D4:3', 6, .7); N('horn', 'G3', at(8), 3.6, .5); N('trombone', 'F2 C3', at(6), b, .5); N('trombone', 'C3 G3', at(7), b, .46); N('celli', 'F2 C3 A3', at(6), b, .66); N('celli', 'C3 G3 E3', at(7), b, .62); N('violas', 'C4 F4', at(6), b, .56); N('violas', 'C4 E4', at(7), b, .54); N('bass', 'F1', at(6), b, .66); N('bass', 'C2', at(7), b, .6)
+    # And over the edge of it.
+    N('bass', 'G1', at(8), 4.6, .5); N('celli', 'G2 D3', at(8), 4.4, .5); N('violas', 'B3 D4', at(8), 4.4, .42); N('violins', 'D5 G4', at(8), 4, .5); N('timp', 'G2', at(8), 3, .5); [s.note(L, 'harp', m, at(8)+j*.2, 2.6, .44-.02*j) for j, m in enumerate('G2 D3 G3 B3 D4 G4 B4 D5 G5'.split())]; N('glass', 'D6', at(8)+1, 3.4, .28); return s
+def goodnight():
+    """One pair of hands at a piano. Two knocks come first; then the tune, as far as the note before the last."""
+    s = Song(60, 3, 'G', 5, 14.5); N = pen(s)
+    for t, n, d, v in ((2.2, 'G2 D3', 3.6, .34), (2.3, 'D5', 1.5, .42), (3.9, 'G5', .9, .4), (4.7, 'C3 G3', 3.4, .32), (4.8, 'E5', 2.6, .42), (5.8, 'C4', 2, .24), (7.3, 'B2 D3', 3, .3), (7.4, 'D5', 1.2, .4), (8.6, 'G5', .5, .36), (9.1, 'E5', 1, .38), (10.1, 'D3 A3', 5, .3), (10.2, 'A5', 4, .42), (11.4, 'F#4', 3, .24)): N('piano', n, t, d, v)
+    N('violas', 'D4', 4.7, 5, .12); N('violas', 'D4 F#4', 10.1, 4.4, .14); return s
+def last():
+    """The end of the tune, that he was waiting for."""
+    s = Song(60, 3, 'G', 6, 9); N = pen(s)
+    for t, n, d, v in ((.55, 'C3 G3', 3, .32), (.6, 'A4', 1.1, .42), (1.65, 'E4', .7, .36), (2.35, 'D3 B3', 2.6, .3), (2.4, 'G4', 1.3, .4), (3.7, 'D4', 1.2, .36), (4.9, 'G2 D3', 5, .34), (4.95, 'D4', 4.6, .36), (5.5, 'B4', 4, .22), (6.1, 'G5', 4, .2)): N('piano', n, t, d, v)
+    N('violas', 'C4 E4', .6, 1.8, .14); N('celli', 'G2 D3', 4.9, 4.4, .24); N('violas', 'G3 B3', 4.9, 4.4, .18); N('glass', 'D6', 6.1, 3, .14); return s
+P = {f.__name__: f for f in (lament, bed, warm, song, high, flight, goodnight, last)}; ROUND = ('bed', 'warm', 'song', 'high')
+LEVEL = {'lament': -21, 'bed': -26, 'warm': -26, 'song': -24, 'high': -24, 'flight': -19, 'goodnight': -25, 'last': -25}
+if __name__ == '__main__':
+    out = sys.argv[1]; os.makedirs(out, exist_ok=True)
+    for name in sys.argv[2:] or list(P):
+        band.rng = np.random.default_rng(zlib.crc32(name.encode())); s = P[name](); x = s.mix(L)
+        if name in ROUND:  # What is still ringing at the end rings over the beginning, and a little more than once round is kept to cut in.
+            n = int(round(s.len*SR)); y = x[:n].copy(); y[:len(x)-n] += x[n:]; x = np.concatenate([y, y[:SR//2]])
+        x = master(x, LEVEL[name]); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '96k', f'{out}/{name}.mp3'], input=x.astype(np.float32).tobytes(), check=True)
+        print(f'{name:10s} {s.len:.4f}s peak {np.abs(x).max():.2f}', [round(float(20*np.log10(np.sqrt((x[i:i+SR*2]**2).mean())+1e-9))) for i in range(0, len(x), SR*2)], flush=True)

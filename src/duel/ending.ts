@@ -1,4 +1,6 @@
-import { clamp, lerp, smooth, v3, type V3 } from '../core/math';
+import { angleDelta, clamp, lerp, smooth, v3, type V3 } from '../core/math';
+import { WEAPON_IDS, type WeaponId } from '../data/weapons';
+import { ARMS } from './arms';
 import type { Act, Cmd, Duel } from './duel';
 import type { Shot } from './entrance';
 import { DOWN, STAND } from './keeper';
@@ -7,7 +9,7 @@ import { READY } from './wick';
 
 /** Frames, at sixty a second. A part with an `auto` waits for the player, but not for ever. */
 export const END = {
-  fell: 150, rise: 124, blow: 46, meet: 38, break: 168, mercy: 168, kneel: 84, ring: 46, struck: 13, rest: [50, 104, 120], near: 1.55, moth: 236, letgo: 700, gone: 34, away: 118, flight: 900,
+  fell: 150, rise: 124, blow: 46, meet: 38, break: 168, mercy: 168, kneel: 84, ring: 64, struck: 24, rest: [60, 104, 150], walk: 110, near: 1.55, moth: 236, letgo: 700, gone: 34, away: 118, flight: 900,
   knocks: [84, 104], ask: 168, still: 760, out: 14, step: 8, last: 190, lights: 16, reach: 1.4,
 } as const;
 /** Where he makes his last stand, where Wick does, and where the pole ends up in the stone. */
@@ -36,16 +38,26 @@ const OFFER = track(STAND, [{ f: 60, e: 'io', p: { ...SUNK, hx: -0.42, lean: 0.0
 const CAT = {
   watch: track(READY, [{ f: 20, e: 'io', p: { ...READY, ear: -0.3 } }, { f: 92, e: 'io', p: { hx: -0.3, py: -0.1, ear: 0.5 } }, { f: END.rise, e: 'io', p: { lean: 0.02, hx: -0.34, py: -0.13 } }]),
   shut: track(READY, [{ f: 8, p: { ...READY, py: -0.16, lean: -0.12, hx: 0.1, ear: 0.9, eye: 0.14 } }, { f: 60, e: 'io', p: { eye: 0.14 } }, { f: 84, e: 'io', p: { eye: 1, hx: -0.34, ear: 0.2, py: -0.06 } }, { f: 140, e: 'io', p: { ...READY, two: 0, ga: -0.9, gy: 0.36, be: -0.4, ba: -0.2, hx: -0.2 } }]),
-  tap: track(READY, [{ f: 7, e: 'io', p: { py: 0.03, lean: -0.08, twist: 0, hx: -0.3, hy: 0, ga: -0.4, gy: 0.84, gr: 0.32, ba: -0.2, be: 1.3, two: 0, la: 0.8, ly: 0.4 } }, { f: END.struck, e: 'in', p: { lean: 0.2, ga: -0.1, gy: 0.72, gr: 0.46, ba: 0.05, be: 0.5 } }, { f: 24, e: 'io', p: { gy: 0.62, hx: -0.4 } }, { f: END.ring, e: 'io', p: { ...READY, two: 0, be: -0.2, ba: -0.2, ga: -0.9, gy: 0.4, hx: -0.24 } }]),
   see: track(READY, [{ f: 40, e: 'io', p: { ...READY, two: 0, ga: -0.9, gy: 0.36, be: -0.4, ba: -0.2, twist: 0, hy: 0, hx: -0.5, lean: -0.04 } }, { f: 150, e: 'io', p: { hx: -0.2 } }]),
   up: track(READY, [{ f: 60, e: 'io', p: { ...READY, two: 0, ga: -0.9, gy: 0.36, be: -0.4, ba: -0.2, twist: 0, hy: 0, hx: -0.62, lean: -0.1, ear: -0.4 } }]),
 };
+/** Reaching up to the bell. How far along each weapon it is touched, how steeply that is held, and how thick it is there. */
+const TOUCH: Record<WeaponId, readonly [along: number, up: number, thick: number]> = { sword: [1.3, 1.12, 0], hammer: [1.12, 1.2, 0.17], staff: [1.24, 1.15, 0.06], claws: [0.5, 0.9, 0] };
+/** The place on the bell's near side that is struck, and the spot to stand on for it: facing the bell, with him just past it. */
+export const BELL = (() => { const P = PLACE.pole, d = 1.36, s = Math.sin(P.tilt) * d; return { x: P.x + Math.sin(P.az) * s, y: P.y + Math.cos(P.tilt) * d, z: P.z + Math.cos(P.az) * s - 0.13 }; })();
+const TAP = Object.fromEntries(WEAPON_IDS.map((id) => {
+  const [along, up, thick] = TOUCH[id], hit = { ...READY, py: 0.05, pz: 0.05, lean: 0.06, twist: 0.1, hx: -0.5, hy: 0, ga: -0.32, gy: 0.98, gr: 0.36, ba: 0.06, be: up, edge: 0.7, two: 0, la: 0.75, ly: 0.5, lr: 0.3, flx: 0.12, flz: 0.14, frx: -0.12, frz: -0.1 }, at = onBlade(v3(), { x: 0, z: 0, yaw: 0 }, hit, along), hop = Math.max(0, BELL.y - at.y);
+  const keys = track(READY, [{ f: 13, e: 'io', p: { ...hit, py: -0.1, lean: -0.06, twist: -0.2, ga: -0.6, gy: 0.86, gr: 0.3, be: up + 0.75 } }, { f: END.struck + 1, e: 'in', p: { ...hit, lift: hop > 0.15 ? 1 : 0 } }, { f: END.struck + 6, p: { be: up + 0.16, gy: 0.94 } }, { f: END.struck + 14, e: 'io', p: { lift: 0, py: 0, be: up + 0.3, hx: -0.55 } }, { f: END.ring, e: 'io', p: { ...ARMS[id].ready, two: 0, twist: 0, hy: 0, be: -0.2, ba: -0.2, ga: -0.9, gy: 0.4, hx: -0.4, lift: 0 } }]);
+  return [id, { keys, hop, x: BELL.x - at.x, z: BELL.z - at.z - thick }];
+})) as Record<WeaponId, { keys: ReturnType<typeof track>; hop: number; x: number; z: number }>;
+/** Where he stands to ring it with this in his hand. */
+export const spot = (id: WeaponId): { x: number; z: number } => TAP[id];
 const SAD = { ...READY, two: 0, twist: 0, hy: 0, ga: -0.55, gy: 0.44, gr: 0.36, ba: 0, be: -0.62, lean: 0.14, hx: 0.36, ear: 0.6, la: 0.4, ly: 0.3, lr: 0.26 }, beat = (f: number) => [{ f: f - 9, e: 'io' as const, p: { gy: 0.62, hx: 0.3 } }, { f, e: 'in' as const, p: { gy: 0.44, hx: 0.38 } }];
 const LONE = track(READY, [{ f: 1, p: SAD }, ...END.knocks.flatMap(beat), { f: 132, e: 'io', p: { gy: 0.62, hx: 0.42, eye: 0.6 } }]), ONCE = track(SAD, [{ f: 12, e: 'in', p: { ...SAD, eye: 0.6 } }, { f: 70, e: 'io', p: { eye: 0.14 } }, { f: 120, e: 'io', p: { hx: 0.44 } }]);
 
 export type Part = 'fell' | 'rise' | 'blow' | 'break' | 'mercy' | 'kneel' | 'bell' | 'moth' | 'away' | 'flight' | 'alone' | 'last' | 'done';
 /** What it tells whoever draws it and plays it. `cut`: both of them are somewhere else now. */
-export type Moment = 'fell' | 'cut' | 'gather' | 'break' | 'mercy' | 'stuck' | 'knees' | 'bell' | 'moth' | 'lands' | 'gone' | 'light' | 'far' | 'knock' | 'out' | 'over';
+export type Moment = 'fell' | 'cut' | 'gather' | 'break' | 'mercy' | 'stuck' | 'knees' | 'bell' | 'moth' | 'lands' | 'gone' | 'light' | 'far' | 'knock' | 'out' | 'over' | /** The player let him go. */ 'letgo' | /** The cat by himself. */ 'dusk' | /** The last knock, or the wait for it is over. */ 'last';
 type Six = readonly [number, number, number, number, number, number];
 const move = (o: Shot, k: number, a: Six, b: Six, fov: number, fov2 = fov) => { const e = clamp(k, 0, 1); o.x = lerp(a[0], b[0], e); o.y = lerp(a[1], b[1], e); o.z = lerp(a[2], b[2], e); o.ax = lerp(a[3], b[3], e); o.ay = lerp(a[4], b[4], e); o.az = lerp(a[5], b[5], e); o.fov = lerp(fov, fov2, e); o.own = 0; };
 const io = (a: number, b: number, f: number) => smooth(a, b, f), A = v3(), B = v3();
@@ -68,7 +80,7 @@ export interface Loose { x: number; y: number; z: number; tilt: number; az: numb
  * and carries him away. Nobody says a word. Like the entrance it needs a `Duel` and nothing else, and runs on the fight's own ticks.
  */
 export class Ending {
-  part: Part = 'fell'; f = 0; /** Times the bell has been rung. */ rung = 0; private quiet = 0; private hit = -999; /** Lights caught. */ readonly caught: boolean[] = LIGHTS.map(() => false); /** The player struck the last blow aside, or let it come. */ parried = false; /** The third knock was given. */ answered = false; skipped = false; /** The blade is up for the last blow. It can go up at any time, and he comes down on it. */ private guard = false;
+  part: Part = 'fell'; f = 0; /** Times the bell has been rung. */ rung = 0; private quiet = 0; private hit = -999; /** Frames of walking to the spot. 0 is not walking. */ private going = 0; /** Lights caught. */ readonly caught: boolean[] = LIGHTS.map(() => false); /** The player struck the last blow aside, or let it come. */ parried = false; /** The third knock was given. */ answered = false; skipped = false; /** The blade is up for the last blow. It can go up at any time, and he comes down on it. */ private guard = false;
   /** Where the moth has been steered, off its way. */ ox = 0; oy = 0; private pox = 0; private poy = 0; private vx = 0; private vy = 0; private at: V3 = v3(); private readonly from: Loose = { x: 0, y: 0, z: 0, tilt: 0, az: 0 }; private readonly side: { x: number; z: number; ux: number; uz: number; kx: number; kz: number };
   constructor(d: Duel) {
     const w = d.wick, k = d.keeper, dx = k.x - w.x, dz = k.z - w.z, h = Math.hypot(dx, dz) || 1, q = (k.x * -dz + k.z * dx) > 0 ? -1 : 1; d.clear(); k.fixed = true; k.play(DOWN, 1);
@@ -86,7 +98,7 @@ export class Ending {
   get dark() { return this.done ? 0.86 : this.part === 'last' ? 0.86 * io(96, END.last, this.f) : this.part === 'alone' ? 1 - io(0, 34, this.f) : this.part === 'flight' ? io(END.flight - 34, END.flight, this.f) : this.part === 'rise' ? 1 - io(0, 16, this.f) : this.part === 'fell' ? io(END.fell - 16, END.fell, this.f) : 0; }
   /** What the player can do now, if it is anything. */
   asks(d: Duel): 'parry' | 'walk' | 'ring' | 'letgo' | 'steer' | 'knock' | null {
-    const f = this.f; return this.part === 'blow' ? this.guard ? null : 'parry' : this.part === 'bell' ? this.rung > 2 || this.quiet > 0 || d.wick.state === 'scene' ? null : this.near(d) ? 'ring' : 'walk' : this.part === 'moth' ? f > END.moth ? 'letgo' : null : this.part === 'flight' ? f < 260 ? 'steer' : null : this.part === 'alone' ? f > END.ask ? 'knock' : null : null;
+    const f = this.f; return this.part === 'blow' ? this.guard ? null : 'parry' : this.part === 'bell' ? this.rung > 2 || this.quiet > 0 || this.going > 0 || d.wick.state === 'scene' ? null : this.near(d) ? 'ring' : 'walk' : this.part === 'moth' ? f > END.moth ? 'letgo' : null : this.part === 'flight' ? f < 260 ? 'steer' : null : this.part === 'alone' ? f > END.ask ? 'knock' : null : null;
   }
   near(d: Duel) { return Math.hypot(d.wick.x - PLACE.pole.x, d.wick.z - PLACE.pole.z) < END.near; }
   private tell(d: Duel, what: Moment, n = 0, at: { x: number; y?: number; z: number } = PLACE.him) { d.emit({ type: 'end', what, n, at: { x: at.x, y: at.y ?? 0, z: at.z } }); }
@@ -109,20 +121,28 @@ export class Ending {
       case 'kneel': k.slideZ = clamp(PLACE.him.z - k.z, -0.03, 0.03); if (f === 34) this.tell(d, 'knees', 0, k); if (f >= END.kneel) { w.stand(); this.go('bell'); } return none;
       case 'bell': {
         if (this.quiet > 0 && --this.quiet === 0 && this.rung > 2) { w.place(0.5, -1.5, Math.atan2(k.x - 0.5, k.z + 1.5)); w.play(CAT.see, 1e9); k.play(OFFER, 20); this.go('moth'); this.tell(d, 'cut'); this.tell(d, 'moth'); return none; }
-        if (w.state === 'scene') { if (f - this.hit === END.struck) { this.rung++; this.quiet = END.rest[this.rung - 1]!; k.play(HEAR[this.rung - 1]!, 10); this.tell(d, 'bell', this.rung, { ...PLACE.pole, y: 2.3 }); } return none; }
-        if (hit && this.quiet <= 0 && this.rung < 3 && this.near(d)) { this.hit = f; w.face(Math.atan2(PLACE.pole.x - w.x, PLACE.pole.z - w.z)); w.play(CAT.tap, END.ring); return none; } return { ...c, press: [], hold: [] };
+        const T = TAP[w.arm.id]; if (w.state === 'scene') { const n = f - this.hit, up = END.struck; /* He turns to it as the weapon goes up. */ w.face(w.yaw + angleDelta(w.yaw, 0) * (n < 14 ? 0.3 : 1)); w.high = n < up ? T.hop * io(up - 12, up, n) : T.hop * (1 - io(up + 2, up + 16, n)); if (n === END.struck) { this.rung++; this.quiet = END.rest[this.rung - 1]!; k.play(HEAR[this.rung - 1]!, 10); this.tell(d, 'bell', this.rung, BELL); } return none; }
+        if (hit && !this.going && this.quiet <= 0 && this.rung < 3 && this.near(d)) this.going = 1;
+        if (this.going) { const go = this.approach(w, T); if (go && this.going++ < END.walk) return { ...none, ...go }; this.going = 0; this.hit = f; w.slide(T.x, T.z, w.yaw); w.play(T.keys, END.ring); return none; } return { ...c, press: [], hold: [] };
       }
-      case 'moth': if (f === END.moth - 40) this.tell(d, 'lands', 0, this.hand(d)); if (f > END.moth && (any || f > END.letgo)) { this.at = this.hand(d); w.play(CAT.up, 1e9); this.go('away'); } return none;
+      case 'moth': if (f === END.moth - 40) this.tell(d, 'lands', 0, this.hand(d)); if (f > END.moth && (any || f > END.letgo)) { this.at = this.hand(d); w.play(CAT.up, 1e9); this.go('away'); this.tell(d, 'letgo'); } return none;
       case 'away': if (f === END.gone) this.tell(d, 'gone'); if (f >= END.away) this.go('flight'); return none;
       case 'flight': {
         const s = f / END.flight, free = 1 - io(0.76, 0.84, s); this.vx += (c.x * 0.07 - this.vx) * 0.09; this.vy += (c.z * 0.055 - this.vy) * 0.09; this.ox = clamp(this.ox + this.vx, -2.5, 2.5) * lerp(0.95, 1, free); this.oy = clamp(this.oy + this.vy, -1.7, 1.7) * lerp(0.95, 1, free);
         LIGHTS.forEach((l, i) => { if (!this.caught[i] && s >= l.s && s - 1 / END.flight < l.s && Math.hypot(l.x - this.ox, l.y - this.oy) < END.reach) { this.caught[i] = true; this.tell(d, 'light', this.count - 1, beside(l.s, l.x, l.y, v3())); } });
-        if (f === Math.round(END.flight * 0.86)) this.tell(d, 'far'); if (f >= END.flight) { w.place(-0.1, -0.35, 0); w.play(LONE, 1e9); this.go('alone'); this.tell(d, 'cut'); } return none;
+        if (f === Math.round(END.flight * 0.86)) this.tell(d, 'far'); if (f >= END.flight) { w.place(-0.1, -0.35, 0); w.play(LONE, 1e9); this.go('alone'); this.tell(d, 'cut'); this.tell(d, 'dusk'); } return none;
       }
-      case 'alone': { const n = (END.knocks as readonly number[]).indexOf(f); if (n >= 0) this.tell(d, 'knock', n, w); if (f > END.ask && (any || f > END.still)) { this.answered = any; w.play(ONCE, 1e9); this.go('last'); } return none; }
+      case 'alone': { const n = (END.knocks as readonly number[]).indexOf(f); if (n >= 0) this.tell(d, 'knock', n, w); if (f > END.ask && (any || f > END.still)) { this.answered = any; w.play(ONCE, 1e9); this.go('last'); this.tell(d, 'last'); } return none; }
       case 'last': if (f === 12 && this.answered) this.tell(d, 'knock', 2, w); if (f >= END.out + 24 && (f - END.out - 24) % END.step === 0 && f < END.out + 24 + 12 * END.step) this.tell(d, 'out', (f - END.out - 24) / END.step); if (f >= END.last) { this.go('done'); this.tell(d, 'over'); } return none;
       default: return none;
     }
+  }
+  /** The way to the spot, round the pole and not through it or him. Null when he is there. */
+  private approach(w: Duel['wick'], to: { x: number; z: number }): { x: number; z: number } | null {
+    const P = PLACE.pole, dx = to.x - w.x, dz = to.z - w.z, h = Math.hypot(dx, dz); if (h < 0.07) return null;
+    const a = Math.atan2(w.x - P.x, w.z - P.z), b = Math.atan2(to.x - P.x, to.z - P.z), him = Math.atan2(PLACE.him.x - P.x, PLACE.him.z - P.z), turn = angleDelta(a, b);
+    if (Math.abs(turn) > 0.9) { /* Round it, on the side he is not on. */ const off = angleDelta(a, him), way = Math.sign(off) === Math.sign(turn) && Math.abs(off) < Math.abs(turn) ? -Math.sign(turn) : Math.sign(turn), q = a + way * 0.5, r = 0.95, x = P.x + Math.sin(q) * r - w.x, z = P.z + Math.cos(q) * r - w.z, l = Math.hypot(x, z) || 1; return { x: (x / l) * 0.62, z: (z / l) * 0.62 }; }
+    const v = Math.min(0.62, 0.12 + h * 1.4); return { x: (dx / h) * v, z: (dz / h) * v };
   }
   get count() { return this.caught.filter(Boolean).length; }
   private readonly lands = 104;
@@ -155,8 +175,8 @@ export class Ending {
     } else if (this.part === 'mercy') { if (f < 78) move(o, io(0, 78, f), [3.7, 0.8, -1.5, 0.05, 1.2, -1.0], [3.3, 0.95, -1.7, 0, 1.2, -1.25], 42, 40); else move(o, io(78, END.mercy, f), [-2.9, 0.4, -2.6, L.x + 0.3, 1.15, L.z + 0.3], [-2.5, 0.5, -2.9, 0, 1.0, 0.5], 42, 40); }
     else if (this.part === 'kneel') { move(o, io(0, 50, f), [-2.5, 0.5, -2.9, 0, 1.0, 0.5], [-2.2, 0.62, -3.3, 0, 0.9, 0.6], 40, 44); o.own = io(30, END.kneel, f); }
     else if (this.part === 'bell') {
-      const n = f - this.hit; if (this.rung === 3 && n > 26) move(o, io(26, 150, n), [0, 17, -6.5, 0, 0, 0.4], [0, 21, -5.5, 0, 0, 0], 48, 46);
-      else { move(o, 0, [L.x + 2.3, 0.7, L.z - 2.4, L.x, 1.45, L.z + 0.2], [0, 0, 0, 0, 0, 0], 46); const at = this.rung > 0 || n < 200 ? io(0, 12, n) * (this.rung < 3 ? 1 - io(44, 78, n) : 1) : 0; o.own = 1 - at; }
+      const n = f - this.hit; if (this.rung === 3 && n > 44) move(o, io(44, 172, n), [0, 17, -6.5, 0, 0, 0.4], [0, 21, -5.5, 0, 0, 0], 48, 46);
+      else { move(o, 0, [L.x + 2.5, 0.75, L.z - 2.3, L.x + 0.05, 1.38, L.z], [0, 0, 0, 0, 0, 0], 46); const at = this.rung > 0 || n < 200 ? io(0, 14, n) * (this.rung < 3 ? 1 - io(58, 86, n) : 1) : 0; o.own = 1 - at; }
     } else if (this.part === 'moth') {
       if (f < 112) { this.moth(A, part, d); move(o, s(0, 112), [-1.3, 0.55, -2.0, A.x, A.y, A.z], [-1.1, 0.6, -1.7, A.x * 0.6, lerp(A.y, 1.5, 0.35), A.z * 0.6 + 0.3], 50, 44); } else move(o, io(112, END.moth + 60, f), [1.45, 1.05, -0.75, 0, 1.05, 0.55], [1.3, 1.05, -0.7, 0.02, 1.02, 0.55], 40, 36);
     } else if (this.part === 'away') { this.moth(A, part, d); const e = io(0, 62, f), g = io(30, END.away, f) * 0.55; move(o, e, [1.3, 1.05, -0.7, 0.02, 1.02, 0.55], [2.3, 1.15, -2.4, lerp(0.02, A.x, g), lerp(0.85, A.y, g), lerp(0.7, A.z, g)], 36, 46); }

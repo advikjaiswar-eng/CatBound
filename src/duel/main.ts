@@ -7,7 +7,7 @@ import { air, clean, dusk } from './air';
 import { figures } from './bodies';
 import { court } from './court';
 import { Beat, Duel, parried, type Act, type DuelEvent } from './duel';
-import { LIGHTS, type Moment } from './ending';
+import { BELL, LIGHTS, type Moment } from './ending';
 import { Eye } from './eye';
 import { Fx } from './fx';
 import { loadPaint } from './fxkit';
@@ -96,7 +96,7 @@ async function boot() {
   const back = () => { hands.catch = null; page(duel.t < 2); };
   const pause = () => { if (paused) return; paused = true; hands.live = false; hands.release(); sound.sleep(true); page(false); };
   /** Only from the first page: carrying on, and trying again, go straight back to the fight. */ let fresh = false;
-  const go = (grab: boolean, end = false) => { if (end) finale(); else if (fresh && settings.film && !settings.only) begin(true); fresh = false; paused = false; hands.live = true; menu.classList.remove('on'); hud.classList.remove('off'); sound.wake(); sound.sleep(false); beat.rest(); canvas.focus(); if (grab) hands.grab(); };
+  const go = (grab: boolean, end = false) => { /* Before anything happens, or the first of it is not heard. */ sound.wake(); if (end) finale(); else if (fresh && settings.film && !settings.only) begin(true); fresh = false; paused = false; hands.live = true; menu.classList.remove('on'); hud.classList.remove('off'); sound.sleep(false); beat.rest(); canvas.focus(); if (grab) hands.grab(); };
   /** Times this computer and says so in plain words, with a copy to paste. */
   let timing = false, halt = false; const measure = async () => {
     if (timing) { halt = true; return; } timing = true; halt = false; const box = menu.querySelector<HTMLElement>('.reading')!, b = menu.querySelector<HTMLElement>('.time')!, was = scale; b.textContent = 'Stop'; scale = 1; resize(); hud.style.display = 'none';
@@ -124,7 +124,7 @@ async function boot() {
     if (dt > 0.0205 && dt < 0.09) { slow++; quick = 0; } else { quick++; slow = Math.max(0, slow - 0.4); } if (slow > 24 && scale > 0.6) { scale = Math.max(0.6, scale - 0.1); slow = 0; resize(); } else if (quick > 1500 && scale < 1) { scale = Math.min(1, scale + 0.1); quick = 0; resize(); }
   };
   /** For the tools: hold the clock and move it by hand. */
-  const lab = { held: false, court: yard, lens, air, measure, fx, duel, view, eye, beat, hands, sound, props, scene, renderer, settings, panel, draw, apply, go, begin, finale, LIGHTS, step(n = 1, press: Act[] = [], x = 0, z = 0, hold: Act[] = []) { moveX = x; moveZ = z; for (let i = 0; i < n; i++) step(i ? [] : press, 0, hold); }, lerp };
+  const lab = { held: false, court: yard, lens, air, measure, fx, duel, view, eye, beat, hands, sound, props, scene, renderer, settings, panel, draw, apply, go, begin, finale, LIGHTS, BELL, step(n = 1, press: Act[] = [], x = 0, z = 0, hold: Act[] = []) { moveX = x; moveZ = z; for (let i = 0; i < n; i++) step(i ? [] : press, 0, hold); }, lerp };
   (window as unknown as { lab: typeof lab }).lab = lab;
   begin(); apply(); page(true); last = performance.now(); requestAnimationFrame(frame);
 }

@@ -105,7 +105,7 @@ export class Wick extends Body {
   private enter(s: WickState, t: Track[]) { set(this.from, this.pose); this.state = s; this.f = 0; this.track = t; this.stop = 0; this.braced = this.loosed = false; }
 
   /** The story moves him, for this many frames. */
-  play(t: Track[], frames: number) { this.enter('scene', t); this.sceneFor = frames; this.held = null; this.judged = true; this.vx = this.vz = this.pushX = this.pushZ = 0; } private sceneFor = 0;
+  play(t: Track[], frames: number) { this.enter('scene', t); this.sceneFor = frames; this.held = null; this.judged = true; this.vx = this.vz = this.pushX = this.pushZ = 0; } private sceneFor = 0; /** Off the floor, while the story has him. */ high = 0;
   stand() { if (this.state === 'scene') { set(this.from, this.pose); this.walk(); } } face(yaw: number) { this.yaw = yaw; }
 
   tick(d: Duel, c: Cmd) {
@@ -123,7 +123,7 @@ export class Wick extends Body {
     if (this.stop > 0) { this.stop--; return; }
     this.f++;
     const foe = d.keeper, to = yawOf(foe.x - this.x, foe.z - this.z), far = Math.hypot(foe.x - this.x, foe.z - this.z), locked = this.lock && foe.standing, m = Math.hypot(c.x, c.z);
-    let mx = 0, mz = 0; if (this.state !== 'jump' && this.state !== 'pounce' && !(this.state === 'attack' && this.move.kind === 'vault') && this.y > 0) this.y = Math.max(0, this.y - 0.13);
+    let mx = 0, mz = 0; if (this.state !== 'jump' && this.state !== 'pounce' && !(this.state === 'attack' && this.move.kind === 'vault') && this.y > 0) this.y = Math.max(0, this.y - 0.13); if (this.state === 'scene' && this.high > 0) this.y = this.high;
     if (this.state === 'attack' && this.f >= this.move.walk && m > 0.3) this.walk();
     if ((this.state === 'parry' && this.f > WICK.parry.guard || this.state === 'deflect' && this.f > 6 || this.state === 'dodge' && this.f >= WICK.dodge.walk || this.state === 'jump' && this.f >= WICK.jump.act + 2 || this.state === 'block' && this.f >= WICK.block.attack || this.state === 'slip' && this.f >= WICK.slip.act + 2 || this.state === 'mark' && this.f >= WICK.mark.act + 2 || this.state === 'cast' && this.f > POWERS[this.spell].cast + 8) && m > 0.3) this.walk();
     switch (this.state) {
