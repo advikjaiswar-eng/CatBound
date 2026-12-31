@@ -41,7 +41,7 @@ const CAT = track(READY, [
 ]);
 
 /** One camera, one move, and never a cut: frame, where it is, what it looks at, how wide. It goes smoothly through all of them. */
-type Row = readonly [f: number, x: number, y: number, z: number, ax: number, ay: number, az: number, fov: number];
+export type Row = readonly [f: number, x: number, y: number, z: number, ax: number, ay: number, az: number, fov: number];
 const PATH: readonly Row[] = [
   // From the last ledge, through the gate.
   [0, 0.35, 1.15, -19.6, 0, 1.75, 4, 40], [90, 0.5, 1.25, -13.4, 0, 1.6, 5, 44], [170, 1.0, 1.15, -7.4, 0.05, 1.45, 5.6, 42],

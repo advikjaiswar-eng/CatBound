@@ -307,9 +307,9 @@ export class Story {
     this.climb = null; this.summit = true; if (this.hooks.summit) this.hooks.summit(); else this.fought(true);
   }
   /** Back from the top: down in the harbour, or on the last ledge. */
-  fought(won: boolean) {
+  fought(won: boolean, /** How the shutters of the mountain lamp were left. Its own choice: the town's lantern keeps the one it was given. */ light: 'blaze' | 'ember' | null = null) {
     if (!this.summit) return; this.summit = false; if (!won) { this.start(); return; }
-    this.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.summit = true; this.advanceStep();
+    this.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.summit = true; if (light) this.s.flags[`mount-${light}`] = true; this.advanceStep();
   }
 
   private advanceStep() {

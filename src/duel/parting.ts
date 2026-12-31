@@ -26,7 +26,7 @@ export class Parting {
   }
   handle(e: DuelEvent) { if (e.type === 'end' && e.what === 'moth') this.laid = 0; }
   update(k: number, time: number, calm: boolean) {
-    const d = this.duel, E = d.ending; this.him.left(E ? E.pole(this.loose, k) ? this.loose : null : null, !!E?.gone); this.moth.visible = this.lights.visible = false; if (!E) return; const f = E.f - 1 + k, P = PLACE.him;
+    const d = this.duel, E = d.ending, L = E ?? d.vigil; this.loose.roll = 0; this.him.left(L?.pole(this.loose, k) ? this.loose : null, !!E?.gone); this.moth.visible = this.lights.visible = false; if (!E) return; const f = E.f - 1 + k, P = PLACE.him;
     if (E.gone) {
       // The coat stands a moment on nothing, and then there is only cloth. The hat comes down last, rocking.
       const n = E.part === 'away' ? f - END.gone : 999, s = smooth(0, 34, n); this.coat.visible = true; this.coat.position.set(P.x, 0, P.z); this.coat.rotation.y = 0.3; this.coat.scale.set(lerp(0.8, 0.9, s), lerp(1.7, 0.5, s ** 0.7), lerp(0.8, 0.9, s));

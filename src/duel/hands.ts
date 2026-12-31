@@ -61,7 +61,8 @@ export class Hands {
   private had = false;
   private up(code: string, t: number) { if (!this.down.delete(code)) return; const j = this.jobs.get(code); if (j && ACTS.has(j)) this.beat.release(j as Act, t); }
   /** Some pages do not allow the mouse to be held. The fight does not need it. */
-  grab() { if (this.root.pointerLockElement === this.canvas) return; try { void Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {}); } catch { /* not here */ } }
+  /** The pointer is needed for something on the screen. */ loose = false;
+  grab() { if (this.loose || this.root.pointerLockElement === this.canvas) return; try { void Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {}); } catch { /* not here */ } }
   release() { this.had = false; if (this.root.pointerLockElement) document.exitPointerLock(); this.down.clear(); this.stickX = this.stickZ = 0; }
   private act(a: Act, t: number) { this.onAny(); this.beat.press(a, t); }
   poll(dt: number, now: number) {

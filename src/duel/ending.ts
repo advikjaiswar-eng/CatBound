@@ -73,7 +73,7 @@ export const LIGHTS = Array.from({ length: END.lights }, (_, i) => ({ s: 0.085 +
 /** `x` to the right of the way and `y` above it, as somebody flying along it sees them. */
 export const beside = (s: number, x: number, y: number, out: V3): V3 => { way(s, out); way(s + 0.004, B); const dx = B.x - out.x, dz = B.z - out.z, h = Math.hypot(dx, dz) || 1; out.x -= (dz / h) * x; out.z += (dx / h) * x; out.y += y; return out; };
 
-export interface Loose { x: number; y: number; z: number; tilt: number; az: number }
+export interface Loose { x: number; y: number; z: number; tilt: number; az: number; /** Turned round its own length. */ roll?: number }
 
 /**
  * How he dies, from chapters 9 and 10 of docs/story/CHAPTERS.md: neither of them wants to fight, Wick rings his bell, and one moth comes
