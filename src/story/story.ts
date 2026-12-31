@@ -8,6 +8,7 @@ import type { Sim } from '../core/sim';
 import type { SimEvent } from '../core/events';
 import type { Enemy } from '../enemies/enemy';
 import { idleIntent, type Intent } from '../player/player';
+import { Crossing, MOOR, STEP_OFF } from './crossing';
 import { begin, type Mission } from './missions';
 import { BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
 import { hasteOf, powerOf, priceOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState, type UpgradeId } from './state';
@@ -24,7 +25,7 @@ export interface Hooks {
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
 }
-type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'rest' } | { kind: 'task' };
+type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'rest' } | { kind: 'task' } | { kind: 'boat' };
 
 /** Runs the chapters. It never touches the screen, so the tests can play the whole act. */
 export class Story {
@@ -43,6 +44,8 @@ export class Story {
   staging: { x: number; z: number; at: { x: number; z: number }; t: number; then: () => void } | null = null;
   /** The opening film, while it runs. */
   film: { t: number } | null = null;
+  /** Out on the water. The player has the oars and nothing else is running. */
+  cross: Crossing | null = null;
   mission: Mission | null = null;
   private count = 0;
 
@@ -66,7 +69,7 @@ export class Story {
   has(f: string) { return this.s.flags[f] === true; }
   get npcs(): readonly NpcSpot[] { const q = this.step; return this.place.npcs.filter((n) => (!n.when || n.when(this.s)) && !(q.do === 'task' && q.away?.includes(n.id))); }
   /** Anything is on that the player only watches or answers. */
-  get scene() { return !!this.talk || !!this.staging || !!this.film; }
+  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross; }
   get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : null; }
 
   /** Is the first lantern in this region past being lit? */
@@ -104,7 +107,7 @@ export class Story {
       case 'take': return at(this.spots);
       case 'chase': return this.thief ? [{ x: this.thief.x, z: this.thief.z }] : [];
       case 'task': return this.mission?.marks ?? [];
-      case 'boss': case 'hold': return [{ x: q.x, z: q.z }];
+      case 'boss': case 'hold': case 'cross': return [{ x: q.x, z: q.z }];
       case 'kindle': case 'choose': return [LANTERN];
       case 'free': {
         const j = this.job; if (!j) return [];
@@ -269,7 +272,7 @@ export class Story {
 
   tick(i: Intent) {
     const dt = SIM.step, sim = this.sim, p = sim.player;
-    if (this.talk || this.film) return;
+    if (this.cross) { this.row(i, dt); return; } if (this.talk || this.film) return;
     if (this.staging) { this.stage(dt); return; }
     const at = this.s.step[this.region];
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
@@ -281,6 +284,15 @@ export class Story {
     if (sim.tideRising && !this.tideWas && this.has('joined') && p.pos.z > 12) this.bark('tide', 60);
     this.tideWas = sim.tideRising;
     if (this.flame === 'ember' && this.has('joined') && sim.calm.size && sim.enemies.some((e) => e.targetable && sim.calm.has(e.def.id) && !e.engaged && distXZ(e.pos, p.pos) < 6)) this.bark('calm', 1e9);
+  }
+
+  private board() { this.sim.lockTarget = -1; this.reach = null; this.cross = new Crossing(); this.blocking.set('bristle', { x: 10.6, z: 27.6 }); }
+  /** Wick goes where the boat goes. */
+  private row(i: Intent, dt: number) {
+    const c = this.cross!, p = this.sim.player; c.tick(i.moveX, i.moveZ, dt); p.vel.x = p.vel.y = p.vel.z = 0;
+    if (!c.over) return;
+    // Until there is something to climb, the harbour lantern stands in for the lamp.
+    this.cross = null; this.blocking.clear(); p.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.crossed = true; this.advanceStep();
   }
 
   private advanceStep() {
@@ -411,6 +423,7 @@ export class Story {
     const p = this.sim.player.pos, sim = this.sim;
     if (sim.inCombat || sim.canKindle) return null;
     if (this.mission?.prompt) return { kind: 'task' };
+    if (this.step.do === 'cross' && distXZ(this.step, p) < 2.6) return { kind: 'boat' };
     let best: Reach | null = null, d = 2.7;
     for (const npc of this.npcs) { const q = distXZ(npc, p); if (q < d) { d = q; best = { kind: 'npc', npc }; } }
     for (const spot of this.spots) { const q = distXZ(spot, p); if (q < Math.min(d, 2.4)) { d = q; best = { kind: 'spot', spot }; } }
@@ -423,13 +436,14 @@ export class Story {
   get prompt(): string {
     const r = this.reach; if (this.listening > 0) return 'Listening';
     if (!r) return '';
-    return r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
+    return r.kind === 'boat' ? 'Take the oars' : r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
   }
   /** Shown instead of a prompt when a road is not open yet. */
   get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? 'Not yet. You have things to do here' : ''; }
 
   private use(r: Reach) {
     if (r.kind === 'task') { this.mission?.use(); return; }
+    if (r.kind === 'boat') { this.facing = MOOR; this.staging = { ...STEP_OFF, at: MOOR, t: 0, then: () => { this.facing = null; this.board(); } }; this.reach = null; return; }
     if (r.kind === 'rest') { this.sitDown(); return; }
     if (r.kind === 'gate') { if (r.open) this.leave(r.gate.to, r.gate.back ? 'gate' : 'start'); return; }
     if (r.kind === 'lantern') {

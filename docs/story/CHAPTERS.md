@@ -39,31 +39,81 @@ Feeling: salty, guilty, tense.
 - Snuffer trace: a figure on the cliffs, always facing the sea.
 
 ### ACT 1 FINALE, chapter 5
-The harbour lamp stands on a rock out at sea.
-Approach, mostly playable: the town closes its shutters. Bristle removes his hat. The
-tide draws back and reveals a mirror-wet path. About 40 seconds of walking with only
-wind, water and footsteps. Flicker goes silent. The knock is heard. He stands beneath
-the lamp, facing the sea. The tide closes behind.
-Entrance, about 12 seconds, skippable, never replayed on retry: each knock lights a
-ring of candles. He turns and nearly lowers his weapon. "Leave it out." He drags the
-snuffer, throwing sparks. The flames join and spell THE SNUFFER. He snuffs out his own
-name letter by letter. Black. His eyes open. CLANG. The player has control.
-Fight: Form 1, then he snaps his pole for Form 2, the chain. He is desperate, not
-angry. The arena may reuse the ruined court, with sea around it.
-Ending: he kneels. "Goodnight, Wick." Nobody ever told him that name. He lives. Wick
-lights the lamp. The town cheers and credits begin. Grey flakes drift over the names.
-The cheering dies. The ship is quiet. If Wick helped it escape, it is far away and
-fewer flakes fall. Flicker looks up: "It isn't snow, Wick." One tied bell rings by
-itself. Cut to black.
+The author's latest version. It replaces the tide path, the Ropewalk camps and the old lantern spot.
+
+Order: village > vote > defend the ship > SAIL > CLIMB > SNUFFER > HOLD TO LIGHT > ASH >
+JOURNEY TO ACT 2. The vote, all ship choices and hide and seek stay.
+
+**1. The crossing** (60-90 seconds, playable). After the moth ship casts off, Captain
+Bristle gives Wick her old rowing boat. She points at the dark mountain across the water:
+SALTWHISKER MOUNT LAMP. She will not go. "Nobody's climbed that in my time. Something
+still does." Gentle steering at sunset, no enemies, no way to fail. The harbour music
+fades. The mountain grows until it fills the screen. Flicker folds a paper boat, sets it
+on the water and watches it drift. She says nothing. If the player waits, she folds
+another. Halfway across, a faint sound: knock, knock... knock. For one moment, two small
+pale shapes seem to swim beneath the boat. Never explained.
+
+**2. The climb** (2-3 minutes, playable). Handholds, rest ledges, a few jumps, wind gusts
+that give a warning. A fall returns Wick to the last ledge. Told without words: steps worn
+down by one pair of feet; centuries of wax; scratches counting nights, far too many to
+count; a small shelter with one chair facing the sea and one tiny blanket, neatly folded.
+The knock grows louder. Flicker goes quiet and hides in the scarf. The village and the
+moth ship stay visible, getting smaller below. Save at the last ledge.
+
+**3. The Snuffer.** The summit is the dusk court, with sea and sky on every side.
+Entrance, 12-15 seconds, one camera move, skippable, never replayed after a loss: he faces
+the sea. Each knock lights a ring of candles. He turns, sees Wick and nearly lowers his
+weapon. "Leave it out." He drags the snuffer, sparks passing the camera. All the flames
+rise and spell THE SNUFFER across the sky. Silence. He snuffs out his own name letter by
+letter. Black. His eyes open. CLANG. Control on that beat. The fight is the combat test's:
+Form 1, and Form 2 (storm wind, rain, lightning) once it is finished. Losing: Wick wakes
+under his coat on the last ledge.
+
+**4. Hold to light.** The final blow lands. All sound drops away except the sea. His pole
+rolls across the stone. He does not fall. He sits down slowly, like someone very tired.
+Wick walks to the lamp. One prompt: HOLD, about 14 seconds. He lays his hand over Wick's
+paw. He does not pull. He speaks slowly, only while the player is holding:
+- 25%: "Every night, I came up here."
+- 50%: "I thought, if it stays dark... he can sleep."
+- 75%: "You were such a small light."
+- 100%: he lets go. "Goodnight, Wick."
+
+If the player releases, the flame sinks slowly, he stops speaking, and he looks at Wick
+with hope. The world grows calm. The story waits. Spoken lines do not repeat. Never
+explain who he is or what "sleep" means. The shutter choice comes straight after. A
+brighter light brings heavier ash.
+
+**5. The ash** (about 60 seconds). Gold light pours over the sea. Far below, the town
+cheers. The moth ship has been sailing away. Slowly, it TURNS BACK towards the light. One
+grey flake lands on Wick's paw. Then hundreds. The cheering dies voice by voice. The ship
+goes quiet. Its distance and the amount of ash depend on earlier choices. Around Wick's
+shoulders is the Snuffer's coat, tucked in as if for a child. Wet footprints lead to the
+cliff edge and stop. Do not say where he went. Flicker unfolds her hands. They are full of
+paper boats. "It isn't snow, Wick." Every tied bell in the harbour rings once. Cut to
+black.
+
 Hidden meaning: she stands beside the lamp she blew out, next to the boy it killed.
 
+Never reveal in the game who the Snuffer is, what the moths do, or who Wick is.
+
 ### JOURNEY TO ACT 2
-about 90 seconds, skippable: only waves in the dark. Dawn, a small
-boat, Flicker at the far end. The golden lamp behind them in falling ash. Huge shapes
-swim beneath. A storm. Lightning shows the Snuffer watching from a cliff. A wave
-swallows the camera. For one second, two tiny paws hold each other, then slip apart.
-Wick wakes on sand. The camera pulls back until he is a dot beside a buried statue of
-the Queen, the size of a mountain. Title: ACT TWO: ASH. Control returns.
+About 90 seconds, skippable.
+1. Black. Only waves, for five seconds.
+2. Dawn. Hundreds of paper boats drift on grey water. Wick's boat moves among them.
+   Flicker sits at the far end, her back to him. Neither speaks.
+3. The camera rises. Behind them the mountain lamp burns gold through falling ash.
+4. Dark shapes swim beneath the boat, following it.
+5. A storm breaks. Lightning shows the Snuffer on a far cliff, without his coat. Alive.
+6. Every lamp he put out is burning again, one by one, along the horizon. He lowers his head.
+7. A wave swallows the camera. For one second, two tiny paws hold each other underwater,
+   then slip apart.
+8. Silence. Wick wakes face down in burning sand, still holding the coat.
+9. He climbs a dune. The camera pulls back until he is a dot beside a buried statue of the
+   Queen the size of a mountain.
+10. The wind stops. Title: ACT TWO: ASH.
+
+Until Act 2 is built: a simple "Act 2 is coming" card, then back to the islands, with ash
+on the ground, quieter music, and villagers who avoid looking up.
 
 ## ACT 2: THE COST
 

@@ -139,7 +139,7 @@ function tree(k: Kit, seed: number, leaf: readonly number[], under: number) {
   k.leaves([lean * 1.6, H + 1.15, 0], [1.05, 0.8, 1], 95, 0.3, leaf, under);
 }
 /** Planks bent round ribs. `skip` leaves holes. */
-function hull(k: Kit, L: number, W: number, H: number, color: number, skip = 0) {
+function hull(k: Kit, L: number, W: number, H: number, color: number, skip = 0, stern = 1.5) {
   const rows = 5, cols = 9;
   for (const s of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (k.rng.next() < skip) continue;
@@ -147,7 +147,7 @@ function hull(k: Kit, L: number, W: number, H: number, color: number, skip = 0) 
     const a = at(c / cols, (r + 0.5) / rows), b = at((c + 1) / cols, (r + 0.5) / rows), A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), m = A.clone().addScaledVector(d, 0.5);
     k.box(0.07, (H / rows) * 1.12, d.length() * 1.03, color, 'wood', { p: [m.x, m.y, m.z], r: [-Math.asin(d.y / d.length()), Math.atan2(d.x, d.z), s * lerp(-0.8, -0.1, r / rows)] });
   }
-  k.tube([[0, H * 1.5, -L / 2 - 0.08], [0, H * 0.35, -L / 2 + 0.05], [0, 0, -L * 0.36], [0, -0.03, 0], [0, 0, L * 0.36], [0, H * 0.35, L / 2 - 0.05], [0, H * 1.6, L / 2 + 0.12]], 0.075 + L * 0.008, BEAM, 'wood', { seg: 26 });
+  k.tube([[0, H * stern, -L / 2 - 0.08], [0, H * 0.35, -L / 2 + 0.05], [0, 0, -L * 0.36], [0, -0.03, 0], [0, 0, L * 0.36], [0, H * 0.35, L / 2 - 0.05], [0, H * 1.6, L / 2 + 0.12]], 0.075 + L * 0.008, BEAM, 'wood', { seg: 26 });
 }
 function crate(k: Kit, x = 0, y = 0, z = 0, s = 0.82, color = PALE) {
   k.box(s * 0.9, s * 0.9, s * 0.9, color, 'wood', { p: [x, y + s / 2, z] });
@@ -159,7 +159,7 @@ function barrel(k: Kit, x = 0, z = 0, h = 0.92, color = 0xa87c5a) {
 }
 
 /** Trees the regions swap in for the amber ones. */
-type Extra = 'tealA' | 'tealB' | 'saltA';
+type Extra = 'skiff' | 'tealA' | 'tealB' | 'saltA';
 export type ModelName = KitModel | Extra | `spot-${SpotLook}`;
 const BUILD: Partial<Record<KitModel | Extra, (k: Kit) => void>> = {
   tealA: (k) => tree(k, 11, [0x5fb088, 0x7cc48c, 0x4f9f92, 0xa9cf86], 0x4a8a72), tealB: (k) => tree(k, 29, [0x8f8fd6, 0xa8a2e2, 0x7fa6cc, 0xc4b2e6], 0x6a6aa8), saltA: (k) => tree(k, 17, [0xa6c26a, 0xc6d286, 0x86b078], 0x7a9a58),
@@ -198,6 +198,9 @@ const BUILD: Partial<Record<KitModel | Extra, (k: Kit) => void>> = {
   net: (k) => { for (const x of [-1.1, 1.1]) k.tube([[x, -0.2, 0], [x * 1.02, 1, 0], [x, 1.75, 0]], 0.07, BEAM, 'bark'); k.pole([-1.25, 1.62, 0], [1.25, 1.62, 0], 0.045, PALE, 'wood');
     for (let i = 0; i <= 12; i++) { const x = -1.05 + i * 0.175, sag = 1.05 + 0.2 * Math.cos(x * 1.4); k.tube([[x, 1.62, 0], [x + 0.09, 1.1, 0.06], [x - 0.02, 1.62 - sag, 0.13]], 0.011, ROPE, 'linen', { sides: 3, seg: 5 }); } for (let j = 1; j < 7; j++) k.tube([[-1.05, 1.62 - j * 0.19, 0.02 * j], [0, 1.58 - j * 0.2, 0.024 * j], [1.05, 1.62 - j * 0.19, 0.02 * j]], 0.011, ROPE, 'linen', { sides: 3, seg: 10 }); for (let i = 0; i < 5; i++) k.ball(0.09, [0xe6d9bd, 0x6aa39c][i % 2]!, 'wood', { p: [-0.9 + i * 0.45, 1.6, 0.06] }); },
   boat: (k) => { hull(k, 3.6, 1.7, 0.66, 0x5d9a98); for (const z of [-0.75, 0.55]) k.box(1.36, 0.07, 0.28, PALE, 'wood', { p: [0, 0.5, z] }); k.pole([0.3, 0.62, -1.3], [-0.42, 0.72, 1.5], 0.035, PALE, 'wood'); },
+  // Captain Bristle's own, painted once a year until she stopped.
+  skiff: (k) => { hull(k, 4.1, 1.95, 0.72, 0xb4584a, 0, 1.08); { const g = new THREE.SphereGeometry(1, 20, 10, 0, TAU, Math.PI / 2, Math.PI / 2); g.index!.array.reverse(); k.add(g, 0x7d4238, 'wood', { p: [0, 0.62, 0], s: [0.86, 0.6, 1.9] }); } k.box(0.94, 0.5, 0.08, 0xa04c40, 'wood', { p: [0, 0.56, -1.76], r: [-0.22, 0, 0] }); k.box(0.62, 0.34, 0.07, 0xa04c40, 'wood', { p: [0, 0.26, -1.68], r: [-0.3, 0, 0] }); for (const [z, w] of [[-1.42, 1.2], [-0.5, 1.72], [1.3, 1.16]] as const) k.box(w, 0.08, 0.34, PALE, 'wood', { p: [0, 0.36 + (z > 1 ? 0.3 : 0), z] }); for (const s of [-1, 1]) { k.box(0.1, 0.13, 0.26, BEAM, 'wood', { p: [s * 0.86, 0.68, 0.02] }); for (const z of [-0.07, 0.11]) k.cyl(0.02, 0.02, 0.17, IRON, 'metal', { p: [s * 0.86, 0.8, z] }); }
+    for (let i = 0; i < 4; i++) k.add(new THREE.TorusGeometry(0.2 - i * 0.012, 0.028, 5, 16), ROPE, 'linen', { p: [0.36, 0.13 + i * 0.045, 0.78], r: [Math.PI / 2, 0, 0] }); k.box(1.1, 0.03, 2.5, 0x8a6a5c, 'wood', { p: [0, 0.07, 0] }); },
   wreck: (k) => {
     // Lying on her side with her ribs showing.
     const roll = 0.5; const part = new Kit(k.rng); hull(part, 13, 5, 3, 0x7d6a74, 0.42); for (let i = 0; i < 9; i++) { const u = (i + 1) / 10, w = 2.45 * (1 - Math.abs(u * 2 - 1) ** 2.4) ** 0.8, z = lerp(-6.5, 6.5, u), y0 = 0.72 * Math.abs(u * 2 - 1) ** 2; for (const s of [-1, 1]) part.tube([[0, y0, z], [s * w * 0.72, y0 + 0.7, z], [s * w, y0 + 2, z], [s * w * 0.94, y0 + (s > 0 && i % 3 ? 2.5 : 3.4), z]], (t) => 0.15 - 0.05 * t, 0x6a5662, 'wood', { seg: 8, sides: 6 }); }

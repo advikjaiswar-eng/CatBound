@@ -230,6 +230,7 @@ export class Actors {
   }
   private blob(r: number) { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDisc(), color: 0x14110e, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); return m; }
 
+  /** Flicker is in the boat, and somebody else is moving her. */ aboard = false;
   /** Nobody is on stage: the opening film has its own cast. */ hide = false; /** Snow for a film, instead of the lantern's. */ snowNow: number | null = null;
   heads(): { id: Who; at: THREE.Vector3 }[] { return [...this.cast.values()].filter((c) => !c.gone && c.body.root.visible).map((c) => ({ id: c.id, at: V(c.x, c.body.root.position.y + c.body.height * 0.8, c.z) })); }
   /** Which way Flicker is looking, along the ground. */
@@ -296,7 +297,7 @@ export class Actors {
   }
 
   private moth(dt: number, time: number, hero: THREE.Vector3, wind: number, fresh: boolean) {
-    const st = this.story, s = this.sim, thief = st.thief, on = st.has('joined') || !!thief, m = this.flicker, t = s.terrain, p = s.player; m.root.visible = this.fBlob.visible = on; if (!on) { this.shown = false; return; }
+    const st = this.story, s = this.sim, thief = st.thief, on = !this.aboard && (st.has('joined') || !!thief), m = this.flicker, t = s.terrain, p = s.player; m.root.visible = this.fBlob.visible = on; if (!on) { this.shown = false; return; }
     const talk = st.talk, mine = talk?.who === 'flicker', yaw = p.yaw; let face = yaw, quick = 5;
     if (thief) { const roof = thief.stop === 0 && !thief.moving; this.to.set(thief.x, t.heightAt(thief.x, thief.z) + (roof ? 2.3 : thief.moving ? 1.5 : 0.35), thief.z); if (thief.stop === 0) this.to.y = t.heightAt(thief.x, thief.z) + 1.9; face = Math.atan2(hero.x - thief.x, hero.z - thief.z); quick = 14; m.effort = thief.moving ? 0.5 : 0; m.flying += ((thief.stop === RAFTER_END && !thief.moving ? 0 : 1) - m.flying) * damp(8, dt); }
     else {

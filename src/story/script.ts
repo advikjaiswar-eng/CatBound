@@ -2,6 +2,7 @@ import type { BossId, NpcId } from '../data/regions';
 import type { RegionId, Spawn } from '../data/world';
 import type { Emote } from './acting';
 import type { Task } from './missions';
+import { STEP_OFF } from './crossing';
 import { flames, type StoryState } from './state';
 
 /** People made of dust: what a tree remembers, or what a page describes. */
@@ -41,6 +42,7 @@ export type Step = Base & (
   | { do: 'task'; task: Task; /** Not on stage while this is going on. */ away?: readonly NpcId[] }
   | { do: 'boss'; boss: BossId; x: number; z: number; before: Scene; after: Scene }
   | { do: 'hold'; x: number; z: number; r: number; secs: number; waves: readonly { at: number; foes: readonly Spawn[] }[] }
+  | { do: 'cross'; x: number; z: number }
   | { do: 'kindle' } | { do: 'choose' } | { do: 'free' });
 
 const say = (...b: Beat[]): Scene => () => b;
@@ -461,7 +463,14 @@ const HARBOUR: Step[] = [
     ...when(!has(s, 'silent'), ['button', 'BYE, PIP! I WON!', { cam: [8, 2.6, 21, 12, 3.4, 34, 0.3, 0, 0.6, 34] }]),
     ...when(has(s, 'sable-spared'), ['sable', 'I said that I would go after them.', { shot: 'two', do: 'bow', put: { sable: [1.4, 1.8] }, hero: 'nod' }]),
     ...(has(s, 'spoke') ? [['marrow', 'That little one had a hammock. Like in the book.', { shot: 'close', do: 'look', put: { marrow: [-1, 1.7] } }], ['marrow', 'It waved at me.', { shot: 'close', do: 'down' }]] as Beat[] : has(s, 'helped') ? [['dov', 'I ought to lock you up. I\'ve nowhere to put you. Go and light the blessed lantern.', { shot: 'close', do: 'angry', put: { dov: [-1, 1.7] } }]] as Beat[] : [['bristle', 'You could have said something. You had it in your paws.', { shot: 'close', do: 'away' }], ['bristle', 'I\'ll be civil to you by spring, I expect.', { shot: 'close', do: 'sad' }]] as Beat[])] },
-  { id: 'camps', goal: 'Clear the Ropewalk', do: 'camps', camps: ['ropewalk'] },
+  { id: 'boat', goal: '', do: 'scene', with: 'bristle', scene: (s) => [
+    ['bristle', has(s, 'silent') ? 'Take my old rowing boat. Don\'t thank me.' : 'Take my old rowing boat. She floats, mostly.', { shot: 'two', do: 'offer', hero: 'tilt', sfx: 'strap' }],
+    { show: { cam: [5.4, 1.5, 11.2, 12.6, 1.9, 30, 0.06, 0, 0.08, 50], also: { bristle: 'seaward' }, hero: 'up', secs: 2.6 } },
+    ['bristle', 'Saltwhisker Mount Lamp.', { cam: [5.6, 2.9, 9.4, 12, 9, 60, 0.12, 0.02, 0.2, 40], do: 'seaward', hero: 'look', secs: 4 }],
+    ['bristle', 'Nobody\'s climbed that in my time. Something still does.', { shot: 'close', do: 'none', hero: 'up', secs: 4.4 }],
+    { show: { shot: 'two', hero: 'offer', also: { bristle: 'shake' }, secs: 1.6 } },
+    { show: { shot: 'back', also: { bristle: 'away' }, hero: 'look', secs: 2.2 } }] },
+  { id: 'sail', goal: 'Take the rowing boat to Saltwhisker Mount Lamp', do: 'cross', ...STEP_OFF },
   { id: 'kindle', goal: 'Light the Fifth Lantern', do: 'kindle' },
   { id: 'choose', goal: 'Set the lantern\'s shutters', do: 'choose' },
   { id: 'end', goal: '', do: 'scene', scene: (s) => [
@@ -495,6 +504,11 @@ export const FIRST_STEPS: Record<RegionId, readonly string[]> = {
   hollows: ['arrive', 'listen', 'who', 'ros', 'camps', 'sable', 'kindle', 'choose', 'snow', 'free'], lowtide: ['arrive', 'bristle', 'pages', 'boiler', 'kindle', 'choose', 'ledger', 'free'],
   harbour: ['arrive', 'hear', 'vote', 'hold', 'after', 'camps', 'kindle', 'choose', 'end', 'free'],
 };
+
+/** The harbour as it was numbered in version 2, before there was a mountain. */
+export const SECOND_HARBOUR = ['arrive', 'hear', 'pipgame', 'seek', 'button', 'vote', 'hold', 'after', 'camps', 'kindle', 'choose', 'end', 'free'];
+/** Anyone who had not lit the lamp yet goes by boat. */
+export const NOW: Record<string, string> = { 'harbour:camps': 'boat', 'harbour:kindle': 'boat' };
 
 // ---------------------------------------------------------------- the choice
 

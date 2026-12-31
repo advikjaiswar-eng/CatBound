@@ -90,6 +90,7 @@ body:not(.touch) .bark.on ~ .prompt { bottom: calc(13% + 76px); }
 .tune { position: absolute; left: 50%; top: 24px; translate: -50%; display: none; align-items: center; gap: 9px; padding: 8px 16px; border-radius: 18px; background: rgb(43 29 66 / .82); color: #fff; font-size: 17px; font-weight: 700; } .tune.on { display: flex; }
 .tune span { min-width: 3.1em; text-align: right; margin-right: 4px; } .tune i { width: 34px; height: 34px; display: grid; place-content: center; border-radius: 50%; border: 3px solid var(--ink); background: var(--c); color: #fff; font: 800 18px/1 var(--font); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; transition: scale .15s, opacity .15s; }
 .tune i.now { scale: 1.24; border-color: #fff; } .tune i.done { opacity: .35; scale: .85; }
+@media (max-width: 1180px) { body:not(.touch) .tune { top: 104px; } }
 body.touch .tune { top: calc(var(--st) + 10px); gap: 7px; padding: 6px 12px; font-size: 15px; } body.touch .tune i { width: 28px; height: 28px; font-size: 15px; } body.touch:where(.tall) .tune { top: calc(var(--st) + 146px); }
 .tide { position: absolute; left: 32px; top: 144px; color: #d9f0ee; font-size: 15px; text-shadow: 0 2px 0 var(--ink); } .tide.soon { color: #ffd98a; }
 .moth { position: absolute; right: 24px; bottom: 166px; display: flex; gap: 10px; } .moth .slot { width: 48px; height: 48px; background: #5f8f7e; } .moth .slot svg { width: 32px; height: 32px; } .moth .slot.armed { background: #cfe8d4; }
@@ -169,3 +170,6 @@ body.touch.swap .tb.b-pause { right: auto; left: calc(var(--sl) + 12px); } body.
 body.touch.swap .hp { left: auto; right: calc(var(--sr) + 14px); flex-direction: row-reverse; transform-origin: 100% 0; } body.touch.swap .petals { left: auto; right: calc(var(--sr) + 24px + .78 * min(320px, calc(42 * var(--vw)))); }
 body.touch.swap .goal, body.touch.swap .tide, body.touch.swap .hint { left: auto; right: calc(var(--sr) + 18px); text-align: right; } body.touch.swap:where(.tall) .prompt { left: auto; right: calc(var(--sr) + 16px); text-align: right; }
 body.touch.swap .mana { margin: -14px 60px 0 0; }
+/* Rowing: a scene with the player in it, so no bars, no fighting buttons, and one line about how to steer. */
+body.rowing #talk .lb { display: none; } body.rowing #talk .skip { right: auto; left: 0; width: 100%; top: auto; bottom: calc(9 * var(--vh)); text-align: center; color: #fff; font-size: 18px; font-weight: 600; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; } body.rowing #talk .skip kbd { -webkit-text-stroke: 0; margin-right: 3px; } body.rowing #talk .skip i { display: none; }
+body.rowing #touch .tb:not(.b-pause) { display: none; } body.touch.rowing #talk .skip { right: auto; bottom: calc(13 * var(--vh)); } @media (orientation: landscape) { body.touch.rowing #talk .skip { bottom: calc(var(--sb) + 8px); font-size: 16px; } }

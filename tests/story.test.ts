@@ -6,10 +6,11 @@ import { SIM } from '../src/data/tuning';
 import { idleIntent, type Intent } from '../src/player/player';
 import { initPhysics } from '../src/world/physics';
 import { freshSave, parseSave } from '../src/save/save';
-import { CHOOSE, CHOSEN, FIRST_STEPS, IDLE, JOBS, STEPS, type Beat } from '../src/story/script';
+import { CHOOSE, CHOSEN, FIRST_STEPS, IDLE, JOBS, NOW, SECOND_HARBOUR, STEPS, type Beat } from '../src/story/script';
 import { Story } from '../src/story/story';
 import { freshStory, hasteOf, parseStory, powerOf, priceOf, type StoryState } from '../src/story/state';
 import { playStory, route } from './bot';
+import { Crossing, FAR, MOOR, STEP_OFF } from '../src/story/crossing';
 import { EMOTES } from '../src/story/acting';
 
 beforeAll(() => initPhysics());
@@ -137,11 +138,13 @@ it('Marrow takes petals and sharpens the blade', () => {
 
 it('saves from before the new missions open at the same step', () => {
   for (const r of REGION_IDS) FIRST_STEPS[r].forEach((id, i) => {
-    const s = parseSave(JSON.stringify({ version: 1, story: { region: r, step: { [r]: i } } })).story; expect(STEPS[r][s.step[r]]!.id, `${r} ${id}`).toBe(id);
+    const s = parseSave(JSON.stringify({ version: 1, story: { region: r, step: { [r]: i } } })).story; expect(STEPS[r][s.step[r]]!.id, `${r} ${id}`).toBe(NOW[`${r}:${id}`] ?? id);
     // And only once: a save written now keeps its number.
     expect(parseSave(JSON.stringify({ version: 1, story: s })).story.step[r]).toBe(s.step[r]);
   });
   expect(STEPS.meadow[parseSave(JSON.stringify({ version: 1, story: { region: 'meadow', step: { meadow: 99 } } })).story.step.meadow]!.id).toBe('free');
+  // From before there was a boat: whoever had not lit the harbour lantern is sent across, and whoever had keeps it.
+  SECOND_HARBOUR.forEach((id, i) => { const s = parseSave(JSON.stringify({ version: 1, story: { v: 2, region: 'harbour', step: { meadow: 3, harbour: i } } })).story; expect(STEPS.harbour[s.step.harbour]!.id, id).toBe(NOW[`harbour:${id}`] ?? id); expect(s.step.meadow).toBe(3); });
 });
 
 it('Wick stands clear and face to face before anyone speaks, from any side', () => {
@@ -155,4 +158,29 @@ it('Wick stands clear and face to face before anyone speaks, from any side', () 
     }
     g.sim.dispose();
   }
+});
+
+describe('the crossing', () => {
+  const row = (push: (c: Crossing, t: number) => [number, number], each: (c: Crossing) => void = () => {}) => {
+    const c = new Crossing(), signs: Record<string, number> = {}; let t = 0, steer = 0;
+    for (; t < 600 && !c.over; t += SIM.step) { const [x, z] = push(c, t); c.tick(x, z, SIM.step); if (c.steering) steer += SIM.step; for (const s of c.signs.splice(0)) signs[s] = (signs[s] ?? 0) + 1; expect(Math.abs(c.x - MOOR.x)).toBeLessThan(26); expect(Number.isFinite(c.x + c.z + c.yaw)).toBe(true); each(c); }
+    return { c, t, steer, signs };
+  };
+  it('takes between 60 and 90 seconds to row, however crookedly', () => {
+    for (const p of [() => [0, 1], (_: Crossing, t: number) => [Math.sin(t) * 0.8, 1], () => [1, 0.3], () => [-1, 1]] as ((c: Crossing, t: number) => [number, number])[]) {
+      const r = row(p); expect(r.c.over).toBe(true); expect(r.steer).toBeGreaterThan(58); expect(r.steer).toBeLessThan(95); expect(r.signs.knock).toBe(3); expect(r.signs.under).toBe(1); expect(r.signs.afloat).toBeGreaterThanOrEqual(1); expect(Math.hypot(r.c.x - FAR.x, r.c.z - FAR.z)).toBeLessThan(1.5);
+    }
+  });
+  it('gets there with nobody rowing, or rowing backwards, and Flicker keeps folding', () => {
+    const idle = row(() => [0, 0]); expect(idle.c.over).toBe(true); expect(idle.signs.afloat).toBeGreaterThan(5); expect(idle.signs.knock).toBe(3); expect(row(() => [0, -1], () => {}).c.z).toBeGreaterThan(MOOR.z + 60);
+  });
+  it('can be skipped from any point', () => { for (const at of [3, 20, 40, 60]) { let done = false; const r = row((c, t) => { if (t > at && !done) { done = true; c.skip(); } return [0, 1]; }); expect(r.c.over).toBe(true); expect(r.t).toBeLessThan(at + 8); } });
+  it('starts from the quay, and starts again there after quitting halfway', () => {
+    const s = freshStory(); s.step.harbour = STEPS.harbour.findIndex((q) => q.do === 'cross'); s.flags.joined = true; s.flags['ship-gone'] = true;
+    for (let go = 0; go < 2; go++) {
+      const g = open('harbour', s, { empty: true }); g.sim.player.carry(STEP_OFF.x, STEP_OFF.z - 1.5); g.run(0.5); expect(g.story.reach?.kind).toBe('boat'); g.run(0.02, { interactPressed: true }); g.run(4, {}, () => !!g.story.cross); expect(g.story.cross).not.toBeNull();
+      if (!go) { g.run(30, { moveZ: 1 }); expect(g.story.cross!.along).toBeGreaterThan(0.2); expect(parseSave(JSON.stringify({ version: 1, story: s })).story.step.harbour).toBe(s.step.harbour); g.sim.dispose(); continue; }
+      g.run(120, { moveZ: 1 }, () => !g.story.cross); expect(g.story.cross).toBeNull(); expect(s.flags.crossed).toBe(true); expect(g.story.step.id).toBe('kindle'); expect(g.sim.terrain.heightAt(g.sim.player.pos.x, g.sim.player.pos.z)).toBeGreaterThan(0);
+    }
+  });
 });

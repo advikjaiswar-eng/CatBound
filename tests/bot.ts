@@ -67,6 +67,7 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
       continue;
     }
     total++;
+    if (story.cross) { story.tick({ ...idleIntent(), moveZ: 1, moveX: Math.sin(k / 200) * 0.4 }); continue; }
     const p = sim.player, i: Intent = idleIntent(), act = story.step.do;
     let e = null, best = act === 'listen' || act === 'chase' ? 12 : 20;
     for (const q of sim.enemies) if (q.targetable && (q.engaged || q.camp < 0 || act === 'camps' && !sim.calm.has(q.def.id)) && !(sim.calm.has(q.def.id) && !q.engaged) && distXZ(q.pos, p.pos) < best) { best = distXZ(q.pos, p.pos); e = q; }

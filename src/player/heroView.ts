@@ -41,7 +41,8 @@ export class HeroView {
   readonly root = new THREE.Group();
   readonly tip = V(); readonly base = V();
   /** Set while a scene is on. */
-  acting: Acting | null = null;
+  acting: Acting | null = null; /** Nothing in the paws. */ bare = false;
+  /** Left, then right. */ get paws(): readonly THREE.Object3D[] { return [this.n.handL, this.n.handR]; }
   /** 0-1 while the blade is moving fast enough to leave a trail. */
   trail = 0;
   heavyTrail = false;
@@ -352,8 +353,8 @@ export class HeroView {
       this.grip.lerp(this.vL.set(gx, gy, gz), sw);
     }
     if (g > 0.01) this.grip.lerp(paws ? n.handR.position : this.vL.set(-0.3, 0.62, -0.2), g);
-    for (const id of WEAPON_IDS) this.arms[id].o.visible = id === wid;
-    this.offClaw.o.visible = paws;
+    for (const id of WEAPON_IDS) this.arms[id].o.visible = id === wid && !this.bare;
+    this.offClaw.o.visible = paws && !this.bare;
     // The second claw swipe comes from the left paw.
     const left = paws && p.state === 'attack' && p.move.swing.from > 0;
     const main = left ? this.offClaw : this.arms[wid];

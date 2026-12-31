@@ -3,7 +3,8 @@ import { NAMES } from '../story/script';
 import type { Story } from '../story/story';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-export interface FilmView { line: string; dark: number; title: boolean }
+export interface FilmView { line: string; dark: number; title: boolean; /** What to press, for a moment the player is steering. */ hint?: string }
+const HINT = (b: Bindings, d: Device) => (d === 'touch' ? 'Drag with your left thumb to row' : d === 'pad' ? '<kbd>Left stick</kbd> row' : `${(['forward', 'left', 'back', 'right'] as const).map((a) => `<kbd>${keyName(b, a, d)}</kbd>`).join('')} row`);
 /** Subtitles, answers and the two black bars. There is no box: the picture is the scene. */
 export class TalkBox {
   private key = '';
@@ -17,9 +18,9 @@ export class TalkBox {
     const t = show ? story?.talk ?? null : null; this.root.classList.toggle('on', show && !!story?.scene); this.root.classList.toggle('asking', !!t?.options);
     this.black.style.opacity = String(show && film ? film.dark : 0); this.card.classList.toggle('on', show && !!film?.title);
     this.skip.style.setProperty('--k', String(held)); this.skip.classList.toggle('busy', held > 0.12);
-    const text = film ? film.line : t?.text ?? '', key = `${t?.n}|${text}|${!!t?.options}|${device}|${!!film}|${show}`; if (key !== this.key) {
+    const text = film ? film.line : t?.text ?? '', key = `${t?.n}|${text}|${!!t?.options}|${device}|${!!film}|${film?.hint}|${show}`; if (key !== this.key) {
       this.key = key; const go = keyName(this.binds(), 'interact', device);
-      this.skip.innerHTML = t?.options ? '' : film ? device === 'touch' ? '<i></i>Hold to skip' : `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> ${t.secs === Infinity && !t.text ? 'stand up' : 'next, hold to skip'}` : '';
+      this.root.classList.toggle('hinting', !!film?.hint); this.skip.innerHTML = t?.options ? '' : film?.hint !== undefined ? film.hint ? HINT(this.binds(), device) : '' : film ? device === 'touch' ? '<i></i>Hold to skip' : `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> ${t.secs === Infinity && !t.text ? 'stand up' : 'next, hold to skip'}` : '';
       this.sub.innerHTML = show && text && !t?.options ? `${t && NAMES[t.who] ? `<b>${esc(NAMES[t.who])}</b>` : ''}<span class="${film || t?.who === '*' ? 'told' : ''}">${esc(text)}</span>` : '';
       this.opts.innerHTML = t?.options ? t.options.map((o, i) => `<button tabindex="-1" data-i="${i}"><span>${esc(o.label)}</span>${o.note ? `<small>${esc(o.note)}</small>` : ''}</button>`).join('') : '';
       this.opts.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerenter = () => { if (story?.talk) story.talk.cursor = Number(b.dataset.i); }; });

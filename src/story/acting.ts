@@ -1,7 +1,7 @@
 import { damp, smooth } from '../core/math';
 
 /** Everything a cat or a moth can do in a scene. Named for what it looks like, not what it means. */
-export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
+export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
 export type Emote = (typeof EMOTES)[number];
 
 /** These stay until something else happens. The rest finish by themselves after so many seconds. */
@@ -12,9 +12,9 @@ export interface Pose {
   /** Off the ground, and towards or away from whoever is being spoken to. */
   y: number; z: number; x: number; crouch: number; pitch: number; twist: number; roll: number;
   hx: number; hy: number; hz: number; ear: number; eye: number; mouth: number; sit: number; lie: number;
-  L: V3; R: V3; wL: number; wR: number; tail: number;
+  L: V3; R: V3; wL: number; wR: number; tail: number; /** How hard, for the few things that are done by degrees. */ work: number;
 }
-const rest = (): Pose => ({ y: 0, z: 0, x: 0, crouch: 0, pitch: 0, twist: 0, roll: 0, hx: 0, hy: 0, hz: 0, ear: 0, eye: 1, mouth: 0, sit: 0, lie: 0, L: [0.28, 0.45, 0.1], R: [-0.28, 0.45, 0.1], wL: 0, wR: 0, tail: 0 });
+const rest = (): Pose => ({ y: 0, z: 0, x: 0, crouch: 0, pitch: 0, twist: 0, roll: 0, hx: 0, hy: 0, hz: 0, ear: 0, eye: 1, mouth: 0, sit: 0, lie: 0, L: [0.28, 0.45, 0.1], R: [-0.28, 0.45, 0.1], wL: 0, wR: 0, tail: 0, work: 0 });
 const dip = (t: number, a: number, len: number) => (t > a && t < a + len ? Math.sin(((t - a) / len) * Math.PI) : 0);
 const inOut = (t: number, len: number, edge = 0.18) => smooth(0, edge, t) * (1 - smooth(len - edge * 1.6, len, t));
 
@@ -43,6 +43,8 @@ function strike(e: Emote, t: number, q: Pose) {
     case 'wave': L(0.42 + 0.1 * Math.sin(t * 13), 1.05, 0.12); q.hz = -0.14 * k; break;
     case 'tilt': q.hz = 0.44 * k; q.hx = -0.08 * k; q.ear = 0.3 * k; q.eye = 1.08; break;
     case 'lick': L(0.12 + 0.05 * Math.sin(t * 9), 0.98 + 0.1 * Math.sin(t * 9), 0.24); q.hz = -0.3 * k; q.hx = 0.24 * k; q.eye = 0.12; break;
+    // Turned right round, one arm out.
+    case 'seaward': q.twist = 2.75 * smooth(0, 0.7, t); { const a = q.twist, x = -0.24, z = 0.62; R(-(x * Math.cos(a) + z * Math.sin(a)), 0.96, z * Math.cos(a) - x * Math.sin(a)); L(-0.26 * Math.cos(a), 0.45, 0.26 * Math.sin(a)); } q.hx = -0.08; q.ear = 0.1; break;
     case 'look': q.hy = 0.95 * k; q.twist = 0.2 * k; break;
     case 'away': q.hy = -0.75; q.twist = -0.42; q.hx = 0.16; q.ear = -0.15; q.eye = 0.8; break;
     case 'proud': both(0.3, 0.5, 0.05); q.pitch = -0.12; q.hx = -0.12; q.tail = 0.5; break;
@@ -60,6 +62,8 @@ function strike(e: Emote, t: number, q: Pose) {
     case 'sweep': { const b = Math.sin(t * 3.1) * (t % 7 < 5 ? 1 : 0.1); R(0.24 - 0.2 * b, 0.62 + 0.05 * Math.abs(b), 0.36); q.twist = 0.2 * b; q.hx = 0.1; q.hy = -0.15 * b; break; }
     case 'hammer': { const c = t % 1.35, up = smooth(0, 0.62, c) * (1 - smooth(0.66, 0.78, c)), rest = t % 9 > 6.4; if (rest) { L(0.12, 0.96, 0.24); q.hx = -0.1; break; } R(0.24, 0.5 + 0.52 * up, 0.3 - 0.12 * up); q.pitch = 0.16 - 0.16 * up; q.hx = 0.18; q.y = -0.012 * dip(c, 0.74, 0.12); break; }
     case 'haul': { const c = (t % 1.9) / 1.9, a = Math.sin(c * Math.PI * 2); L(0.12, 0.6 + 0.1 * a, 0.34 + 0.1 * a); R(0.12, 0.6 - 0.1 * a, 0.34 - 0.1 * a); q.pitch = 0.1 - 0.08 * a; q.twist = 0.1 * a; q.hy = t % 8 > 6 ? 0.8 : 0; break; }
+    // `t` is how many strokes have been pulled, not seconds.
+    case 'row': { const a = (t % 1) * Math.PI * 2, k = q.work, z = 0.36 - 0.13 * Math.cos(a) * k, y = 0.62 + 0.075 * Math.sin(a) * k; q.sit = 1; q.crouch = 0.12; both(0.27, y, z); q.pitch = 0.08 + (0.1 - 0.15 * Math.cos(a)) * k; q.hx = -0.06 - 0.06 * k * Math.cos(a); q.ear = 0.1; break; }
     case 'write': R(0.02 + 0.05 * Math.sin(t * 8) * (t % 5 < 3.4 ? 1 : 0), 0.62, 0.36); q.hx = t % 5 < 3.4 ? 0.32 : -0.12; break;
     case 'jars': { const c = t % 4.4; L(0.2, 0.52 + 0.24 * smooth(0.2, 0.9, c) * (1 - smooth(1.8, 2.4, c)), 0.36); q.twist = 0.26 * Math.sin(t * 1.43); q.hx = 0.14; q.hz = 0.12 * Math.sin(t * 0.9); break; }
     case 'wring': { const a = 0.03 * Math.sin(t * 6); L(0.04 + a, 0.58, 0.28); R(0.04 - a, 0.55, 0.28); q.hy = t % 6 < 2.6 ? 0.7 : -0.1; q.ear = -0.2; break; }
@@ -72,14 +76,14 @@ const BEATS: V3[] = [[0.3, 0.66, 0.36], [0.22, 0.58, 0.42], [0.4, 0.62, 0.26], [
 
 /** One performer. Ask it to do something, say when it is talking, and read the pose. */
 export class Acting {
-  emote: Emote = 'none'; t = 0; readonly pose = rest(); talking = false;
+  emote: Emote = 'none'; t = 0; mind = 0; readonly pose = rest(); talking = false;
   private readonly q = rest(); private voice = 0; private beat = 0; private beatT = 0; private seed: number;
   constructor(seed = 0) { this.seed = seed; }
   play(e: Emote) { if (e === this.emote && !LASTS[e]) return; this.emote = e; this.t = 0; }
   get idle() { return this.emote === 'none'; }
 
   update(dt: number) {
-    const q = this.q, p = this.pose; Object.assign(q, rest(), { L: q.L, R: q.R }); q.wL = q.wR = 0;
+    const q = this.q, p = this.pose; Object.assign(q, rest(), { L: q.L, R: q.R }); q.wL = q.wR = 0; q.work = this.mind;
     this.t += dt; if (this.t > (LASTS[this.emote] ?? 1e9)) this.emote = 'none';
     if (this.emote !== 'none') strike(this.emote, this.t, q);
     if (this.talking) {

@@ -1,9 +1,9 @@
 import { PHONE } from '../core/device';
 import { DEFAULT_LOADOUT, SPELL_IDS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
-import { MEADOW_CAMPS as CAMPS, REGION_IDS } from '../data/world';
+import { MEADOW_CAMPS as CAMPS, REGION_IDS, type RegionId } from '../data/world';
 import { freshStory, parseStory, type StoryState } from '../story/state';
-import { FIRST_STEPS, STEPS } from '../story/script';
+import { FIRST_STEPS, NOW, SECOND_HARBOUR, STEPS } from '../story/script';
 import { ACTIONS, DEFAULT_BINDINGS, type Bindings } from '../data/bindings';
 
 export interface Settings {
@@ -59,8 +59,9 @@ export function parseSave(raw: string | null): SaveData {
   if (Array.isArray(d.progress?.camps)) out.progress.camps = CAMPS.map((c) => c.id).filter((id) => (d.progress!.camps as unknown[]).includes(id));
   out.progress.lanternLit = d.progress?.lanternLit === true;
   out.story = parseStory(d.story);
-  // Saves from before the new missions counted steps differently. Find the same step by its name.
-  if (d.story && (d.story as { v?: unknown }).v !== 2) for (const r of REGION_IDS) { const name = FIRST_STEPS[r][Math.min(out.story.step[r], FIRST_STEPS[r].length - 1)]!; out.story.step[r] = STEPS[r].findIndex((q) => q.id === name); }
+  // Older saves counted the steps differently. Find the same step by its name.
+  const v = d.story ? (d.story as { v?: unknown }).v : 3, find = (r: RegionId, names: readonly string[]) => { const name = names[Math.min(out.story.step[r], names.length - 1)]!; out.story.step[r] = STEPS[r].findIndex((q) => q.id === (NOW[`${r}:${name}`] ?? name)); };
+  if (v === 2) find('harbour', SECOND_HARBOUR); else if (v !== 3) for (const r of REGION_IDS) find(r, FIRST_STEPS[r]);
   // A save from before the story keeps its camps. If the lantern was already lit, it picks up at the shutters.
   if (!d.story) { out.story.camps.meadow = [...out.progress.camps]; if (out.progress.lanternLit) out.story.step.meadow = STEPS.meadow.findIndex((q) => q.do === 'choose'); }
   return out;

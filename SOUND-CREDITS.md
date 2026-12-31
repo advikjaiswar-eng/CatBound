@@ -155,6 +155,13 @@ The reverb around the music is computed. Every note is a recording.
 | [Fire_Crackle_01.wav](https://freesound.org/s/422851/) | IPaddeh | CC0 | embers |
 | [Scissors.m4a](https://freesound.org/s/426268/) | Clurky | CC0 | cloth parting: the sharp contact |
 | [23-TakingKnifeOut.wav](https://freesound.org/s/429148/) | cazadordoblekatana | CC0 | blade ready |
+| [Water_Paddle_soft_021.wav](https://freesound.org/s/316577/) | EpicWizard | CC0 | an oar going into the water |
+| [Water_Paddle_soft_022.wav](https://freesound.org/s/316578/) | EpicWizard | CC0 | an oar going into the water |
+| [Water_Paddle_med_018.wav](https://freesound.org/s/316580/) | EpicWizard | CC0 | an oar going into the water |
+| [Water_Paddle_soft_020.wav](https://freesound.org/s/316584/) | EpicWizard | CC0 | an oar going into the water |
+| [Water_Paddle_medsoft_008.wav](https://freesound.org/s/316586/) | EpicWizard | CC0 | an oar going into the water |
+| [Water_Paddle_med_004.wav](https://freesound.org/s/316589/) | EpicWizard | CC0 | an oar going into the water |
+| [Water Waves](https://freesound.org/s/364694/) | alegemaate | CC0 | small waves against the boat |
 
 # Texture credits
 

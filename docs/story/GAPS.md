@@ -4,7 +4,9 @@
 Read: `src/story/*`, `src/data/regions.ts`, `world.ts`, `text.ts`, the combat test's text and structure in `src/duel/`, `LORE.md`, `README.md`.
 Not done: a fresh playthrough, or listening to the music.
 
-There are two separate builds. The **story game** has Act 1, chapters 1 to 5. The **combat test** is a stand-alone Snuffer fight. The Snuffer does not exist in the story game.
+There are two separate builds. The **story game** has Act 1, chapters 1 to 5. The **combat test** is a stand-alone Snuffer fight. The Snuffer is not in the story yet: his fight runs inside the story game only from a test button in the pause menu.
+
+**Chapter 5 finale, being built in parts** (the full text is in CHAPTERS.md). Part 1, the crossing: built. Parts 2 to 6, the climb to the journey: not built. Until they are, the crossing ends on a card and the old lantern, shutter choice and ending in the harbour still follow, which contradicts the blueprint. The Ropewalk camp is no longer part of the story.
 
 **Update:** the combat test now plays the chapter 1 meeting (`src/duel/tale.ts`): he falters, he pins Wick, Flicker blinds him, the player lands the last blow, she speaks and looks at the lantern, the player lights it, and more grey flakes fall. Still missing from that scene: the village cheering, the warm voice, the children and their rhyme. None of it is in the story game yet.
 
@@ -53,8 +55,8 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 | The living never say "died" | Moss (a moth): "It is given, when somebody dies." Villagers do keep the rule | ch 5 side job |
 | Bells are tied, and what they are for is learnt in ch 9-10 | Four untied harbour bells are a puzzle in ch 4; three small bells are a side job in ch 2; the Hushbell is an enemy | `script.ts`, `enemies.ts` |
 | Ch 4-5: find the Queen's ship | The wreck is a trading boat, the Second Helping | ch 4 |
-| The ship's fate depends on the choice | It sails away in all three. Silence only leaves it smoking | ch 5 |
-| Act 1 ends with the Snuffer at a harbour lamp out at sea | It ends with a timed defence of the quay, a camp to clear, a lantern in town, a talk, and Orrin watching from far off | ch 5 |
+| The ship's fate depends on the choice | It sails away in all three. Silence only leaves it smoking. Decided: it turns back towards the light, and its distance and the ash depend on the choices (Part 5) | ch 5 |
+| Act 1 ends with the Snuffer at Saltwhisker Mount Lamp, out at sea | After the crossing it still ends with a lantern in town, a talk, and Orrin watching from far off | ch 5 |
 | Marrow's pony | "We've no horses." There is no pony | ch 1 |
 | Hide and seek: four children, a fifth copies Wick | Four hiders, and the fourth is Button, a moth child | ch 5 |
 | No name shown for the Snuffer in ch 1 | Done in the combat test. The story game has no Snuffer | `duel/panel.ts` |
@@ -84,13 +86,15 @@ Facts in the blueprint that pull against each other. None has been decided.
 
 1. **How many lanterns, and where?** The blueprint says eight. The game has one per chapter, five in Act 1. Adding the Dunes, two in Frostpaw and the last one makes nine. Which goes? And is the harbour lamp, which existed before the Queen lit any, one of the eight?
 2. **How old is the Snuffer in the mural?** He has not aged since the kittens drowned, and the lanterns came after that. Yet the mural shows him "young" lighting the first ones. Is "young" about his face, or did he age and then stop?
-3. **Does he say only "Leave it out."?** He also says "Goodnight, Wick." Is that the single exception?
+3. ~~Does he say only "Leave it out."?~~ **Answered:** he also speaks four lines while Wick lights the mountain lamp (CHAPTERS.md, part 4).
 4. **Was Marrow's son dead or lost when the moths carried him home?** If dead, some moths still carry the dead even though every bell is tied.
+
+9. **Is Saltwhisker Mount Lamp the harbour lamp?** BIBLE.md says Flicker blew out "the harbour lamp" as a child, and that he carries the guilt of it. The finale now happens at the mountain lamp. Are they the same lamp?
 
 Choices about what is already built:
 
-5. **Does Blaze or Ember stay?**
-6. **Should the refugee ship be able to burn?** The ending says it is far away "if Wick helped it escape". What happens after speaking up, and after silence?
+5. ~~Does Blaze or Ember stay?~~ **Answered for chapter 5:** the shutter choice stays, and a brighter light brings heavier ash.
+6. ~~Should the refugee ship be able to burn?~~ **Answered:** it turns back towards the light. Its distance and the amount of ash depend on the choices.
 7. **Do the people not in the blueprint stay,** above all Sable, Moss and Button?
 8. **Is the fight now split up?** The earlier boss brief had all three forms in one fight of 4 to 5 minutes. The blueprint puts Form 1 in ch 1, Forms 1 and 2 in ch 5, and Form 3 in ch 9-10.
 

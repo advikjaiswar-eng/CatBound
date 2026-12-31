@@ -79,7 +79,7 @@ export class Score {
     // --- the place itself
     if (this.layers?.region !== m.region) {
       if (this.layers) { const l = this.layers; for (const g of Object.values(l.g)) this.fade(g, 0, 1.2); this.stop(l.live, 2); this.layers = null; }
-      this.forget((n) => n.startsWith('s_') || n.startsWith('amb-') || n.startsWith(m.region) || n === `a_${m.region}` || n === m.over || !PHONE && ['boss', 'rest', 'tender', 'sorrow', 'unease', 'wonder'].includes(n));
+      this.forget((n) => n.startsWith('s_') || n.startsWith('amb-') || n.startsWith('oar') && m.region === 'harbour' || n.startsWith(m.region) || n === `a_${m.region}` || n === m.over || !PHONE && ['boss', 'rest', 'tender', 'sorrow', 'unease', 'wonder'].includes(n));
       const names = (['bed', 'lead', 'fight'] as const).map((k) => `${m.region}-${k}` as Piece), b = names.map((n) => this.got.get(n));
       if (b.some((q) => !q)) { for (const n of names) void this.load(n); if (m.over === null || m.over !== 'menu') for (const n of ['s_place', 's_clear', 's_find', 's_done', 's_death', 's_wake', 's_warn', 's_lit', 's_blaze', 's_ember', 's_shade', 's_win']) void this.load(n); }
       else { const mk = () => { const g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.land); return g; }; this.layers = { region: m.region, g: { bed: mk(), lead: mk(), fight: mk() }, next: Math.max(t + 0.05, this.quietUntil - 0.6), round: -1, live: [] }; }
@@ -92,7 +92,7 @@ export class Score {
   }
 
   /** Birds, leaves, crickets, the sea. Set every frame. */
-  ambience(name: 'amb-meadow' | 'amb-leaves' | 'amb-crickets' | 'amb-sea', gain: number) {
+  ambience(name: 'amb-meadow' | 'amb-leaves' | 'amb-crickets' | 'amb-sea' | 'amb-hull', gain: number) {
     let g = this.amb.get(name);
     if (!g) { if (gain < 0.01) return; g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.air); this.amb.set(name, g); const to = g; void this.load(name).then((b) => { if (!b) return; const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = 0.06; s.loopEnd = b.duration - 0.06; s.connect(to); s.start(0, Math.random() * b.duration * 0.8); }); }
     this.fade(g, gain, 1.6);

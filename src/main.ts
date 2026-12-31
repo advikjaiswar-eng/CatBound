@@ -10,7 +10,7 @@ import { assets } from './assets/registry';
 import { Audio } from './audio/audio';
 import { CameraRig } from './camera/rig';
 import { FixedLoop } from './core/loop';
-import { clamp, damp, lerp } from './core/math';
+import { clamp, damp, lerp, smooth } from './core/math';
 import { Sim } from './core/sim';
 import type { SimEvent } from './core/events';
 import { mapOf, placeOf } from './data/regions';
@@ -24,6 +24,8 @@ import { freshSave, loadSave, writeSave } from './save/save';
 import { Actors } from './story/actors';
 import { Director } from './story/director';
 import { Film } from './story/film';
+import { CARD, FAR } from './story/crossing';
+import { CrossingView } from './story/crossingView';
 import { Story, type Arrive } from './story/story';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
@@ -54,6 +56,8 @@ async function boot() {
 
   /** Seconds left of a title that belongs to a scene, so it shows over the picture. */
   let titled = 0;
+  /** The refugee ship can still be seen until the crossing is over. */
+  const offing = (s: Story) => ['after', 'boat', 'sail'].includes(s.step.id);
   /** Everything that belongs to the region the hero is standing in. Travelling throws it away and builds the next one. */
   const build = (arrive: Arrive | null) => {
     const st = save.story, region = PLAIN ? 'meadow' : st.region;
@@ -61,7 +65,7 @@ async function boot() {
     const sim = PLAIN ? new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps })
       : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
     sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells];
-    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
+    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross) { story.tick(input.intent); input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
     const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => writeSave(save), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
@@ -74,15 +78,18 @@ async function boot() {
       else if (region === 'meadow' && st.step.meadow === 0) { x = LANTERN.x; z = LANTERN.z - 3; yaw = Math.PI; }
       sim.player.spawn(x, z, yaw);
     }
+    // The game was closed on the quay, or out on the water. Either way the boat is where it was.
+    if (story?.step.do === 'cross') sim.player.spawn(9.6, 23, 0);
     let film: Film | null = null;
     const flame = () => st.lanterns[region]?.now ?? null;
     const world: Scenery = MAP ? new PlaceView(scene, sim, flame) : new WorldView(scene, sim.terrain, () => (film?.on ? film.lit : sim.objective === 'lit'), () => film?.on ? 1 : (!PLAIN && flame() === 'ember' ? EMBER_MOOD : 1));
-    if (world instanceof PlaceView) world.sail(story!.has('ship-gone'), true);
+    if (world instanceof PlaceView) world.sail(story!.has('ship-gone'), true, offing(story!));
     const hero = new HeroView(sim, scene), enemies = new EnemyViews(sim, scene); enemies.warm(WARM);
     const vfx = new Vfx(scene, sim), actors = story ? new Actors(scene, sim, story) : null, director = story ? new Director(sim, story, actors!) : null;
     film = story && region === 'meadow' && st.step.meadow === 0 ? new Film(scene, sim, story, actors!) : null;
+    const water = story && actors && world instanceof PlaceView && region === 'harbour' ? new CrossingView(scene, sim, story, world, actors) : null;
     hudRoot.replaceChildren(); const hud = new Hud(hudRoot, sim, rig, () => save.bindings); hud.story = story;
-    return { sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, hud };
+    return { sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };
   };
   type Level = ReturnType<typeof build>;
   const discard = (l: Level) => {
@@ -174,6 +181,7 @@ async function boot() {
         done: (how, arm) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } writeSave(save); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done(how); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
     } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
   };
+  menu.canSkip = () => L.story?.cross?.steering === true; menu.onSkip = () => { L.story?.cross?.skip(); play(); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
@@ -232,9 +240,9 @@ async function boot() {
     if (step !== stepWas) { if (story && ['yarn', 'jars', 'strays', 'bells', 'seek', 'hold', 'trail', 'pages'].includes(stepWas.split(':')[1]!)) m?.sting('s_done', 0.9, 3); stepWas = step; }
     const scene = story && talk && !story.resting ? sceneMusic(region, story.step.id) : null;
     // The last piece of the act is allowed to finish after people stop talking.
-    if (scene === 'end') coda = 40; else if (sim.inCombat || arrival.on) coda = 0; else coda = Math.max(0, coda - dt);
+    if (scene === 'end') coda = 40; else if (sim.inCombat || arrival.on || story?.cross) coda = 0; else coda = Math.max(0, coda - dt);
     const over = intro && !arrival.on ? 'menu' : L.film?.on && playing ? 'film' : arrival.on ? null : story?.resting && story.talk ? 'rest' : fight && sim.inCombat ? 'boss' : scene ?? (coda > 0 ? 'end' : null);
-    return { region, flame, combat: sim.inCombat && playing, over, from: over === 'film' ? story!.film?.t ?? 0 : 0, talk, still: !playing && !intro, faint: sim.player.hp < sim.player.maxHp * 0.3 && sim.player.alive, room: 1 };
+    return { region, flame, combat: sim.inCombat && playing, over, from: over === 'film' ? story!.film?.t ?? 0 : 0, talk, still: !playing && !intro, faint: sim.player.hp < sim.player.maxHp * 0.3 && sim.player.alive, room: story?.cross ? 1 - smooth(0.02, 0.3, story.cross.along) : 1 };
   };
 
   // Debug builds can step frames by hand and place the camera; see README.
@@ -247,7 +255,7 @@ async function boot() {
     // Held upright, the thumbs cover the bottom half, so everything worth seeing moves above them.
     rise += ((up && cam.aspect < 0.9 ? 0.15 : 0) - rise) * damp(5, dt); if (rise > 0.002) cam.setViewOffset(VIEW.w, VIEW.h, 0, VIEW.h * rise, VIEW.w, VIEW.h);
     if (cam.aspect >= 1.25) return; const v = cam.fov, k = clamp(1.25 / cam.aspect, 1, 1.6); cam.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(v) / 2) * k)); cam.updateProjectionMatrix(); cam.fov = v; };
-  let shown: unknown = null;
+  let shown: unknown = null, turnX = 0, turnY = 0, afloat = false;
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
@@ -255,7 +263,7 @@ async function boot() {
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
     input.talking = playing && (arrival.on || !!(story?.talk || story?.film));
-    input.asking = !!story?.talk?.options; input.poll(dt, rig.yaw, sim.lockEnemy !== null);
+    input.asking = !!story?.talk?.options; input.poll(dt, story?.cross ? 0 : rig.yaw, sim.lockEnemy !== null);
     menu.pad(input.menuPressed.any);
     const held = input.talk.held;
     if (playing && arrival.on) {
@@ -298,10 +306,11 @@ async function boot() {
       if (rig.camera.view) { rig.camera.clearViewOffset(); }
       const k = sim.lockEnemy;
       if (k) lockPos.set(lerp(k.prev.x, k.pos.x, a), lerp(k.prev.y, k.pos.y, a) + k.def.height * 0.4, lerp(k.prev.z, k.pos.z, a));
-      if (playing) rig.update(dt, pos, k ? lockPos : null, input.lookX, input.lookY);
+      if (playing && !story?.cross) rig.update(dt, pos, k ? lockPos : null, input.lookX, input.lookY);
+      if (story?.cross) { turnX = playing ? input.lookX : 0; turnY = playing ? input.lookY : 0; }
       input.lookX = input.lookY = 0;
       if (story?.talk && story.facing && playing) { const want = Math.atan2(story.facing.x - pos.x, story.facing.z - pos.z), d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += d * damp(8, dt); p.prevYaw = p.yaw; }
-      if (playing) L.director?.update(dt, pos, rig.camera);
+      if (playing && !story?.cross) L.director?.update(dt, pos, rig.camera);
     }
     if (!intro && playing) arrival.camera(rig.camera, pos, p.yaw, ground);
     const film = L.film; let showing = false;
@@ -315,20 +324,32 @@ async function boot() {
       }
       showing = film.on; actors.snowNow = showing ? film.snow : null;
     }
+    // The boat first, then whoever is in it.
+    const water = L.water, rowing = story?.cross ?? null; if (water && !rowing && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero);
+    if (rowing && !afloat) audio.oars(); afloat = !!rowing; audio.afloat = rowing && rowing.phase !== 'card' ? 1 - rowing.dark : 0; hero.bare = afloat;
     const stage = showing ? film!.focus : pos; hero.acting = story && (story.scene || !actors?.wick.idle) ? actors!.wick : null;
     const animDt = frozen ? 0 : intro ? dt : live;
     hero.update(animDt, playing || intro ? dt : 0, time, pos, intro ? 1 : showing ? (film!.wick ? 1 : 0) : lerp(rig.heroVisibility, 1, L.director?.k ?? 0));
     enemies.update(animDt * sim.enemyScale, live, time, a, frozen);
     CAMPS.forEach((_, i) => { camp[i] = !showing && sim.objective === 'camps' && !sim.campDone[i]; }); camp.length = CAMPS.length;
     actors?.update(playing || intro ? dt : 0, time, stage);
-    if (story && world instanceof PlaceView) world.sail(story.has('ship-gone'), false);
-    debugView?.(rig.camera); fit(rig.camera, dt, input.device === 'touch' && !intro && !arrival.on && !story?.scene);
+    if (story && world instanceof PlaceView) world.sail(story.has('ship-gone'), false, offing(story));
+    water?.play(playing ? dt : 0, time, hero.paws);
+    if (rowing) {
+      water!.camera(playing ? dt : 0, rig.camera, turnX, turnY); turnX = turnY = 0; if (water!.folded) { water!.folded = false; audio.foley('paper', 0.22, 1.15); }
+      for (const s of rowing.signs) {
+        if (s === 'stroke') audio.stroke(0.5 + 0.35 * rowing.pull); else if (s === 'knock') { rig.camera.getWorldDirection(face); audio.knock({ x: pos.x + (FAR.x - pos.x) * 0.1, y: pos.y + 5, z: pos.z + 13 }); }
+        else if (s === 'fold') audio.foley('paper', 0.28); else if (s === 'afloat') { water!.launch(); audio.foley('drip', 0.35); } else if (s === 'aground') audio.foley('creak', 0.5, 0.9);
+      }
+    }
+    rowing?.signs.splice(0);
+    debugView?.(rig.camera); fit(rig.camera, dt, input.device === 'touch' && !intro && !arrival.on && (!story?.scene || !!rowing?.steering));
     world.update(dt, time, stage, rig.camera, camp, sim.objective === 'kindle');
     vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
     rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
     audio.update(mood(dt), dt, time, playing);
-    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : null); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
-    thumbs.update(input.device === 'touch' && playing && !input.talking && !story?.scene && !arrival.on, input.touch.held, sim.lockEnemy !== null);
+    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : water && (rowing || water.dark > 0) ? { line: rowing?.card ? CARD : '', dark: water.dark, title: false, hint: rowing?.steering && rowing.rowed < 2.5 && rowing.t < 14 ? 'row' : '' } : null); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
+    thumbs.update(input.device === 'touch' && playing && !input.talking && (!story?.scene || !!rowing?.steering) && !arrival.on, input.touch.held, sim.lockEnemy !== null); document.body.classList.toggle('rowing', afloat);
     bloom.strength = 0.26 * (1 - world.room);
     composer.render(dt);
 
@@ -348,7 +369,7 @@ async function boot() {
     const wb = { renderer, input, arrival, enter: play, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
-    for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
+    for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film', 'water'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
     Object.defineProperty(wb, 'travelling', { get: () => travelling }); Object.defineProperty(wb, 'duel', { get: () => away?.lab.lab ?? null }); Object.assign(wb, { fight }); Object.assign(window, { wb });
   }
   last = performance.now();
