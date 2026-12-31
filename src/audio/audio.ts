@@ -35,12 +35,13 @@ export class Audio {
   constructor(private settings: () => Settings, private sim: Sim) {}
   /** The game moved to another region. */
   follow(sim: Sim) { this.sim = sim; }
+  /** How high up the mountain, 0 to 1, or -1 when nowhere near it. */ height = -1; /** Wind across Wick, 0 to 1. */ squall = 0;
   /** Water, for as long as there is a boat under Wick: how loud, and how far from land. */ afloat = 0;
   private oar = 0; oars() { for (let i = 1; i <= 6; i++) void this.score?.load(`oar${i}`); }
   /** One stroke. */
   stroke(gain: number) { this.oar = (this.oar + 1 + Math.floor(Math.random() * 4)) % 6; const n = this.oar + 1; void this.score?.load(`oar${n}`).then((b) => { if (!b || !this.ctx) return; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = 0.92 + Math.random() * 0.14; g.gain.value = gain; s.connect(g).connect(this.sfx); s.start(); }); }
   /** Somebody, a long way up. */
-  knock(at: V3) { this.rec?.play('thud', { rank: 'danger', gain: 0.6, rate: 1.25, take: 2, wet: 1, at, size: 9 }); this.rec?.play('ring', { rank: 'danger', gain: 0.1, rate: 0.7, take: 1, wet: 1, at, size: 9 }); }
+  knock(at: V3, loud = 1) { this.rec?.play('thud', { rank: 'danger', gain: 0.6 * loud, rate: 1.25, take: 2, wet: 1, at, size: 9 }); this.rec?.play('ring', { rank: 'danger', gain: 0.1 * loud, rate: 0.7, take: 1, wet: 1, at, size: 9 }); }
   /** One sound from a scene, by name. */
   foley(cut: Cut, gain = 0.6, rate = 1) { this.rec?.play(cut, { rank: 'hit', gain, rate }); }
   /** A small noise to start a line on. Cats each have their own; moths only move their wings; the dead have glass. */
@@ -188,9 +189,9 @@ export class Audio {
     this.hush = Math.max(0, this.hush - dt); const place = mood.region, meadow = place === 'meadow', night = mood.flame === 'ember', calm = (this.hush > 0 ? 0.1 : 1) * (mood.talk ? 0.6 : 1) * (mood.over === 'film' || mood.over === 'menu' ? 0.35 : 1), p = this.sim.player.pos; r.space(meadow ? this.room : place === 'hollows' ? 1 : 0.6);
     const out = place === 'harbour' ? clamp((p.z - 40) / 70, 0, 1) : 0;
     const shore = place === 'lowtide' ? clamp((p.z + 30) / 60, 0.2, 1) : place === 'harbour' ? clamp((p.z + 20) / 40, 0.15, 0.8) : 0, hearth = { x: HEARTH.x, y: this.sim.terrain.heightAt(HEARTH.x, HEARTH.z) + 1, z: HEARTH.z };
-    r.bed('wind', calm * { meadow: 0.35 + 0.65 * this.room, amberwood: 0.5, hollows: 0.85, lowtide: 0.9, harbour: 0.6 }[place] * (0.16 + 0.5 * gust(time))); r.bed('boil', MAP ? 0 : calm * this.room * 0.4, hearth);
+    r.bed('wind', this.height >= 0 || this.squall > 0 ? calm * Math.min(1.5, 0.2 + 0.4 * Math.max(0, this.height) + 1 * this.squall) : calm * { meadow: 0.35 + 0.65 * this.room, amberwood: 0.5, hollows: 0.85, lowtide: 0.9, harbour: 0.6 }[place] * (0.16 + 0.5 * gust(time))); r.bed('boil', MAP ? 0 : calm * this.room * 0.4, hearth);
     m.ambience('amb-meadow', calm * (night ? 0 : meadow ? 0.34 : place === 'amberwood' ? 0.2 : place === 'harbour' ? 0.1 * (1 - out) : 0)); m.ambience('amb-leaves', calm * (place === 'amberwood' ? 0.4 : place === 'hollows' ? 0.26 : 0) * (0.5 + gust(time)));
-    m.ambience('amb-crickets', calm * (night ? 0.26 : place === 'hollows' ? 0.16 : 0)); m.ambience('amb-sea', calm * shore * 0.8 * (1 - 0.72 * out)); if (this.afloat > 0 || this.floated) { this.floated = true; m.ambience('amb-hull', calm * this.afloat * 0.62); }
+    m.ambience('amb-crickets', calm * (night ? 0.26 : place === 'hollows' ? 0.16 : 0)); m.ambience('amb-sea', calm * shore * 0.8 * (1 - 0.72 * out) * (this.height > 0 ? 1.5 - 1.2 * this.height : 1)); if (this.afloat > 0 || this.floated) { this.floated = true; m.ambience('amb-hull', calm * this.afloat * 0.62); }
     if (this.hush > 0) return;
     const far = (cut: Cut, gain: number, d: number, size: number) => { const a = Math.random() * 6.28; r.play(cut, { rank: 'ambience', gain, at: { x: p.x + Math.sin(a) * d, y: p.y + 6, z: p.z + Math.cos(a) * d }, size, wet: 1 }); };
     if (!MAP && this.room > 0.5 && (this.emberAt -= dt) < 0) { this.emberAt = Math.random() < 0.4 ? 0.06 + Math.random() * 0.2 : 0.7 + Math.random() * 3.6; r.play('ember', { rank: 'ambience', gain: 0.1 + Math.random() * 0.22, at: hearth, size: 2.5 }); }

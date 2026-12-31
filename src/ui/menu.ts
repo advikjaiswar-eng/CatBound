@@ -20,7 +20,7 @@ export class Menu {
   private slot = 0;
   onGear: () => void = () => {};
   /** For trying the fight before the story reaches it. To be taken out when the summit is built. */ onFight: () => void = () => {};
-  /** Out on the water there is nothing to lose by not rowing it twice. */ canSkip: () => boolean = () => false; onSkip: () => void = () => {};
+  /** Out on the water there is nothing to lose by not rowing it twice. */ canSkip: () => boolean = () => false; onSkip: () => void = () => {}; skipName: () => string = () => 'Skip';
   onPlay: () => void = () => {}; onChange: () => void = () => {}; onReset: () => void = () => {}; onSound: () => void = () => {};
   constructor(private readonly root: HTMLElement, private readonly save: SaveData, private readonly input: Input) {}
 
@@ -64,7 +64,7 @@ export class Menu {
   pause(fromTitle = false) {
     this.screen = 'pause'; this.root.className = 'on pause';
     const s = this.save.settings;
-    this.root.innerHTML = `<div class="panel" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button>${fromTitle ? '' : this.canSkip() ? '<button id="skip">Skip the crossing</button>' : '<button id="fight">Test: the Snuffer</button>'}</div></header>
+    this.root.innerHTML = `<div class="panel" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button>${fromTitle ? '' : this.canSkip() ? `<button id="skip">${this.skipName()}</button>` : '<button id="fight">Test: the Snuffer</button>'}</div></header>
       <div class="cols"><section><h3>Settings</h3>
       ${this.input.device === 'touch' ? `<label class="set">Screen<select id="set-screen"><option value="auto" ${s.screen === 'auto' ? 'selected' : ''}>Turns with phone</option><option value="wide" ${s.screen === 'wide' ? 'selected' : ''}>Always sideways</option></select></label>
       <label class="set">Control pad<select id="set-pad"><option value="left" ${s.pad === 'left' ? 'selected' : ''}>Left</option><option value="right" ${s.pad === 'right' ? 'selected' : ''}>Right</option></select></label>` : ''}

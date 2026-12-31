@@ -8,6 +8,7 @@ import type { PlaceView } from '../world/place';
 import { valueNoise as vn } from '../world/terrain';
 import { Moth, type Actors } from './actors';
 import { FOLD, MOOR, STEP_OFF, type Crossing } from './crossing';
+import { SeaView } from './seaView';
 import type { Story } from './story';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -48,7 +49,8 @@ const paleMat = () => new THREE.ShaderMaterial({
 /** The rowing boat, everyone in it, and what the player sees from just behind. */
 export class CrossingView {
   private readonly boat = new THREE.Group(); private readonly oars: THREE.Mesh[] = []; private readonly wake: THREE.Mesh; private readonly rings: { o: THREE.Mesh; t: number }[] = []; private ring = 0;
-  private readonly moth: Moth; private readonly mothAt = V(); private readonly pages: THREE.Mesh[]; private readonly afloat: Afloat[] = []; private readonly paper: THREE.MeshLambertMaterial;
+  readonly sea: SeaView; private jolt = 0;
+  readonly moth: Moth; private readonly mothAt = V(); private readonly pages: THREE.Mesh[]; private readonly afloat: Afloat[] = []; private readonly paper: THREE.MeshLambertMaterial;
   private readonly pale: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   private readonly eye = V(); private readonly gaze = V(); private readonly from = V(); private readonly fromLook = V(); private turn = 0; private lift = 0; private turned = 9; private near = 0; private fov = 50; private stage = 0; private busy = 0; private wet = [false, false];
   private was: Crossing | null = null; private readonly solid: CraftMaterial;
@@ -56,12 +58,12 @@ export class CrossingView {
   readonly hero = V(); heroYaw = 0;
 
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story, private readonly place: PlaceView, private readonly actors: Actors) {
-    this.solid = craft(); const add = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, this.solid); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+    this.sea = new SeaView(scene, place); this.solid = craft(); const add = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, this.solid); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
     add(kitModel('skiff')!.solid, this.boat);
     for (let i = 0; i < 2; i++) { const k = new Kit(new Rng(40 + i)); k.pole([0, 0, -0.1], [0, 0, SHAFT - 0.5], 0.032, 0xdcb68c, 'wood', 0.8); k.box(0.17, 0.035, 0.66, 0xe8d3ae, 'wood', { p: [0, 0, SHAFT - 0.22], wonk: 0.01 }); k.cyl(0.05, 0.05, 0.12, 0x7a5a48, 'leather', { p: [0, 0, 0.72], r: [Math.PI / 2, 0, 0] }); this.oars.push(add(k.done().solid, this.boat)); }
     this.moth = new Moth('flicker'); this.moth.flying = 0; this.moth.root.visible = false; scene.add(this.moth.root);
     this.paper = new THREE.MeshLambertMaterial({ color: PAPER, side: THREE.DoubleSide, emissive: PAPER, emissiveIntensity: 0.16 }); this.pages = [sheet(), triangle(), paperBoat()].map((g) => { const m = new THREE.Mesh(g, this.paper); m.visible = false; m.castShadow = true; scene.add(m); return m; });
-    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.95).rotateX(-Math.PI / 2).rotateY(Math.PI), paleMat()); m.material.uniforms.uP!.value = i * 2.1; m.renderOrder = 2; m.visible = false; this.pale.push(m); scene.add(m); }
+    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.55).rotateX(-Math.PI / 2).rotateY(Math.PI), paleMat()); m.material.uniforms.uP!.value = i * 2.1; m.renderOrder = 2; m.visible = false; this.pale.push(m); scene.add(m); }
     // Water that has been disturbed.
     const ringMat = () => new THREE.MeshBasicMaterial({ color: 0xffe9d4, transparent: true, opacity: 0, depthWrite: false }); for (let i = 0; i < 12; i++) { const o = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2), ringMat()); o.renderOrder = 2; o.visible = false; this.rings.push({ o, t: 9 }); scene.add(o); }
     this.wake = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 11, 1, 1).rotateX(-Math.PI / 2).translate(0, 0, -5.1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: shared.uTime, uK: { value: 0 } }, vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -82,11 +84,11 @@ export class CrossingView {
   update(dt: number, alpha: number) {
     const c = this.cross, p = this.sim.player, P = this.place;
     if (c && !this.was) this.begin(); if (!c && this.was) this.end(); this.was = c; this.after = Math.max(0, this.after - dt / 1.3);
-    P.trip = clamp(P.trip + (c ? dt / 7 : -1), 0, 1); P.shade = c ? smooth(0.4, 0.62, c.along) : 0;
+    P.trip = clamp(P.trip + (c ? dt / 7 : this.story.climb || this.story.summit ? 9 : -1), 0, 1); P.shade = c ? smooth(0.4, 0.62, c.along) : this.story.climb || this.story.summit ? 1 : 0; this.jolt *= Math.exp(-dt * 5);
     const x = c ? lerp(c.px, c.x, alpha) : MOOR.x, z = c ? lerp(c.pz, c.z, alpha) : MOOR.z, yaw = c ? lerp(c.pyaw, c.yaw, alpha) : 0.12, t = shared.uTime.value; P.boat = c ? { x, z } : null;
-    const deep = smooth(34, 46, z), h = (dx: number, dz: number) => P.swell(x + dx, z + dz) * lerp(0.3, 1, deep), s = Math.sin(yaw), k = Math.cos(yaw), rows = c ? c.pull * Math.sin((c.stroke % 1) * TAU - 0.6) : 0;
+    const deep = smooth(34, 46, z), h = (dx: number, dz: number) => P.swell(x + dx, z + dz) * lerp(0.3, 1, deep) + (c ? this.sea.lift(c, z + dz) : 0), s = Math.sin(yaw), k = Math.cos(yaw), rows = c ? c.pull * Math.sin((c.stroke % 1) * TAU - 0.6) : 0;
     this.boat.position.set(x, P.level - 0.2 + (h(0, 0) + h(s * 1.5, k * 1.5) + h(-s * 1.5, -k * 1.5)) / 3 + 0.012 * Math.sin(t * 1.7), z);
-    this.boat.rotation.set(Math.atan2(h(-s * 1.5, -k * 1.5) - h(s * 1.5, k * 1.5), 3) - 0.018 * rows, yaw, Math.atan2(h(-k, s) - h(k, -s), 2) * -0.8 + 0.02 * Math.sin(t * 1.1)); this.boat.updateMatrixWorld(true);
+    this.boat.rotation.set(Math.atan2(h(-s * 1.5, -k * 1.5) - h(s * 1.5, k * 1.5), 3) - 0.018 * rows, yaw, Math.atan2(h(-k, s) - h(k, -s), 2) * -0.8 + 0.02 * Math.sin(t * 1.1) + (c ? this.jolt * 0.3 * Math.sin(c.hurt * 17) - 0.16 * c.blowing * c.gustDir + (c.swing >= 0 ? 0.08 * c.swingSide * Math.sin(Math.min(1, c.swing / 0.4) * Math.PI) * -1 : 0) : 0)); this.boat.updateMatrixWorld(true);
     if (!c) return;
     // Off the quay and onto the middle seat, in one go.
     const j = clamp((c.age - 0.25) / 0.85, 0, 1), seat = this.at.copy(SEAT).applyMatrix4(this.boat.matrixWorld), g = this.sim.terrain.heightAt(STEP_OFF.x, STEP_OFF.z), e = smooth(0, 1, j);
@@ -96,23 +98,29 @@ export class CrossingView {
   }
   private readonly at = V(); private readonly q = V(); private readonly r = V();
 
-  private begin() { this.stage = 0; this.turn = this.lift = 0; this.turned = 9; this.near = 0; this.actors.aboard = true; this.moth.root.visible = true; this.mothAt.copy(this.actors.flicker.root.position); this.moth.flying = 1; this.moth.acting.play('none'); for (const a of this.afloat) this.scene.remove(a.o); this.afloat.length = 0; }
-  private end() { this.actors.aboard = false; this.actors.wick.play('none'); this.moth.root.visible = this.wake.visible = false; for (const m of [...this.pages, ...this.pale]) m.visible = false; for (const r of this.rings) { r.t = 9; r.o.visible = false; } for (const a of this.afloat) this.scene.remove(a.o); this.afloat.length = 0; this.after = 1; }
+  private begin() { this.sea.begin(this.cross!); this.stage = 0; this.turn = this.lift = 0; this.turned = 9; this.near = 0; this.actors.aboard = true; this.moth.root.visible = true; this.mothAt.copy(this.actors.flicker.root.position); this.moth.flying = 1; this.moth.acting.play('none'); for (const a of this.afloat) this.scene.remove(a.o); this.afloat.length = 0; }
+  private end() { this.sea.end(); this.actors.aboard = false; this.actors.wick.play('none'); this.moth.root.visible = this.wake.visible = false; for (const m of [...this.pages, ...this.pale]) m.visible = false; for (const r of this.rings) { r.t = 9; r.o.visible = false; } for (const a of this.afloat) this.scene.remove(a.o); this.afloat.length = 0; this.after = 1; }
 
   /** Everything that moves by itself. After Wick has been posed, so the oars can go to the paws. */
-  play(dt: number, time: number, paws: readonly THREE.Object3D[]) {
+  play(dt: number, time: number, paws: readonly THREE.Object3D[], camera: THREE.Camera) {
     const c = this.cross; if (!c) { const rest = [V(0.3, 0.62, -0.95), V(-0.3, 0.62, -0.95)]; this.oars.forEach((o, i) => { o.position.copy(rest[i]!); o.rotation.set(0.02, i ? -0.07 : 0.07, i ? 0.3 : -0.3); }); return; }
     // --- oars: the paw at one end, the lock in the middle, and the blade wherever that leaves it ---
     const inv = this.r, lit = smooth(1.2, 1.7, c.age);
     this.oars.forEach((o, i) => {
-      const side = i ? -1 : 1, lock = this.q.set(LOCK.x * side, LOCK.y, LOCK.z); paws[i]!.getWorldPosition(this.at); this.boat.worldToLocal(this.at); inv.set(0.3 * side, 0.62, -0.95).lerp(this.at, lit); o.position.copy(inv); const d = lock.sub(inv); if (lit < 1) d.lerp(V(0.07 * side, 0, 1), 1 - lit); o.quaternion.setFromUnitVectors(V(0, 0, 1), d.normalize());
+      const side = i ? -1 : 1, lock = this.q.set(LOCK.x * side, LOCK.y, LOCK.z); paws[i]!.getWorldPosition(this.at); this.boat.worldToLocal(this.at); inv.set(0.3 * side, 0.62, -0.95).lerp(this.at, lit); o.position.copy(inv); const d = lock.sub(inv); if (lit < 1) d.lerp(V(0.07 * side, 0, 1), 1 - lit);
+      // Used as a club, it comes out of the water, back, and round flat.
+      const club = c.swing >= 0 && c.swingSide === side ? smooth(0, 0.07, c.swing) * (1 - smooth(0.36, 0.5, c.swing)) : 0; if (club > 0) { const s = smooth(0.06, 0.3, c.swing), a = lerp(-0.5, 2.3, s); d.normalize().lerp(this.from2.set(Math.sin(a) * side, lerp(0.42, 0.06, s), Math.cos(a) * 0.9), club); }
+      o.quaternion.setFromUnitVectors(V(0, 0, 1), d.normalize());
       const tip = this.at.set(0, 0, SHAFT).applyQuaternion(o.quaternion).add(o.position).applyMatrix4(this.boat.matrixWorld), surface = this.place.level + this.place.swell(tip.x, tip.z), low = tip.y < surface + 0.02;
       if (low !== this.wet[i]) { this.wet[i] = low; if (c.phase !== 'board') this.ripple(tip.x, tip.z); }
     });
     for (const r of this.rings) { r.t += dt; const k = r.t / 2.4; r.o.visible = k < 1; if (k < 1) { const s = 0.1 + 0.72 * k ** 0.7; r.o.scale.set(s, 1, s); r.o.position.y = this.place.level + this.place.swell(r.o.position.x, r.o.position.z) + 0.025; (r.o.material as THREE.MeshBasicMaterial).opacity = 0.26 * (1 - k) ** 1.6; } }
     const v = Math.hypot(c.vx, c.vz); this.wake.visible = v > 0.2; this.wake.position.set(this.boat.position.x, this.place.level + 0.05 + this.place.swell(this.boat.position.x, this.boat.position.z), this.boat.position.z); this.wake.rotation.y = c.yaw; (this.wake.material as THREE.ShaderMaterial).uniforms.uK!.value = clamp(v / 3.2, 0, 1);
-    this.flicker(dt, time, c); this.papers(dt, time); this.under(c);
+    this.flicker(dt, time, c); this.papers(dt, time); this.under(c); this.sea.update(dt, time, c, this.boat.position, camera); if (c.swing >= 0.13 && c.swing - dt < 0.13) this.sea.splash(this.boat.position.x + c.swingSide * 2.3 * Math.cos(c.yaw), this.place.level + this.sea.lift(c, c.z), this.boat.position.z - c.swingSide * 2.3 * Math.sin(c.yaw), 7);
   }
+  private readonly from2 = V();
+  /** Knocked. */
+  bump(k: number) { this.jolt = Math.max(this.jolt, k); const b = this.boat.position; this.sea.splash(b.x, b.y + 0.4, b.z + 1.2, Math.round(16 * k)); }
   private ripple(x: number, z: number) { const r = this.rings[this.ring++ % this.rings.length]!; r.t = 0; r.o.position.x = x; r.o.position.z = z; }
 
   private flicker(dt: number, time: number, c: Crossing) {
@@ -144,11 +152,11 @@ export class CrossingView {
     }
   }
   private under(c: Crossing) {
-    const u = c.under, on = u >= 0 && u < 5.2;
+    const u = c.under, on = u >= 0 && u < 6.7;
     this.pale.forEach((m, i) => {
-      m.visible = on; if (!on) return; const t = u - i * 0.18, y = c.yaw - 0.42 + 0.08 * Math.sin(t * 1.1 + i), run = lerp(-4.6, 6.6, clamp(t / 4.9, 0, 1)), side = 0.55 * (i ? 1 : -1) * (1 - 0.35 * smooth(1.5, 3.5, t)) + 0.1 * Math.sin(t * 2.3 + i), sx = Math.sin(y), sz = Math.cos(y);
+      m.visible = on; if (!on) return; const t = u - i * 0.18, y = c.yaw - 0.42 + 0.08 * Math.sin(t * 1.1 + i), run = lerp(-3.9, 7, clamp(t / 6.4, 0, 1)), side = 0.78 * (i ? 1 : -1) * (1 - 0.35 * smooth(1.5, 3.5, t)) + 0.1 * Math.sin(t * 2.3 + i), sx = Math.sin(y), sz = Math.cos(y);
       // They come up from behind, go under the keel together, and are gone.
-      const X = this.boat.position.x + sx * run + sz * side, Z = this.boat.position.z + sz * run - sx * side; m.position.set(X, this.place.level + this.place.swell(X, Z) + 0.02, Z); m.rotation.y = y; m.scale.setScalar(i ? 0.86 : 0.98); m.material.uniforms.uK!.value = smooth(0, 0.9, t) * (1 - smooth(3.7, 4.9, t));
+      const X = this.boat.position.x + sx * run + sz * side, Z = this.boat.position.z + sz * run - sx * side; m.position.set(X, this.place.level + this.place.swell(X, Z) + 0.02, Z); m.rotation.y = y; m.scale.setScalar(i ? 0.86 : 0.98); m.material.uniforms.uK!.value = 1.25 * smooth(0, 0.9, t) * (1 - smooth(5, 6.4, t));
     });
   }
 
@@ -157,10 +165,10 @@ export class CrossingView {
     const c = this.cross; if (!c) return; if (c.age < 0.05 && this.near === 0) { this.from.copy(cam.position); this.fromLook.set(0, 0, -1).applyQuaternion(cam.quaternion).multiplyScalar(6).add(cam.position); }
     if (Math.abs(lookX) + Math.abs(lookY) > 0.0005) this.turned = 0; else this.turned += dt; this.turn = Math.atan2(Math.sin(this.turn - lookX), Math.cos(this.turn - lookX)); this.lift = clamp(this.lift + lookY, -0.25, 0.6); if (this.turned > 2.6) { const k = damp(0.9, dt); this.turn -= this.turn * k; this.lift -= this.lift * k; }
     this.near += (1 - this.near) * damp(20, dt);
-    const b = this.boat.position, k = c.along, big = smooth(0.2, 0.97, k), dip = c.under >= 0 ? smooth(0, 1, c.under) * (1 - smooth(3.8, 5.6, c.under)) : 0, set = c.paper === 'set' ? smooth(0, 0.8, c.paperT) : c.paper === 'watch' ? 1 - smooth(1.6, FOLD.watch, c.paperT) : 0, busy = c.paper === 'fold' ? smooth(0, 1.6, c.paperT) : c.paper === 'set' ? 1 : c.paper === 'watch' ? 1 - smooth(2, FOLD.watch, c.paperT) : 0; this.busy += (busy - this.busy) * damp(4, dt); const w = this.busy
+    const b = this.boat.position, k = c.along, big = smooth(0.2, 0.97, k), dip = c.under >= 0 ? smooth(0, 1, c.under) * (1 - smooth(5.2, 7, c.under)) : 0, set = c.paper === 'set' ? smooth(0, 0.8, c.paperT) : c.paper === 'watch' ? 1 - smooth(1.6, FOLD.watch, c.paperT) : 0, busy = c.paper === 'fold' ? smooth(0, 1.6, c.paperT) : c.paper === 'set' ? 1 : c.paper === 'watch' ? 1 - smooth(2, FOLD.watch, c.paperT) : 0; this.busy += (busy - this.busy) * damp(4, dt); const w = this.busy
     const yaw = c.yaw * 0.45 + this.turn - 0.05 + 0.34 * w, far = 5.3 - 1.0 * w + 0.5 * dip + 0.8 * big, up = 2.75 + this.lift * 4 + 1.9 * dip - 0.35 * w - 0.75 * big, land = c.phase === 'land' || c.phase === 'dark' ? smooth(0, 4.5, c.phase === 'dark' ? 9 : c.t) : 0, look = 1 - smooth(0.5, 1.6, Math.abs(this.turn));
     this.eye.set(b.x - Math.sin(yaw) * far - Math.cos(yaw) * 1.7, Math.max(b.y + 0.7, b.y + up), b.z - Math.cos(yaw) * far + Math.sin(yaw) * 1.7);
     this.gaze.set(b.x + Math.sin(yaw) * lerp(4, 0.8, dip) - 0.5 * Math.cos(yaw) * (1 - dip), b.y + 1.15 - 0.9 * dip - 0.35 * set + look * (1.5 * big + 5.2 * land), b.z + Math.cos(yaw) * lerp(4, 0.8, dip));
-    const e = smooth(0.1, 2.4, c.age); this.eye.lerpVectors(this.from, this.eye, e); this.gaze.lerpVectors(this.fromLook, this.gaze, e); cam.position.copy(this.eye); cam.lookAt(this.gaze); this.fov = 50 + 4 * big; if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    const e = smooth(0.1, 2.4, c.age); this.eye.lerpVectors(this.from, this.eye, e); this.gaze.lerpVectors(this.fromLook, this.gaze, e); cam.position.copy(this.eye); if (this.jolt > 0.02) { cam.position.x += this.jolt * 0.16 * Math.sin(c.age * 61); cam.position.y += this.jolt * 0.12 * Math.sin(c.age * 47); } cam.lookAt(this.gaze); this.fov = 50 + 4 * big; if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }
 }

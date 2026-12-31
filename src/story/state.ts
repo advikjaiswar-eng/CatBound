@@ -12,8 +12,8 @@ export const UPGRADE_IDS = Object.keys(UPGRADES) as UpgradeId[];
 
 /** Everything the story remembers. Saved whole, and checked field by field when loaded. */
 export interface StoryState {
-  /** 2 since the steps were renumbered, 3 since the harbour ends out at sea. */
-  v: 3;
+  /** 2 since the steps were renumbered, 3 since the harbour ends out at sea, 4 since the lantern is lit before the boat. */
+  v: 4;
   region: RegionId;
   /** How far each region's chapter has got. */
   step: Record<RegionId, number>;
@@ -30,7 +30,7 @@ export interface StoryState {
 }
 const each = <T>(f: () => T) => Object.fromEntries(REGION_IDS.map((r) => [r, f()])) as Record<RegionId, T>;
 export const freshStory = (): StoryState => ({
-  v: 3, region: 'meadow', step: each(() => 0), camps: each(() => []), taken: [], lanterns: {}, flags: {}, petals: 0,
+  v: 4, region: 'meadow', step: each(() => 0), camps: each(() => []), taken: [], lanterns: {}, flags: {}, petals: 0,
   upgrades: { edge: 0, padding: 0, pouch: 0, moss: 0 }, moths: 0,
 });
 

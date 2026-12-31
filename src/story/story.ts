@@ -9,6 +9,7 @@ import type { SimEvent } from '../core/events';
 import type { Enemy } from '../enemies/enemy';
 import { idleIntent, type Intent } from '../player/player';
 import { Crossing, MOOR, STEP_OFF } from './crossing';
+import { Climb, LEDGES } from './climb';
 import { begin, type Mission } from './missions';
 import { BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
 import { hasteOf, powerOf, priceOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState, type UpgradeId } from './state';
@@ -22,6 +23,8 @@ export interface Hooks {
   save: () => void;
   travel: (to: RegionId, arrive: Arrive) => void;
   bark?: (who: Who, text: string) => void;
+  /** Wick has reached the top. Whoever is listening calls `fought` when it is over. */
+  summit?: () => void;
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
 }
@@ -46,6 +49,8 @@ export class Story {
   film: { t: number } | null = null;
   /** Out on the water. The player has the oars and nothing else is running. */
   cross: Crossing | null = null;
+  /** On the mountain, and at the top of it. */
+  climb: Climb | null = null; summit = false;
   mission: Mission | null = null;
   private count = 0;
 
@@ -69,7 +74,7 @@ export class Story {
   has(f: string) { return this.s.flags[f] === true; }
   get npcs(): readonly NpcSpot[] { const q = this.step; return this.place.npcs.filter((n) => (!n.when || n.when(this.s)) && !(q.do === 'task' && q.away?.includes(n.id))); }
   /** Anything is on that the player only watches or answers. */
-  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross; }
+  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || this.summit; }
   get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : null; }
 
   /** Is the first lantern in this region past being lit? */
@@ -221,7 +226,7 @@ export class Story {
     else if (k === 'shutters') { this.queue.push(...CHOOSE(this.s)); return; }
     else if (k === 'routes') { this.queue.push(...this.routes()); return; }
     else if (k === 'go') { const to = v as RegionId; this.queue = []; this.done = () => this.leave(to, 'lantern'); return; }
-    else if (k !== 'none') { this.s.flags[a] = true; if (a === 'act-end') this.hooks.title?.('End of Act 1', 'Light'); }
+    else if (k !== 'none') { this.s.flags[a] = true; }
     this.apply();
   }
 
@@ -272,7 +277,7 @@ export class Story {
 
   tick(i: Intent) {
     const dt = SIM.step, sim = this.sim, p = sim.player;
-    if (this.cross) { this.row(i, dt); return; } if (this.talk || this.film) return;
+    if (this.cross) { this.row(i, dt); return; } if (this.climb) { this.up(i, dt); return; } if (this.summit) return; if (this.talk || this.film) return;
     if (this.staging) { this.stage(dt); return; }
     const at = this.s.step[this.region];
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
@@ -289,10 +294,22 @@ export class Story {
   private board() { this.sim.lockTarget = -1; this.reach = null; this.cross = new Crossing(); this.blocking.set('bristle', { x: 10.6, z: 27.6 }); }
   /** Wick goes where the boat goes. */
   private row(i: Intent, dt: number) {
-    const c = this.cross!, p = this.sim.player; c.tick(i.moveX, i.moveZ, dt); p.vel.x = p.vel.y = p.vel.z = 0;
+    const c = this.cross!, p = this.sim.player; c.tick(i, dt); p.vel.x = p.vel.y = p.vel.z = 0;
     if (!c.over) return;
-    // Until there is something to climb, the harbour lantern stands in for the lamp.
-    this.cross = null; this.blocking.clear(); p.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.crossed = true; this.advanceStep();
+    this.cross = null; this.blocking.clear(); this.s.flags.crossed = true; this.advanceStep(); this.start();
+  }
+  /** On to the mountain, from the last place Wick rested. */
+  private start() { this.sim.lockTarget = -1; this.reach = null; let k = 0; LEDGES.forEach((_, i) => { if (this.has(`ledge-${i}`)) k = i; }); this.climb = new Climb(k); }
+  private up(i: Intent, dt: number) {
+    const c = this.climb!, p = this.sim.player; c.tick(i, dt); p.vel.x = p.vel.y = p.vel.z = 0;
+    if (c.rest && !this.has(`ledge-${c.rest}`)) { this.s.flags[`ledge-${c.rest}`] = true; this.hooks.save(); }
+    if (!c.over) return;
+    this.climb = null; this.summit = true; if (this.hooks.summit) this.hooks.summit(); else this.fought(true);
+  }
+  /** Back from the top: down in the harbour, or on the last ledge. */
+  fought(won: boolean) {
+    if (!this.summit) return; this.summit = false; if (!won) { this.start(); return; }
+    this.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.summit = true; this.advanceStep();
   }
 
   private advanceStep() {
@@ -317,6 +334,7 @@ export class Story {
         { const who = q.with && this.npcs.find((n) => n.id === q.with), go = () => this.open(q.scene(this.s), () => this.advanceStep()); if (who) this.meet(who, this.gapTo(who.id), go); else go(); }
         break;
       case 'film': this.film ??= { t: 0 }; break;
+      case 'climb': this.start(); break;
       case 'task':
         if (this.mission?.tick(dt)) { if (q.task.do === 'lead') this.s.flags.led = true; this.earn(10); this.mission = null; this.advanceStep(); }
         break;

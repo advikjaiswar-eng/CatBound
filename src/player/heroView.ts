@@ -133,6 +133,7 @@ export class HeroView {
     this.tail.chain.live = false; for (const s of this.scarf) s.chain.live = false;
   }
 
+  /** Wind that is not the usual sort, in the world. */ blown: THREE.Vector3 | null = null;
   /** `dt` is 0 while hit-stop holds the frame; `realDt` keeps the flash and cloth alive. */
   update(dt: number, realDt: number, time: number, pos: THREE.Vector3, visibility: number) {
     const p = this.sim.player, n = this.n;
@@ -284,11 +285,17 @@ export class HeroView {
     if (p.state !== 'charge') this.squash.position.set(0, 0, 0);
 
     // --- whatever the scene asked for ---
-    const act = this.acting, q = act && (act.emote !== 'none' || act.pose.wL > 0.02 || act.pose.sit > 0.02 || act.pose.lie > 0.02 || Math.abs(act.pose.hx) + Math.abs(act.pose.hy) + Math.abs(act.pose.hz) > 0.01) ? act.pose : null;
+    const act = this.acting, q = act && (act.emote !== 'none' || act.pose.wL > 0.02 || act.pose.sit > 0.02 || act.pose.lie > 0.02 || act.pose.hang > 0.02 || Math.abs(act.pose.hx) + Math.abs(act.pose.hy) + Math.abs(act.pose.hz) > 0.01) ? act.pose : null;
     if (q) {
       bodyPitch += q.pitch; twist += q.twist; crouch += q.crouch; bodyY += q.y;
       n.handL.position.lerp(this.a.set(q.L[0], q.L[1] - q.crouch * 0.7, q.L[2]), clamp(q.wL, 0, 1)); this.grip.lerp(this.a.set(q.R[0], Math.min(q.R[1], 0.72) - q.crouch * 0.7, q.R[2]), clamp(q.wR, 0, 1) * 0.8);
       for (const f of [n.footL, n.footR]) { f.position.y += q.y + 0.04 * q.sit; f.position.z += 0.28 * q.sit; f.position.x *= 1 + 0.2 * q.sit + 0.7 * q.lie; }
+      // One side goes up while the other holds, and the feet follow a beat behind.
+      if (q.hang > 0.01) {
+        const s = (k: number) => { const f = ((k % 1) + 1) % 1; return f < 0.5 ? smooth(0, 0.42, f) : 1 - smooth(0.5, 1, f); }, l = s(q.grip * 0.5), r2 = s(q.grip * 0.5 + 0.5), low = 0.12 * q.work, lift = (k: number) => Math.sin(Math.PI * clamp(((((k % 1) + 1) % 1) / 0.42), 0, 1)) * 0.09;
+        n.handL.position.lerp(this.a.set(0.27 - 0.05 * q.work, 0.86 + 0.34 * l - low, 0.4 - lift(q.grip * 0.5)), q.hang); this.grip.lerp(this.a.set(-0.27 + 0.05 * q.work, 0.86 + 0.34 * r2 - low, 0.4 - lift(q.grip * 0.5 + 0.5)), q.hang);
+        n.footL.position.lerp(this.a.set(0.2, 0.1 + 0.2 * r2, 0.24), q.hang); n.footR.position.lerp(this.a.set(-0.2, 0.1 + 0.2 * l, 0.24), q.hang); twist += (l - r2) * 0.16 * q.hang;
+      }
       if (q.lie > 0.01) { n.handL.position.lerp(this.a.set(0.5, 0.72, -0.02), q.lie); this.grip.lerp(this.a.set(-0.5, 0.62, -0.04), q.lie); }
     }
     // --- apply body ---
@@ -386,7 +393,7 @@ export class HeroView {
     main.tip.getWorldPosition(this.tip); main.base.getWorldPosition(this.base);
 
     // --- cloth, in world space ---
-    const wind = gust(time), sway = (valueNoise(time * 0.45, 7) - 0.5) * 2, fy = this.yaw + spinYaw;
+    const bx = this.blown?.x ?? 0, bz = this.blown?.z ?? 0, wind = gust(time), sway = (valueNoise(time * 0.45, 7) - 0.5) * 2, fy = this.yaw + spinYaw;
     const back = this.vL.set(-Math.sin(fy), 0, -Math.cos(fy));
     const cd = Math.min(realDt, 0.05) * (dt > 0 ? 1 : 0.15);
     const root = n.body.localToWorld(this.a.set(0, 0.36, -0.17));
@@ -397,7 +404,7 @@ export class HeroView {
       const at = n.body.localToWorld(this.a.set(i ? -0.07 : 0.05, 0.72 - i * 0.03, -0.185));
       const lift = clamp(speed * 0.06, 0, 0.6) + clamp(-p.vel.y * 0.05, -0.4, 0.6) + wind * 0.22;
       const wav = (valueNoise(time * (1.6 + speed * 0.5), 11 + i * 9) - 0.5) * (0.3 + speed * 0.07 + wind * 0.5);
-      s.update(cd, at, this.b.set(back.x * (0.3 + speed * 0.12) + back.z * wav + wind * 0.3, -0.85 + lift, back.z * (0.3 + speed * 0.12) - back.x * wav + wind * 0.08), this.c.set(-back.z, 0.12, back.x));
+      s.update(cd, at, this.b.set(back.x * (0.3 + speed * 0.12) + back.z * wav + wind * 0.3 + bx * 2.2, -0.85 + lift + Math.hypot(bx, bz) * 0.95, back.z * (0.3 + speed * 0.12) - back.x * wav + wind * 0.08 + bz * 2.2), this.c.set(-back.z, 0.12, back.x));
     });
 
     // --- contact shadow keeps jumps readable ---

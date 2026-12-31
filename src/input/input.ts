@@ -152,7 +152,7 @@ export class Input {
     const sn = Math.sin(camYaw), cs = Math.cos(camYaw), i = this.intent;
     i.moveX = sn * y - cs * x; i.moveZ = cs * y + sn * x;
     i.camYaw = camYaw;
-    i.attackHeld = isHeld('attack'); i.gallopHeld = isHeld('dodge') || tc.gallop;
+    i.attackHeld = isHeld('attack'); i.gallopHeld = isHeld('dodge') || tc.gallop; i.braceHeld = isHeld('dodge');
     i.attackPressed ||= wasPressed('attack'); i.jumpPressed ||= wasPressed('jump');
     i.dodgePressed ||= wasPressed('dodge'); i.interactPressed ||= wasPressed('interact');
     i.lockPressed ||= wasPressed('lock');

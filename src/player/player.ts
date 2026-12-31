@@ -12,7 +12,7 @@ export type PlayerState = 'move' | 'attack' | 'charge' | 'dodge' | 'slam' | 'sla
 export interface Intent {
   moveX: number; moveZ: number;
   attackPressed: boolean; attackHeld: boolean;
-  jumpPressed: boolean; dodgePressed: boolean; gallopHeld: boolean;
+  jumpPressed: boolean; dodgePressed: boolean; gallopHeld: boolean; /** The button itself, and not a thumb pushed far. */ braceHeld: boolean;
   interactPressed: boolean; lockPressed: boolean;
   /** -1 / +1 to cycle lock-on target left / right. */
   lockSwitch: number;
@@ -25,7 +25,7 @@ export interface Intent {
 }
 export const idleIntent = (): Intent => ({
   moveX: 0, moveZ: 0, attackPressed: false, attackHeld: false, jumpPressed: false, dodgePressed: false,
-  gallopHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false, command: -1,
+  gallopHeld: false, braceHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false, command: -1,
 });
 
 const DT = SIM.step;

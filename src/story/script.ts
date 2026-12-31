@@ -43,6 +43,7 @@ export type Step = Base & (
   | { do: 'boss'; boss: BossId; x: number; z: number; before: Scene; after: Scene }
   | { do: 'hold'; x: number; z: number; r: number; secs: number; waves: readonly { at: number; foes: readonly Spawn[] }[] }
   | { do: 'cross'; x: number; z: number }
+  | { do: 'climb' }
   | { do: 'kindle' } | { do: 'choose' } | { do: 'free' });
 
 const say = (...b: Beat[]): Scene => () => b;
@@ -463,17 +464,9 @@ const HARBOUR: Step[] = [
     ...when(!has(s, 'silent'), ['button', 'BYE, PIP! I WON!', { cam: [8, 2.6, 21, 12, 3.4, 34, 0.3, 0, 0.6, 34] }]),
     ...when(has(s, 'sable-spared'), ['sable', 'I said that I would go after them.', { shot: 'two', do: 'bow', put: { sable: [1.4, 1.8] }, hero: 'nod' }]),
     ...(has(s, 'spoke') ? [['marrow', 'That little one had a hammock. Like in the book.', { shot: 'close', do: 'look', put: { marrow: [-1, 1.7] } }], ['marrow', 'It waved at me.', { shot: 'close', do: 'down' }]] as Beat[] : has(s, 'helped') ? [['dov', 'I ought to lock you up. I\'ve nowhere to put you. Go and light the blessed lantern.', { shot: 'close', do: 'angry', put: { dov: [-1, 1.7] } }]] as Beat[] : [['bristle', 'You could have said something. You had it in your paws.', { shot: 'close', do: 'away' }], ['bristle', 'I\'ll be civil to you by spring, I expect.', { shot: 'close', do: 'sad' }]] as Beat[])] },
-  { id: 'boat', goal: '', do: 'scene', with: 'bristle', scene: (s) => [
-    ['bristle', has(s, 'silent') ? 'Take my old rowing boat. Don\'t thank me.' : 'Take my old rowing boat. She floats, mostly.', { shot: 'two', do: 'offer', hero: 'tilt', sfx: 'strap' }],
-    { show: { cam: [5.4, 1.5, 11.2, 12.6, 1.9, 30, 0.06, 0, 0.08, 50], also: { bristle: 'seaward' }, hero: 'up', secs: 2.6 } },
-    ['bristle', 'Saltwhisker Mount Lamp.', { cam: [5.6, 2.9, 9.4, 12, 9, 60, 0.12, 0.02, 0.2, 40], do: 'seaward', hero: 'look', secs: 4 }],
-    ['bristle', 'Nobody\'s climbed that in my time. Something still does.', { shot: 'close', do: 'none', hero: 'up', secs: 4.4 }],
-    { show: { shot: 'two', hero: 'offer', also: { bristle: 'shake' }, secs: 1.6 } },
-    { show: { shot: 'back', also: { bristle: 'away' }, hero: 'look', secs: 2.2 } }] },
-  { id: 'sail', goal: 'Take the rowing boat to Saltwhisker Mount Lamp', do: 'cross', ...STEP_OFF },
   { id: 'kindle', goal: 'Light the Fifth Lantern', do: 'kindle' },
   { id: 'choose', goal: 'Set the lantern\'s shutters', do: 'choose' },
-  { id: 'end', goal: '', do: 'scene', scene: (s) => [
+  { id: 'glow', goal: '', do: 'scene', scene: (s) => [
     { show: { cam: [-34, 9, -48, -10, 3, -14, 0.9, 0.1, 0.7, 50], secs: 4.4 } },
     { show: { shot: 'wide', put: { pip: [-1.8, 2.4], quince: [2.2, 2.8], tansy: [0.4, 4.2] }, also: { pip: 'dance', quince: 'dance', tansy: 'up' }, hero: 'up', secs: 3 } },
     ['flicker', 'It\'s pretty, isn\'t it. Everybody says so.', { shot: 'moth', do: 'up' }],
@@ -486,15 +479,19 @@ const HARBOUR: Step[] = [
     ['tansy', 'Wick, dear. When we were small, and it snowed. Did the moths ever come back, after?', { shot: 'close', do: 'wring' }],
     { show: { shot: 'hero', hero: 'tilt', secs: 1.6 } },
     ['tansy', 'No. Never mind. Go and dance.', { shot: 'close', do: 'away' }],
-    ['flicker', 'There\'s a city under the sand, south of here. There\'s a picture on a wall that nobody\'s allowed to look at.', { shot: 'moth', do: 'look' }],
-    ['flicker', 'I think we should go and look at it.', { shot: 'two', do: 'stern', hero: 'nod' }],
-    { show: { shot: 'back', put: { orrin: [2.6, 13] }, also: { orrin: 'none', flicker: 'none' }, secs: 3 } },
-    { show: { shot: 'low', on: 'orrin', also: { orrin: 'sad' }, secs: 3.2, sfx: 'cloth' } },
-    { show: { shot: 'moth', also: { flicker: 'startle' }, secs: 1.6 } },
-    { show: { shot: 'moth', also: { flicker: 'away' }, out: ['orrin'], secs: 2 } },
-    ['flicker', 'What? No. I didn\'t see anything.', { shot: 'two', do: 'shrug', hero: 'look' }],
-    { act: 'act-end' }] },
-  { id: 'free', goal: 'Act 1 is complete. The lanterns and the roads are yours', do: 'free' },
+    // Every lamp there is, and one that is not.
+    { show: { cam: [-6, 13, -20, 11, 9, 70, 0.7, 0.25, 1, 44], secs: 5 } },
+    { show: { shot: 'moth', also: { flicker: 'away' }, hero: 'look', secs: 2 } }] },
+  { id: 'boat', goal: 'Ask Captain Bristle about a boat', do: 'talk', npcs: ['bristle'], scenes: { bristle: (s) => [
+    ['bristle', has(s, 'silent') ? 'Take my old rowing boat. Don\'t thank me.' : 'Take my old rowing boat. She floats, mostly.', { shot: 'two', do: 'offer', hero: 'tilt', sfx: 'strap' }],
+    { show: { cam: [5.4, 1.5, 11.2, 12.6, 1.9, 30, 0.06, 0, 0.08, 50], also: { bristle: 'seaward' }, hero: 'up', secs: 2.6 } },
+    ['bristle', 'Saltwhisker Mount Lamp.', { cam: [5.6, 2.9, 9.4, 12, 9, 60, 0.12, 0.02, 0.2, 40], do: 'seaward', hero: 'look', secs: 4 }],
+    ['bristle', 'Nobody\'s climbed that in my time. Something still does.', { shot: 'close', do: 'none', hero: 'up', secs: 4.4 }],
+    { show: { shot: 'two', hero: 'offer', also: { bristle: 'shake' }, secs: 1.6 } },
+    { show: { shot: 'back', also: { bristle: 'away' }, hero: 'look', secs: 2.2 } }] } },
+  { id: 'sail', goal: 'Take the rowing boat to Saltwhisker Mount Lamp', do: 'cross', ...STEP_OFF },
+  { id: 'climb', goal: 'Climb to the lamp', do: 'climb' },
+  { id: 'free', goal: 'The islands are yours to walk', do: 'free' },
 ];
 
 export const STEPS: Record<RegionId, readonly Step[]> = { meadow: MEADOW, amberwood: AMBERWOOD, hollows: HOLLOWS, lowtide: LOWTIDE, harbour: HARBOUR };
@@ -507,8 +504,10 @@ export const FIRST_STEPS: Record<RegionId, readonly string[]> = {
 
 /** The harbour as it was numbered in version 2, before there was a mountain. */
 export const SECOND_HARBOUR = ['arrive', 'hear', 'pipgame', 'seek', 'button', 'vote', 'hold', 'after', 'camps', 'kindle', 'choose', 'end', 'free'];
-/** Anyone who had not lit the lamp yet goes by boat. */
-export const NOW: Record<string, string> = { 'harbour:camps': 'boat', 'harbour:kindle': 'boat' };
+/** And in version 3, when the boat came before the harbour lantern. */
+export const THIRD_HARBOUR = ['arrive', 'hear', 'pipgame', 'seek', 'button', 'vote', 'hold', 'after', 'boat', 'sail', 'kindle', 'choose', 'end', 'free'];
+/** Whoever had not lit the harbour lantern goes to it, and whoever had goes to the boat. */
+export const NOW: Record<string, string> = { 'harbour:camps': 'kindle', 'harbour:boat': 'kindle', 'harbour:sail': 'kindle', 'harbour:end': 'glow', 'harbour:free': 'boat' };
 
 // ---------------------------------------------------------------- the choice
 

@@ -24,7 +24,10 @@ import { freshSave, loadSave, writeSave } from './save/save';
 import { Actors } from './story/actors';
 import { Director } from './story/director';
 import { Film } from './story/film';
-import { CARD, FAR } from './story/crossing';
+import { FAR, type Sign } from './story/crossing';
+import { MOUNT } from './world/mount';
+import { ClimbView } from './story/climbView';
+import type { ClimbSign } from './story/climb';
 import { CrossingView } from './story/crossingView';
 import { Story, type Arrive } from './story/story';
 import { Hud } from './ui/hud';
@@ -56,8 +59,8 @@ async function boot() {
 
   /** Seconds left of a title that belongs to a scene, so it shows over the picture. */
   let titled = 0;
-  /** The refugee ship can still be seen until the crossing is over. */
-  const offing = (s: Story) => ['after', 'boat', 'sail'].includes(s.step.id);
+  /** The refugee ship can still be seen until the mountain is climbed. */
+  const offing = (s: Story) => ['after', 'kindle', 'choose', 'glow', 'boat', 'sail', 'climb'].includes(s.step.id);
   /** Everything that belongs to the region the hero is standing in. Travelling throws it away and builds the next one. */
   const build = (arrive: Arrive | null) => {
     const st = save.story, region = PLAIN ? 'meadow' : st.region;
@@ -65,10 +68,10 @@ async function boot() {
     const sim = PLAIN ? new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps })
       : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
     sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells];
-    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross) { story.tick(input.intent); input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
+    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => writeSave(save), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => writeSave(save), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;
@@ -89,7 +92,8 @@ async function boot() {
     film = story && region === 'meadow' && st.step.meadow === 0 ? new Film(scene, sim, story, actors!) : null;
     const water = story && actors && world instanceof PlaceView && region === 'harbour' ? new CrossingView(scene, sim, story, world, actors) : null;
     hudRoot.replaceChildren(); const hud = new Hud(hudRoot, sim, rig, () => save.bindings); hud.story = story;
-    return { sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };
+    const wall = water && world instanceof PlaceView ? new ClimbView(scene, sim, story!, world, actors!, water.moth) : null;
+    return { wall, sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };
   };
   type Level = ReturnType<typeof build>;
   const discard = (l: Level) => {
@@ -181,7 +185,11 @@ async function boot() {
         done: (how, arm) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } writeSave(save); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done(how); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
     } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
   };
-  menu.canSkip = () => L.story?.cross?.steering === true; menu.onSkip = () => { L.story?.cross?.skip(); play(); };
+  /** The lamp at the top, and who is sitting beside it. Until the summit has a scene of its own, it is the whole fight as the test has it. */
+  const top = async () => {
+    const s = L.story!; try { const how = await fight(true); s.fought(how === 'won'); if (how === 'won') { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.hud.say('That is as far as the road goes', 'What happens at the lamp is not built yet. The islands are open.', 8); titled = 8; } } catch (e) { console.error(e); s.fought(false); } play();
+  };
+  menu.canSkip = () => L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
@@ -240,9 +248,9 @@ async function boot() {
     if (step !== stepWas) { if (story && ['yarn', 'jars', 'strays', 'bells', 'seek', 'hold', 'trail', 'pages'].includes(stepWas.split(':')[1]!)) m?.sting('s_done', 0.9, 3); stepWas = step; }
     const scene = story && talk && !story.resting ? sceneMusic(region, story.step.id) : null;
     // The last piece of the act is allowed to finish after people stop talking.
-    if (scene === 'end') coda = 40; else if (sim.inCombat || arrival.on || story?.cross) coda = 0; else coda = Math.max(0, coda - dt);
+    if (scene === 'end') coda = 40; else if (sim.inCombat || arrival.on || story?.cross || story?.climb) coda = 0; else coda = Math.max(0, coda - dt);
     const over = intro && !arrival.on ? 'menu' : L.film?.on && playing ? 'film' : arrival.on ? null : story?.resting && story.talk ? 'rest' : fight && sim.inCombat ? 'boss' : scene ?? (coda > 0 ? 'end' : null);
-    return { region, flame, combat: sim.inCombat && playing, over, from: over === 'film' ? story!.film?.t ?? 0 : 0, talk, still: !playing && !intro, faint: sim.player.hp < sim.player.maxHp * 0.3 && sim.player.alive, room: story?.cross ? 1 - smooth(0.02, 0.3, story.cross.along) : 1 };
+    return { region, flame, combat: sim.inCombat && playing, over, from: over === 'film' ? story!.film?.t ?? 0 : 0, talk, still: !playing && !intro, faint: sim.player.hp < sim.player.maxHp * 0.3 && sim.player.alive, room: story?.cross ? 1 - smooth(0.02, 0.3, story.cross.along) : story?.climb || story?.summit ? 0 : 1 };
   };
 
   // Debug builds can step frames by hand and place the camera; see README.
@@ -255,15 +263,51 @@ async function boot() {
     // Held upright, the thumbs cover the bottom half, so everything worth seeing moves above them.
     rise += ((up && cam.aspect < 0.9 ? 0.15 : 0) - rise) * damp(5, dt); if (rise > 0.002) cam.setViewOffset(VIEW.w, VIEW.h, 0, VIEW.h * rise, VIEW.w, VIEW.h);
     if (cam.aspect >= 1.25) return; const v = cam.fov, k = clamp(1.25 / cam.aspect, 1, 1.6); cam.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(v) / 2) * k)); cam.updateProjectionMatrix(); cam.fov = v; };
+  /** What the sea sounds like, one thing at a time. */
+  const sea = (s: Sign, c: NonNullable<Story['cross']>) => {
+    const w = L.water!;
+    switch (s) {
+      case 'stroke': audio.stroke(0.5 + 0.35 * c.pull); break; case 'pull': audio.stroke(1); audio.foley('swing', 0.3, 0.8); break;
+      case 'knock': audio.knock({ x: pos.x + (FAR.x - pos.x) * 0.1, y: pos.y + 5, z: pos.z + 13 }); break;
+      case 'fold': audio.foley('paper', 0.28); break; case 'afloat': w.launch(); audio.foley('drip', 0.35); break; case 'aground': audio.foley('creak', 0.5, 0.9); break;
+      case 'swing': audio.foley('swing', 0.55, 0.85); break; case 'whack': audio.foley('thud', 0.7, 1.1); audio.foley('cloth', 0.4); w.bump(0.2); break; case 'sunk-foe': audio.foley('thud', 0.7, 1.25); audio.foley('splat', 0.5, 0.8); w.bump(0.25); break;
+      case 'smash': audio.foley('crack', 0.7, 0.9); w.bump(0.2); L.sim.emit({ type: 'petals', pos: { ...L.sim.player.pos }, amount: 2 }); L.story!.s.petals += 2; break;
+      case 'scrape': audio.foley('crack', 0.8, 0.7); audio.foley('creak', 0.7, 0.8); w.bump(1); break; case 'bite': audio.foley('thud', 0.8, 0.8); audio.foley('creak', 0.5); w.bump(0.8); break;
+      case 'swamp': audio.foley('splat', 0.9, 0.6); audio.foley('boom', 0.5, 0.8); w.bump(1.2); break; case 'ride': audio.foley('splat', 0.45, 0.7); w.bump(0.35); break; case 'wave': audio.foley('boom', 0.28, 0.6); tip('wave'); break;
+      case 'gust': audio.foley('gust', 0.75, 0.8); tip('lean'); break; case 'rear': audio.foley('drip', 0.8, 0.8); tip('oar'); break; case 'wash': audio.foley('boom', 0.6, 0.6); audio.foley('splat', 0.8, 0.5); break; case 'find': audio.foley('ring', 0.3, 1); break; case 'under': break;
+    }
+  };
+  /** And the rock. */
+  const rock = (s: ClimbSign, c: NonNullable<Story['climb']>) => {
+    const w = L.wall!;
+    switch (s) {
+      case 'step': break; case 'reach': audio.foley(Math.random() < 0.3 ? 'stones' : 'soil', 0.16, 1.2); break; case 'jump': audio.foley('cloth', 0.5, 1.1); break; case 'land': audio.foley('land', 0.5); w.chips(5); break; case 'grab': audio.foley('soil', 0.5, 0.9); w.chips(4); break;
+      case 'slip': audio.foley('stones', 0.6); w.chips(12); w.bump(0.8); break; case 'fell': audio.foley('yowl', 0.35); audio.foley('gust', 0.5, 1.2); break; case 'gust': audio.foley('gust', 0.95, 0.7); tip('hold'); break;
+      case 'trickle': audio.foley('stones', 0.42, 1.5); tip('stone'); break; case 'stone': audio.foley('swing', 0.4, 0.6); break; case 'struck': audio.foley('thud', 0.9, 0.9); audio.foley('stones', 0.7); w.chips(14); w.bump(1.4); break;
+      case 'crumble': audio.foley('crack', 0.6, 0.8); audio.foley('stones', 0.6, 0.8); w.pop(c.u, c.v - 0.4); break; case 'rest': audio.foley('fire', 0.2, 1.2); break;
+      case 'knock': audio.knock({ x: MOUNT.x, y: Math.max(pos.y + 6, MOUNT.high - 30), z: pos.z + 6 }, 0.55 + 1.1 * c.high); if (c.v > 80) w.bump(0.25); break;
+    }
+  };
+  // --- small instructions, each said the first time it matters and not after ---
+  const told = new Set<string>(); let tipNow = '', tipT = 0;
+  const tip = (id: string) => { if (told.has(id)) return; told.add(id); tipNow = id; tipT = 4.2; };
+  const tips = (dt: number) => {
+    const c = L.story?.cross, u = L.story?.climb; tipT = Math.max(0, tipT - (playing ? dt : 0));
+    if (c?.steering) { if (c.rowed < 2.5 && c.t < 14 && c.along < 0.1) return 'row'; if (c.rocks.some((r) => r.z > c.z && r.z < c.z + 15)) tip('pull'); if (c.junk.some((j) => j.gone < 0 && Math.hypot(j.x - c.x, j.z - c.z) < 4.5)) tip('oar'); }
+    if (u?.steering) { if (u.rest === 0 && u.moved < 2.5) return 'climb'; if (u.rest === 0 && u.v >= 14.9 && u.u < 7.2 && u.u > 5) tip('leap'); if (u.v > 41.3) tip('wax'); if (u.v > 64.2 && u.v < 71 && u.u < -2) tip('loose'); }
+    return (c?.steering || u?.steering) && tipT > 0 ? tipNow : '';
+  };
+  const planks = document.createElement('div'); planks.id = 'hull'; planks.setAttribute('aria-label', 'Boat'); planks.innerHTML = '<b>Boat</b><i></i><i></i><i></i><i></i><i></i>'; document.querySelector('#touch')!.before(planks); let hullKey = '';
+  const hull = (c: Story['cross']) => { const on = !!c && playing && (c.phase === 'row' || c.phase === 'wash') && c.along > 0.1, key = `${on}|${c?.hull}`; if (key === hullKey) return; const was = Number(hullKey.split('|')[1]); hullKey = key; planks.classList.toggle('on', on); if (!c) return; planks.querySelectorAll('i').forEach((e, i) => e.classList.toggle('off', i >= c.hull)); planks.classList.remove('hit'); if (c.hull < was) { void planks.offsetWidth; planks.classList.add('hit'); } };
   let shown: unknown = null, turnX = 0, turnY = 0, afloat = false;
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
-    const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L;
+    const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L; const apart = !!(story?.cross || story?.climb || story?.summit);
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
     input.talking = playing && (arrival.on || !!(story?.talk || story?.film));
-    input.asking = !!story?.talk?.options; input.poll(dt, story?.cross ? 0 : rig.yaw, sim.lockEnemy !== null);
+    input.asking = !!story?.talk?.options; input.poll(dt, story?.cross || story?.climb ? 0 : rig.yaw, sim.lockEnemy !== null);
     menu.pad(input.menuPressed.any);
     const held = input.talk.held;
     if (playing && arrival.on) {
@@ -306,11 +350,11 @@ async function boot() {
       if (rig.camera.view) { rig.camera.clearViewOffset(); }
       const k = sim.lockEnemy;
       if (k) lockPos.set(lerp(k.prev.x, k.pos.x, a), lerp(k.prev.y, k.pos.y, a) + k.def.height * 0.4, lerp(k.prev.z, k.pos.z, a));
-      if (playing && !story?.cross) rig.update(dt, pos, k ? lockPos : null, input.lookX, input.lookY);
-      if (story?.cross) { turnX = playing ? input.lookX : 0; turnY = playing ? input.lookY : 0; }
+      if (playing && !apart) rig.update(dt, pos, k ? lockPos : null, input.lookX, input.lookY);
+      if (apart) { turnX = playing ? input.lookX : 0; turnY = playing ? input.lookY : 0; }
       input.lookX = input.lookY = 0;
       if (story?.talk && story.facing && playing) { const want = Math.atan2(story.facing.x - pos.x, story.facing.z - pos.z), d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += d * damp(8, dt); p.prevYaw = p.yaw; }
-      if (playing && !story?.cross) L.director?.update(dt, pos, rig.camera);
+      if (playing && !apart) L.director?.update(dt, pos, rig.camera);
     }
     if (!intro && playing) arrival.camera(rig.camera, pos, p.yaw, ground);
     const film = L.film; let showing = false;
@@ -325,8 +369,8 @@ async function boot() {
       showing = film.on; actors.snowNow = showing ? film.snow : null;
     }
     // The boat first, then whoever is in it.
-    const water = L.water, rowing = story?.cross ?? null; if (water && !rowing && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero);
-    if (rowing && !afloat) audio.oars(); afloat = !!rowing; audio.afloat = rowing && rowing.phase !== 'card' ? 1 - rowing.dark : 0; hero.bare = afloat;
+    const water = L.water, rowing = story?.cross ?? null, wall = L.wall, up = story?.climb ?? null; if (water && !apart && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero); wall?.update(playing || intro ? dt : 0, loop.alpha); if (up) pos.copy(wall!.hero); hero.blown = up ? wall!.wind : null;
+    if (rowing && !afloat) audio.oars(); afloat = !!rowing || !!up; audio.afloat = rowing ? 1 - rowing.dark : 0; hero.bare = afloat; audio.height = up ? up.high : -1; audio.squall = up ? up.blowing + 0.25 * up.warning : rowing ? rowing.blowing * 0.8 : 0;
     const stage = showing ? film!.focus : pos; hero.acting = story && (story.scene || !actors?.wick.idle) ? actors!.wick : null;
     const animDt = frozen ? 0 : intro ? dt : live;
     hero.update(animDt, playing || intro ? dt : 0, time, pos, intro ? 1 : showing ? (film!.wick ? 1 : 0) : lerp(rig.heroVisibility, 1, L.director?.k ?? 0));
@@ -334,22 +378,21 @@ async function boot() {
     CAMPS.forEach((_, i) => { camp[i] = !showing && sim.objective === 'camps' && !sim.campDone[i]; }); camp.length = CAMPS.length;
     actors?.update(playing || intro ? dt : 0, time, stage);
     if (story && world instanceof PlaceView) world.sail(story.has('ship-gone'), false, offing(story));
-    water?.play(playing ? dt : 0, time, hero.paws);
+    water?.play(playing ? dt : 0, time, hero.paws, rig.camera);
     if (rowing) {
       water!.camera(playing ? dt : 0, rig.camera, turnX, turnY); turnX = turnY = 0; if (water!.folded) { water!.folded = false; audio.foley('paper', 0.22, 1.15); }
-      for (const s of rowing.signs) {
-        if (s === 'stroke') audio.stroke(0.5 + 0.35 * rowing.pull); else if (s === 'knock') { rig.camera.getWorldDirection(face); audio.knock({ x: pos.x + (FAR.x - pos.x) * 0.1, y: pos.y + 5, z: pos.z + 13 }); }
-        else if (s === 'fold') audio.foley('paper', 0.28); else if (s === 'afloat') { water!.launch(); audio.foley('drip', 0.35); } else if (s === 'aground') audio.foley('creak', 0.5, 0.9);
-      }
+      for (const s of rowing.signs) sea(s, rowing);
     }
+    wall?.play(playing ? dt : 0, time, rig.camera);
+    if (up) { wall!.camera(playing ? dt : 0, rig.camera, turnX, turnY); turnX = turnY = 0; for (const s of up.signs) rock(s, up); up.signs.splice(0); }
     rowing?.signs.splice(0);
-    debugView?.(rig.camera); fit(rig.camera, dt, input.device === 'touch' && !intro && !arrival.on && (!story?.scene || !!rowing?.steering));
+    debugView?.(rig.camera); fit(rig.camera, dt, input.device === 'touch' && !intro && !arrival.on && (!story?.scene || !!rowing?.steering || !!up?.steering));
     world.update(dt, time, stage, rig.camera, camp, sim.objective === 'kindle');
     vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
     rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
     audio.update(mood(dt), dt, time, playing);
-    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : water && (rowing || water.dark > 0) ? { line: rowing?.card ? CARD : '', dark: water.dark, title: false, hint: rowing?.steering && rowing.rowed < 2.5 && rowing.t < 14 ? 'row' : '' } : null); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
-    thumbs.update(input.device === 'touch' && playing && !input.talking && (!story?.scene || !!rowing?.steering) && !arrival.on, input.touch.held, sim.lockEnemy !== null); document.body.classList.toggle('rowing', afloat);
+    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : water && (apart || water.dark > 0) ? { line: '', dark: Math.max(rowing || !apart ? water.dark : 0, wall!.dark), title: false, hint: tips(dt) } : null); hull(rowing); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
+    thumbs.job(up ? 'Grip' : rowing ? 'Pull' : 'Dodge'); thumbs.update(input.device === 'touch' && playing && !input.talking && (!story?.scene || !!rowing?.steering || !!up?.steering) && !arrival.on, input.touch.held, sim.lockEnemy !== null); document.body.classList.toggle('rowing', afloat); document.body.classList.toggle('climbing', !!up);
     bloom.strength = 0.26 * (1 - world.room);
     composer.render(dt);
 
@@ -369,7 +412,7 @@ async function boot() {
     const wb = { renderer, input, arrival, enter: play, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
-    for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film', 'water'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
+    for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film', 'water', 'wall'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });
     Object.defineProperty(wb, 'travelling', { get: () => travelling }); Object.defineProperty(wb, 'duel', { get: () => away?.lab.lab ?? null }); Object.assign(wb, { fight }); Object.assign(window, { wb });
   }
   last = performance.now();

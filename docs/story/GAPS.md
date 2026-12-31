@@ -4,9 +4,9 @@
 Read: `src/story/*`, `src/data/regions.ts`, `world.ts`, `text.ts`, the combat test's text and structure in `src/duel/`, `LORE.md`, `README.md`.
 Not done: a fresh playthrough, or listening to the music.
 
-There are two separate builds. The **story game** has Act 1, chapters 1 to 5. The **combat test** is a stand-alone Snuffer fight. The Snuffer is not in the story yet: his fight runs inside the story game only from a test button in the pause menu.
+There are two separate builds. The **story game** has Act 1, chapters 1 to 5. The **combat test** is a stand-alone Snuffer fight. His fight now also stands at the top of the climb in chapter 5, exactly as the combat test has it. A test button in the pause menu still opens it too.
 
-**Chapter 5 finale, being built in parts** (the full text is in CHAPTERS.md). Part 1, the crossing: built. Parts 2 to 6, the climb to the journey: not built. Until they are, the crossing ends on a card and the old lantern, shutter choice and ending in the harbour still follow, which contradicts the blueprint. The Ropewalk camp is no longer part of the story.
+**Chapter 5 finale, being built in parts** (the full text is in CHAPTERS.md). Part 1, the crossing, and Part 2, the climb: built. The harbour lantern and shutters now come before the boat. Part 3 is only joined up: the top of the climb opens the combat test's own Form 1 fight, court, entrance and ending (Form 2 does not exist). Parts 4 to 6: not built. After a win the player is put back in the harbour with a plain note that the lamp's scene is not built yet. That ending is a stand-in: the test's own ending lights a lantern, and Part 4 must replace it. The Ropewalk camp is no longer part of the story.
 
 **Update:** the combat test now plays the chapter 1 meeting (`src/duel/tale.ts`): he falters, he pins Wick, Flicker blinds him, the player lands the last blow, she speaks and looks at the lantern, the player lights it, and more grey flakes fall. Still missing from that scene: the village cheering, the warm voice, the children and their rhyme. None of it is in the story game yet.
 
@@ -56,7 +56,7 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 | Bells are tied, and what they are for is learnt in ch 9-10 | Four untied harbour bells are a puzzle in ch 4; three small bells are a side job in ch 2; the Hushbell is an enemy | `script.ts`, `enemies.ts` |
 | Ch 4-5: find the Queen's ship | The wreck is a trading boat, the Second Helping | ch 4 |
 | The ship's fate depends on the choice | It sails away in all three. Silence only leaves it smoking. Decided: it turns back towards the light, and its distance and the ash depend on the choices (Part 5) | ch 5 |
-| Act 1 ends with the Snuffer at Saltwhisker Mount Lamp, out at sea | After the crossing it still ends with a lantern in town, a talk, and Orrin watching from far off | ch 5 |
+| Act 1 ends with the Snuffer at Saltwhisker Mount Lamp, out at sea | Partly done: the lantern in town now comes first, Orrin's scene is gone, and the Snuffer is at the top. What he says at the lamp is not built | ch 5 |
 | Marrow's pony | "We've no horses." There is no pony | ch 1 |
 | Hide and seek: four children, a fifth copies Wick | Four hiders, and the fourth is Button, a moth child | ch 5 |
 | No name shown for the Snuffer in ch 1 | Done in the combat test. The story game has no Snuffer | `duel/panel.ts` |

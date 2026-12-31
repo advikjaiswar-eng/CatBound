@@ -13,6 +13,8 @@ export class Thumbs {
       this.nub.style.transform = `translate(${dx}px,${dy}px)`;
     };
   }
+  /** The same button does another job at sea and on the rock, and says so. */
+  job(name: string) { const e = this.root.querySelector('.b-dodge')!, s = e.querySelector('span')!; if (s.textContent !== name) { s.textContent = name; e.setAttribute('aria-label', name); } }
   private key = '';
   update(on: boolean, held: ReadonlySet<string>, locked: boolean) {
     const key = `${on}|${[...held].join()}|${locked}`; if (key === this.key) return; this.key = key; this.root.classList.toggle('on', on);

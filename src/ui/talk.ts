@@ -4,7 +4,15 @@ import type { Story } from '../story/story';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export interface FilmView { line: string; dark: number; title: boolean; /** What to press, for a moment the player is steering. */ hint?: string }
-const HINT = (b: Bindings, d: Device) => (d === 'touch' ? 'Drag with your left thumb to row' : d === 'pad' ? '<kbd>Left stick</kbd> row' : `${(['forward', 'left', 'back', 'right'] as const).map((a) => `<kbd>${keyName(b, a, d)}</kbd>`).join('')} row`);
+/** What to press, in the few seconds it is needed. */
+const HINT = (b: Bindings, d: Device, what: string) => {
+  const k = (a: Parameters<typeof keyName>[1]) => `<kbd>${keyName(b, a, d)}</kbd>`, t = d === 'touch', stick = t ? 'Drag to' : d === 'pad' ? '<kbd>Left stick</kbd>' : (['forward', 'left', 'back', 'right'] as const).map(k).join('');
+  switch (what) {
+    case 'row': return `${stick} row`; case 'oar': return `${t ? 'Attack' : k('attack')} swing the oar`; case 'pull': return t ? 'Pull takes you hard past the rocks' : `${k('dodge')} pull hard, past the rocks`; case 'wave': return 'Point the bow at the wave and keep rowing'; case 'lean': return 'Row against the wind';
+    case 'climb': return `${stick} climb`; case 'leap': return `${t ? 'Jump' : k('jump')} leap to the next hold`; case 'hold': return `Hold ${t ? 'Grip' : k('dodge')} to hang on`; case 'wax': return 'Wax. It lets go slowly'; case 'loose': return 'Loose stone. Keep moving'; case 'stone': return 'Dust means a stone is coming. Move aside';
+    default: return '';
+  }
+};
 /** Subtitles, answers and the two black bars. There is no box: the picture is the scene. */
 export class TalkBox {
   private key = '';
@@ -20,7 +28,7 @@ export class TalkBox {
     this.skip.style.setProperty('--k', String(held)); this.skip.classList.toggle('busy', held > 0.12);
     const text = film ? film.line : t?.text ?? '', key = `${t?.n}|${text}|${!!t?.options}|${device}|${!!film}|${film?.hint}|${show}`; if (key !== this.key) {
       this.key = key; const go = keyName(this.binds(), 'interact', device);
-      this.root.classList.toggle('hinting', !!film?.hint); this.skip.innerHTML = t?.options ? '' : film?.hint !== undefined ? film.hint ? HINT(this.binds(), device) : '' : film ? device === 'touch' ? '<i></i>Hold to skip' : `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> ${t.secs === Infinity && !t.text ? 'stand up' : 'next, hold to skip'}` : '';
+      this.root.classList.toggle('hinting', !!film?.hint); this.skip.innerHTML = t?.options ? '' : film?.hint !== undefined ? film.hint ? HINT(this.binds(), device, film.hint) : '' : film ? device === 'touch' ? '<i></i>Hold to skip' : `<i></i>Hold <kbd>${go}</kbd> to skip` : t ? `<i></i><kbd>${go}</kbd> ${t.secs === Infinity && !t.text ? 'stand up' : 'next, hold to skip'}` : '';
       this.sub.innerHTML = show && text && !t?.options ? `${t && NAMES[t.who] ? `<b>${esc(NAMES[t.who])}</b>` : ''}<span class="${film || t?.who === '*' ? 'told' : ''}">${esc(text)}</span>` : '';
       this.opts.innerHTML = t?.options ? t.options.map((o, i) => `<button tabindex="-1" data-i="${i}"><span>${esc(o.label)}</span>${o.note ? `<small>${esc(o.note)}</small>` : ''}</button>`).join('') : '';
       this.opts.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerenter = () => { if (story?.talk) story.talk.cursor = Number(b.dataset.i); }; });

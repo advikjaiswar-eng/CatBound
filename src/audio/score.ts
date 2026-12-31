@@ -13,7 +13,7 @@ const SCENES: Record<string, Piece> = {
   'meadow:named': 'tender', 'meadow:snow': 'sorrow', 'amberwood:gone': 'unease', 'amberwood:son': 'sorrow',
   'hollows:listen': 'unease', 'hollows:who': 'sorrow', 'hollows:ros': 'tender', 'hollows:found': 'tender', 'hollows:sable': 'unease', 'hollows:snow': 'sorrow',
   'lowtide:pages': 'wonder', 'lowtide:boiler': 'wonder', 'lowtide:ledger': 'sorrow', 'lowtide:answer': 'wonder',
-  'harbour:pipgame': 'tender', 'harbour:button': 'tender', 'harbour:vote': 'sorrow', 'harbour:after': 'tender', 'harbour:end': 'end',
+  'harbour:pipgame': 'tender', 'harbour:button': 'tender', 'harbour:vote': 'sorrow', 'harbour:after': 'tender', 'harbour:glow': 'end',
 };
 export const sceneMusic = (region: RegionId, step: string): Piece | null => SCENES[`${region}:${step}`] ?? null;
 

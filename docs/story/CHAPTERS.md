@@ -41,20 +41,22 @@ Feeling: salty, guilty, tense.
 ### ACT 1 FINALE, chapter 5
 The author's latest version. It replaces the tide path, the Ropewalk camps and the old lantern spot.
 
-Order: village > vote > defend the ship > SAIL > CLIMB > SNUFFER > HOLD TO LIGHT > ASH >
-JOURNEY TO ACT 2. The vote, all ship choices and hide and seek stay.
+Order: village > vote > defend the ship > HARBOUR LANTERN AND SHUTTERS > SAIL > CLIMB >
+SNUFFER > HOLD TO LIGHT > ASH > JOURNEY TO ACT 2. (The author's later word: the harbour
+lantern is lit first, then the player gets the boat. Nothing says that Act 1 has ended yet.) The vote, all ship choices and hide and seek stay.
 
-**1. The crossing** (60-90 seconds, playable). After the moth ship casts off, Captain
+**1. The crossing** (60-90 seconds, playable). After the harbour lantern is lit, Captain
 Bristle gives Wick her old rowing boat. She points at the dark mountain across the water:
 SALTWHISKER MOUNT LAMP. She will not go. "Nobody's climbed that in my time. Something
-still does." Gentle steering at sunset, no enemies, no way to fail. The harbour music
+still does." Steering at sunset, with obstacles and sea creatures so that it is never
+dull (this replaces "no enemies and no way to fail"). The harbour music
 fades. The mountain grows until it fills the screen. Flicker folds a paper boat, sets it
 on the water and watches it drift. She says nothing. If the player waits, she folds
 another. Halfway across, a faint sound: knock, knock... knock. For one moment, two small
 pale shapes seem to swim beneath the boat. Never explained.
 
-**2. The climb** (2-3 minutes, playable). Handholds, rest ledges, a few jumps, wind gusts
-that give a warning. A fall returns Wick to the last ledge. Told without words: steps worn
+**2. The climb** (2-3 minutes, playable). Real challenges, such as wind that pushes
+back. Handholds, rest ledges, a few jumps, wind gusts that give a warning. A fall returns Wick to the last ledge. Told without words: steps worn
 down by one pair of feet; centuries of wax; scratches counting nights, far too many to
 count; a small shelter with one chair facing the sea and one tiny blanket, neatly folded.
 The knock grows louder. Flicker goes quiet and hides in the scarf. The village and the

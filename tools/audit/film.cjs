@@ -12,7 +12,7 @@ const R = ['meadow', 'amberwood', 'hollows', 'lowtide', 'harbour'];
   const p = await b.newPage({ viewport: { width: 800, height: 450 } }); p.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 300)); });
   const [region, step, flags] = what.split(':'), url = `http://localhost:${server.address().port}/#debug`, name = what.replace(/:/g, '-');
   if (what !== 'film') await p.addInitScript(([region, step, flags, R]) => {
-    const i = R.indexOf(region), F = { joined: i > 1 }, st = { v: 3, region, step: {}, camps: {}, lanterns: {}, flags: F, taken: [], petals: 60 }; R.forEach((r, k) => { st.step[r] = k < i ? 99 : 0; if (k < i) st.lanterns[r] = { now: k % 2 ? 'blaze' : 'ember', first: 'ember' }; });
+    const i = R.indexOf(region), F = { joined: i > 1 }, st = { v: 4, region, step: {}, camps: {}, lanterns: {}, flags: F, taken: [], petals: 60 }; R.forEach((r, k) => { st.step[r] = k < i ? 99 : 0; if (k < i) st.lanterns[r] = { now: k % 2 ? 'blaze' : 'ember', first: 'ember' }; });
     for (const f of (flags ?? '').split(',').filter(Boolean)) { if (f === 'blaze' || f === 'ember') st.lanterns[region] = { now: f, first: f }; else F[f] = true; } st.step[region] = window.__n = Number(step); localStorage.setItem('whiskerbound.save', JSON.stringify({ version: 1, story: st }));
   }, [region, step, flags, R]);
   await p.goto(url); await p.waitForFunction('window.wb', null, { timeout: 90000 });

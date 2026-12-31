@@ -4,6 +4,8 @@ import { mapOf } from '../src/data/regions';
 import { LANTERN, MAP, setMap, type RegionId } from '../src/data/world';
 import { idleIntent, type Intent } from '../src/player/player';
 import { Story } from '../src/story/story';
+import { BLOW, type Climb } from '../src/story/climb';
+import { MOOR, type Crossing } from '../src/story/crossing';
 import type { Option } from '../src/story/script';
 import { freshStory, type Flame, type StoryState } from '../src/story/state';
 import type { Terrain } from '../src/world/terrain';
@@ -29,6 +31,28 @@ export function route(t: Terrain, from: { x: number; z: number }, to: { x: numbe
   if (end < 0) return null;
   const out = []; for (let c = end; c !== start; c = prev[c]!) out.push({ x: pos(c % N), z: pos((c / N) | 0) });
   return out.reverse();
+}
+
+/** Rows for the clear water, swings at what comes, and points at the waves. */
+export function rower(c: Crossing): Partial<Intent> {
+  const wave = c.rollers.find((r) => !r.met && r.z - c.z < 9), row = c.rocks.filter((r) => r.z > c.z + 1 && r.z < c.z + 15); let best = c.x, cost = Infinity;
+  for (let x = MOOR.x - 12; x <= MOOR.x + 12; x += 0.5) { const near = Math.min(9, ...row.map((r) => Math.abs(r.x - x) - r.r)), q = Math.abs(x - c.x) * 0.35 + Math.abs(x - MOOR.x) * 0.05 + 4 * Math.max(0, 2.6 - near); if (q < cost) { cost = q; best = x; } }
+  const foe = c.foes.some((f) => (f.state === 'rear' && f.t > 0.4 || f.state === 'swim') && Math.hypot(f.x, f.z) < 3.4) || c.junk.some((j) => j.gone < 0 && Math.hypot(j.x - c.x, j.z - c.z) < 2.6);
+  return { moveZ: 1, moveX: wave ? 0 : Math.max(-1, Math.min(1, (best - c.x) * 0.5 - c.blowing * c.gustDir * 0.5)), attackPressed: foe && c.swing < 0 };
+}
+/** The way up, as somebody would find it: where to go, and where to jump. */
+const WAY: readonly [u: number, v: number, jump?: 1][] = [
+  [11, 6], [11, 14.9], [11, 15], [5.9, 15], [2.6, 15, 1], [1.6, 15], [1.6, 25], [-2.6, 25], [-2.6, 32], [-2.6, 32.4], [4.2, 32.4], [4.2, 41], [3.4, 41], [3.4, 47.3], [3.4, 49.6, 1], [3.4, 56], [2.8, 56], [2.8, 65.2], [0.7, 65.2], [-2.8, 65, 1], [-3.6, 71],
+  [-4.4, 71], [-4.4, 78.9], [-3.7, 78.9], [-0.6, 79, 1], [0.4, 79], [0.4, 88], [1, 88], [1, 94.5], [-2.4, 94.5], [-2.4, 98.6], [-1.4, 98.6], [1, 98.6, 1], [1.8, 98.8], [1.8, 105], [-0.8, 105], [-9, 110],
+];
+export function climber(c: Climb): Partial<Intent> {
+  // The furthest leg that starts where Wick is now.
+  let leg = 0, near = Infinity; for (let i = 0; i < WAY.length; i++) { const a = i ? WAY[i - 1]! : [-1.4, 1] as const, b = WAY[i]!, dx = b[0] - a[0], dy = b[1] - a[1], k = Math.max(0, Math.min(1, ((c.u - a[0]) * dx + (c.v - a[1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a[0] + dx * k - c.u, a[1] + dy * k - c.v) + (Math.abs(b[0] - c.u) < 0.22 && Math.abs(b[1] - c.v) < 0.22 ? 0.6 : 0); if (d < near - 0.01) { near = d; leg = i; } }
+  const b = WAY[leg]!, a = leg ? WAY[leg - 1]! : [-1.4, 1] as const, dx = b[0] - c.u, dy = b[1] - c.v, windy = c.windT > BLOW.warn - (b[2] ? 1.2 : 0.3) && c.windT < BLOW.warn + BLOW.blow, side = Math.abs(dx) > 0.12 ? Math.sign(dx) : 0, up = Math.abs(dy) > 0.1 ? Math.sign(dy) : 0;
+  if (b[2]) { const far = Math.abs(b[0] - a[0]) > 0.4; return { moveX: far ? Math.sign(b[0] - a[0]) : 0, moveZ: 1, jumpPressed: c.state !== 'air' && !windy }; }
+  if (windy && c.state !== 'air' && !c.resting) return { braceHeld: true };
+  const stone = c.stones.find((s) => s.t > 0.4 && s.v > c.v && Math.abs(s.u - c.u) < 0.95); if (stone && c.state === 'climb') return { moveX: c.u >= stone.u ? 1 : -1 };
+  return { moveX: c.state === 'stand' && up > 0 && !side ? 0 : side * (c.state === 'climb' && Math.abs(dy) > 0.6 ? Math.min(1, Math.abs(dx)) : 1), moveZ: up || (c.state === 'climb' ? 1 : 0) };
 }
 
 export interface Policy { flame: (r: RegionId) => Flame; choose?: (o: Option[]) => number | undefined; jobs?: boolean; until?: (s: StoryState) => boolean; minutes?: number }
@@ -67,7 +91,8 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
       continue;
     }
     total++;
-    if (story.cross) { story.tick({ ...idleIntent(), moveZ: 1, moveX: Math.sin(k / 200) * 0.4 }); continue; }
+    if (story.cross) { story.tick({ ...idleIntent(), ...rower(story.cross) }); continue; }
+    if (story.climb) { story.tick({ ...idleIntent(), ...climber(story.climb) }); continue; }
     const p = sim.player, i: Intent = idleIntent(), act = story.step.do;
     let e = null, best = act === 'listen' || act === 'chase' ? 12 : 20;
     for (const q of sim.enemies) if (q.targetable && (q.engaged || q.camp < 0 || act === 'camps' && !sim.calm.has(q.def.id)) && !(sim.calm.has(q.def.id) && !q.engaged) && distXZ(q.pos, p.pos) < best) { best = distXZ(q.pos, p.pos); e = q; }
