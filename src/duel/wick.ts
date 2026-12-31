@@ -7,7 +7,7 @@ export const WICK = {
   /** The part of the sword that cuts, from the hand. */ blade: [0.32, 1.5] as const, thick: 0.07,
   buffer: 8, blend: 3,
   /** `windows`: how early is good enough, first try, second, third. `sharp`: the best of it. A miss costs `recover` frames, and trying again within `again` frames of one shrinks the window. */
-  parry: { windows: [9, 4, 2], sharp: 5, guard: 24, recover: 22, total: 32, again: 50, arc: 200, /** A press this soon after being hit was for that blow. It is spent, and does not come out later as a miss. */ late: 5 },
+  parry: { windows: [13, 7, 4], sharp: 7, guard: 24, recover: 22, total: 32, again: 50, arc: 200, /** A press this soon after being hit was for that blow. It is spent, and does not come out later as a miss. */ late: 5 },
   /** What a good parry earns: Sparks for him, Scorch on the other. */ sparks: 3, /** The most Scorch he can carry. */ scorch: 45, earn: { sharp: [1, 14], clean: [0.5, 6] },
   /** After a sharp parry, frames to choose what to do with it. */ choose: 18,
   /** The parry button kept down for `need` frames, then let go within `window` of contact. On the last blow of a string it throws him off for `linger` frames longer. */ hold: { need: 24, window: 5, most: 150, linger: 40 },

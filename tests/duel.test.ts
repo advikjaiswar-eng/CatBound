@@ -47,8 +47,8 @@ describe('his nine moves', () => {
 describe('the parry', () => {
   /** Pressed this many frames before a Knock lands. */
   const press = (early: number, setup: (d: Duel) => void = () => {}) => { const d = ready(); setup(d); strike(d, 'Knock'); const l = run(d, 45, at({ [34 - early]: 'parry' })); return { d, b: of(l, 'blow')[0]!, l }; };
-  it('sharp for 0 to 5 frames, clean for 6 to 9, Guard to 24, and nothing before that', () => { for (let e = 0; e <= 33; e++) { const { b } = press(e); expect([e, b.ruling]).toEqual([e, e <= 5 ? 'sharp' : e <= 9 ? 'clean' : e <= 24 ? 'guard' : 'hit']); expect(b.early).toBe(e); } });
-  it('pays one Spark and 14 Scorch for sharp, half and 6 for clean, and costs nothing', () => { const s = press(3).d, c = press(8).d; expect([s.wick.sparks, s.keeper.scorch, s.wick.hp]).toEqual([1, 14, WICK.hp]); expect([c.wick.sparks, c.keeper.scorch, c.wick.hp]).toEqual([0.5, 6, WICK.hp]); });
+  it('sharp for 0 to 7 frames, clean for 8 to 13, Guard to 24, and nothing before that', () => { for (let e = 0; e <= 33; e++) { const { b } = press(e); expect([e, b.ruling]).toEqual([e, e <= 7 ? 'sharp' : e <= 13 ? 'clean' : e <= 24 ? 'guard' : 'hit']); expect(b.early).toBe(e); } });
+  it('pays one Spark and 14 Scorch for sharp, half and 6 for clean, and costs nothing', () => { const s = press(3).d, c = press(10).d; expect([s.wick.sparks, s.keeper.scorch, s.wick.hp]).toEqual([1, 14, WICK.hp]); expect([c.wick.sparks, c.keeper.scorch, c.wick.hp]).toEqual([0.5, 6, WICK.hp]); });
   it('never holds more than 3 Sparks', () => { expect(press(3, (d) => { d.wick.sparks = 3; }).d.wick.sparks).toBe(3); });
   it('Guard costs half, and the half comes back', () => { const g = press(15); expect(g.d.wick.hp).toBe(WICK.hp - 12.5); run(g.d, 240); expect(g.d.wick.hp).toBeCloseTo(WICK.hp, 5); });
   it('Guard only covers a first try', () => { const { b } = press(15, (d) => { run(d, 1, () => ({ press: ['parry'] })); run(d, 30); }); expect(b.ruling).toBe('hit'); });
@@ -62,11 +62,11 @@ describe('the parry', () => {
     for (let gap = 1; gap <= 6; gap++) { const d = ready(); strike(d, 'Knock'); const l = run(d, 45, at({ 14: 'parry', [34 - gap]: 'parry' })), b = of(l, 'blow')[0]!; const up = 34 - gap >= 14 + WICK.parry.recover + 1; expect([gap, b.ruling]).toEqual([gap, up ? 'sharp' : b.ruling === 'guard' ? 'guard' : 'hit']); expect(b.ruling).not.toBe('sharp'); }
   });
   it('takes 22 frames to recover from a miss', () => { const d = ready(8); const l = run(d, 30, (k) => ({ press: k === 0 || k > 5 ? ['parry'] : [] })), p = of(l, 'parry'); expect(p[1]!.t - p[0]!.t).toBe(22); });
-  it('shrinks to 4 and then 2 for trying again, and time or a success opens it', () => {
-    const d = ready(8), go = () => { run(d, 1, () => ({ press: ['parry'] })); const w = d.wick.window; run(d, 24); return w; }; expect([go(), go(), go(), go()]).toEqual([9, 4, 2, 2]); run(d, 60); expect(go()).toBe(9);
-    const e = ready(); e.wick.tier = 0; run(e, 1, () => ({ press: ['parry'] })); run(e, 12); strike(e, 'Knock'); const l = run(e, 45, at({ 33: 'parry' })); expect(of(l, 'blow')[0]!.ruling).toBe('sharp'); expect(e.wick.window).toBe(9);
+  it('shrinks to 7 and then 4 for trying again, and time or a success opens it', () => {
+    const d = ready(8), go = () => { run(d, 1, () => ({ press: ['parry'] })); const w = d.wick.window; run(d, 24); return w; }; expect([go(), go(), go(), go()]).toEqual([13, 7, 4, 4]); run(d, 60); expect(go()).toBe(13);
+    const e = ready(); e.wick.tier = 0; run(e, 1, () => ({ press: ['parry'] })); run(e, 12); strike(e, 'Knock'); const l = run(e, 45, at({ 33: 'parry' })); expect(of(l, 'blow')[0]!.ruling).toBe('sharp'); expect(e.wick.window).toBe(13);
   });
-  it('does not count it as a miss if the blow was judged right and fell short', () => { for (const [e, miss] of [[4, 0], [9, 0], [12, 1]] as const) { const d = ready(5.6); strike(d, 'Knock'); const l = run(d, 60, at({ [34 - e]: 'parry' })); expect([e, of(l, 'blow').length, of(l, 'miss').length]).toEqual([e, 0, miss]); expect(d.wick.sparks).toBe(0); } });
+  it('does not count it as a miss if the blow was judged right and fell short', () => { for (const [e, miss] of [[4, 0], [13, 0], [16, 1]] as const) { const d = ready(5.6); strike(d, 'Knock'); const l = run(d, 60, at({ [34 - e]: 'parry' })); expect([e, of(l, 'blow').length, of(l, 'miss').length]).toEqual([e, 0, miss]); expect(d.wick.sparks).toBe(0); } });
   it('works 100 degrees to each side and not behind', () => { for (const [deg, want] of [[0, 'sharp'], [95, 'sharp'], [-95, 'sharp'], [110, 'hit'], [180, 'hit']] as const) { const d = ready(); d.wick.lock = false; d.wick.yaw = (deg * Math.PI) / 180; strike(d, 'Knock'); expect([deg, of(run(d, 40, at({ 30: 'parry' })), 'blow')[0]!.ruling]).toEqual([deg, want]); } });
   it('says how late a late press was, and does not count it as another miss', () => { const d = ready(); strike(d, 'Knock'); const l = run(d, 60, at({ 37: 'parry' })); expect(of(l, 'late')[0]!.by).toBe(3); expect(of(l, 'miss')).toHaveLength(0); });
   it('turns every hit of every move that can be parried', () => { for (const m of PARRIED) { const d = ready(m.range[2]); strike(d, m.name); const l = of(run(d, m.total, at(Object.fromEntries(m.blows.map((b) => [b.f - 3, 'parry'])))), 'blow'); expect([m.name, l.map((e) => e.ruling)]).toEqual([m.name, m.blows.map(() => 'sharp')]); } });
@@ -103,7 +103,7 @@ const ARMS: WeaponId[] = ['sword', 'claws', 'hammer', 'staff'];
 const armed = (arm: WeaponId, far = 2.6) => { const d = ready(far); run(d, 2, (k) => (k ? {} : { press: [arm] })); d.events.length = 0; expect(d.wick.arm.id).toBe(arm); return d; };
 describe('the four weapons', () => {
   it('all parry alike: the same frames, the same pay, whatever he holds', () => {
-    for (let e = 0; e <= 26; e++) { const got = ARMS.map((arm) => { const d = armed(arm); strike(d, 'Knock'); const b = of(run(d, 45, at({ [34 - e]: 'parry' })), 'blow')[0]!; return [b.ruling, b.early, b.damage, d.wick.sparks, d.keeper.scorch]; }); for (const g of got) expect([e, ...g]).toEqual([e, ...got[0]!]); expect(got[0]![0]).toBe(e <= 5 ? 'sharp' : e <= 9 ? 'clean' : e <= 24 ? 'guard' : 'hit'); }
+    for (let e = 0; e <= 26; e++) { const got = ARMS.map((arm) => { const d = armed(arm); strike(d, 'Knock'); const b = of(run(d, 45, at({ [34 - e]: 'parry' })), 'blow')[0]!; return [b.ruling, b.early, b.damage, d.wick.sparks, d.keeper.scorch]; }); for (const g of got) expect([e, ...g]).toEqual([e, ...got[0]!]); expect(got[0]![0]).toBe(e <= 7 ? 'sharp' : e <= 13 ? 'clean' : e <= 24 ? 'guard' : 'hit'); }
   });
   it('all turn every hit of every move that can be parried', () => { for (const arm of ARMS) for (const m of PARRIED) { const d = armed(arm, m.range[2]); strike(d, m.name); const l = of(run(d, m.total, at(Object.fromEntries(m.blows.map((b) => [b.f - 3, 'parry'])))), 'blow'); expect([arm, m.name, l.map((e) => e.ruling)]).toEqual([arm, m.name, m.blows.map(() => 'sharp')]); } });
   it('all hold a parry back, and all can do all four things after a sharp one', () => {
@@ -167,7 +167,7 @@ describe('controls', () => {
 describe('at the speed he really fights', () => {
   const S = KEEPER.slow, slow = (far: number) => { const d = ready(far); d.keeper.slow = S; return d; }, f = (n: number) => Math.round(n * S);
   it('is slower than the moves are written', () => { expect(S).toBeGreaterThan(1.2); expect(new Duel(1).keeper.slow).toBe(S); });
-  for (const m of ALL) { const S = m.name === 'Swat' ? 1 : KEEPER.slow, f = (n: number) => Math.round(n * S); it(`${m.name} still lands from every distance, on the frame it says, and can still be answered`, () => {
+  for (const m of ALL) { const S = m.name === 'Swat' ? KEEPER.swat : KEEPER.slow, f = (n: number) => Math.round(n * S); it(`${m.name} still lands from every distance, on the frame it says, and can still be answered`, () => {
     for (const far of [Math.max(1, m.range[0]), m.range[2], m.range[1]]) {
       const d = slow(far); d.wick.hp = 1e4; strike(d, m.name); expect([far, of(run(d, f(m.total) + 5), 'blow').filter((e) => !e.ring).map((e) => e.t - 3)]).toEqual([far, m.blows.map((b) => f(b.f))]);
       if (m.blows.every((b) => b.answer === 'parry')) { const p = slow(far); strike(p, m.name); expect([far, of(run(p, f(m.total), at(Object.fromEntries(m.blows.map((b) => [f(b.f) - 3, 'parry'])))), 'blow').map((e) => e.ruling)]).toEqual([far, m.blows.map(() => 'sharp')]); }
@@ -221,7 +221,8 @@ describe('players', () => {
   it('hammering parry never wins, at any speed from 4 to 25 frames', () => { for (let e = 4; e <= 25; e++) expect([e, won(many(`parry mash ${e}`, 6))]).toEqual([e, 0]); }, 30000);
   it('hammering attack never wins, and nor does only dodging', () => { expect(won(many('attack mash', 15))).toBe(0); expect(won(many('dodge only', 15))).toBeLessThanOrEqual(1); });
   it('a steadier hand does better', () => { const [a, b, c] = ['human 2', 'human 3', 'human 5'].map((n) => won(many(n, 25))) as [number, number, number]; expect(a).toBeGreaterThanOrEqual(b); expect(b).toBeGreaterThanOrEqual(c); }, 30000);
-  it('swinging all the time is slower, and costs health', () => { const g = many('greedy, perfect', 25), f = many('perfect', 25), m = (l: Fight[]) => { const w = l.filter((r) => r.won); return w.reduce((a, r) => a + r.secs, 0) / w.length; }; expect(m(g)).toBeGreaterThan(m(f)); const hp = (l: Fight[]) => l.reduce((a, r) => a + r.hp, 0) / l.length; expect(hp(g)).toBeLessThan(hp(f) - 20); expect(won(f)).toBe(25); }, 30000);
+  // He is slow and easy to parry now, so somebody who swings all the time and parries well is a little quicker. It must still cost health, and never be much quicker.
+  it('swinging all the time costs health, and saves little time', () => { const g = many('greedy, human 2', 25), f = many('human 2', 25), m = (l: Fight[]) => { const w = l.filter((r) => r.won); return w.reduce((a, r) => a + r.secs, 0) / w.length; }; expect(m(g)).toBeGreaterThan(m(f) * 0.75); const hp = (l: Fight[]) => l.reduce((a, r) => a + r.hp, 0) / l.length; expect(hp(g)).toBeLessThan(hp(f) - 4); expect(won(f)).toBe(25); }, 30000);
   it('wins with every weapon, unhurt if it is perfect', () => { for (const a of ARMS) { const l = many(a === 'sword' ? 'perfect' : `${a}, perfect`, 6); expect([a, won(l), Math.min(...l.map((r) => r.hp))]).toEqual([a, 6, WICK.hp]); } }, 30000);
   it('hammering any weapon, or any button, never wins', () => { for (const n of ['attack mash, claws', 'attack mash, hammer', 'attack mash, staff', 'any button mash']) expect([n, won(many(n, 8))]).toEqual([n, 0]); }, 30000);
 });
