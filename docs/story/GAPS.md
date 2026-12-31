@@ -89,7 +89,7 @@ Facts in the blueprint that pull against each other. None has been decided.
 3. ~~Does he say only "Leave it out."?~~ **Answered:** he also speaks four lines while Wick lights the mountain lamp (CHAPTERS.md, part 4).
 4. **Was Marrow's son dead or lost when the moths carried him home?** If dead, some moths still carry the dead even though every bell is tied.
 
-9. **Is Saltwhisker Mount Lamp the harbour lamp?** BIBLE.md says Flicker blew out "the harbour lamp" as a child, and that he carries the guilt of it. The finale now happens at the mountain lamp. Are they the same lamp?
+9. ~~Is Saltwhisker Mount Lamp the harbour lamp?~~ **Answered by the author: yes, the same lamp.** The lamp Flicker blew out as a child is the one at the top of the mountain. Never said in the game in Act 1. The lantern in town that the player lights before the sail is a different one, so do not call it "the harbour lamp".
 
 Choices about what is already built:
 
