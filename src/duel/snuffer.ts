@@ -59,7 +59,7 @@ export class Keeper extends Body {
   pop(d: Duel) { const damage = Math.round(this.scorch + WICK.mark.worth * this.wax); this.marked = this.wax = this.scorch = 0; this.joltL -= 0.4; d.emit({ type: 'pop', at: { x: this.x, y: 1.25, z: this.z }, damage }); this.harm(d, damage); }
   private enter(s: Keeper['state'], t: Track[], from = this.pose, ease = 1) { set(this.from, from); this.state = s; this.f = 0; this.track = t; this.lag = 0; this.ease = ease; this.over = 0; }
 
-  /** He does not turn to follow anybody. */ fixed = false; /** Where the story puts him this tick. */ slideX = 0; slideZ = 0; /** How far off the ground it holds him. */ high = 0;
+  /** He does not turn to follow anybody. */ fixed = false; /** Where the story puts him this tick. */ slideX = 0; slideZ = 0; slideYaw = 0; /** It has him really walking. */ strides = false; /** How far off the ground it holds him. */ high = 0;
   play(t: Track[], ease = 10) { this.final = this.cold = false; this.left = this.greed = this.marked = this.burn = this.chill = this.stop = 0; this.leave = this.hung = -1; this.catchK = 0; this.enter('scene', t, this.pose, ease); }
   resume(d: Duel) { if (this.state === 'scene') { this.rest(d); this.wait = 24; } }
 
@@ -99,7 +99,7 @@ export class Keeper extends Body {
       if (a.name === 'Low Sweep' && this.f > 24 * this.slow && this.f < 50 * this.slow && this.f % 3 === 0) { onBlade(A, this, this.pose, 1.78); d.emit({ type: 'scrape', at: { x: A.x, y: 0.03, z: A.z }, hard: this.f > 35 * this.slow }); }
       if (this.f >= a.total) this.rest(d);
     } else if (this.state === 'reel') { this.vx = this.vz = 0; if (this.f <= 8) { mx = -Math.sin(this.yaw) * 0.045; mz = -Math.cos(this.yaw) * 0.045; } if (this.f >= REEL.total + this.linger) this.rest(d); }
-    else if (this.state === 'scene') { mx = this.slideX; mz = this.slideZ; this.slideX = this.slideZ = 0; this.vx = this.vz = 0; if (!this.fixed) this.yaw = approachAngle(this.yaw, to, 0.12); }
+    else if (this.state === 'scene') { mx = this.slideX; mz = this.slideZ; this.slideX = this.slideZ = 0; this.vx = this.vz = 0; if (!this.fixed) this.yaw = approachAngle(this.yaw, to, 0.12); this.yaw += this.slideYaw; this.slideYaw = 0; }
     else { if (this.state === 'held' && this.f >= this.heldFor) this.thaw(d, false); this.vx = this.vz = 0; } if (this.state === 'scene' && this.high > 0) this.y = this.high; else if (this.state !== 'attack') this.y = Math.max(0, this.y - 0.2);
     // Gale Tail drags him back, away from you, and he leans into it.
     const s = d.storm; if (s && this.standing && this.y < 0.05) { const dx = s.x - this.x, dz = s.z - this.z, h = Math.hypot(dx, dz); if (h > 0.2 && h < EFFECT.gale.radius) { mx += (dx / h) * EFFECT.gale.pull; mz += (dz / h) * EFFECT.gale.pull; } }
@@ -109,7 +109,7 @@ export class Keeper extends Body {
       const feint = this.mood === 'feint'; if (feint) sample(tmp, FEINT.keys, this.moodF, STAND); else set(tmp, QUIET[this.mood]); const b = Math.sin(d.t * 0.03); tmp.py += b * 0.012; tmp.ly += b * 0.02; if (!feint) tmp.hy = clamp(angleDelta(this.yaw, to) - tmp.twist * 0.8, -0.9, 0.9); const st = Math.sin(this.feet.phase * Math.PI * 2) * clamp(sp, 0, 1); tmp.tip += st * 0.06; if (this.mood !== 'drag') tmp.gy += Math.max(0, st) * 0.1; tmp.py += Math.abs(st) * 0.03;
       mix(this.pose, this.pose, tmp, feint ? 0.4 : 0.1); if (sp > 0.25) this.feet.walk(this, gx, gz, sp); else this.feet.pose(this, STAND);
       if (this.mood === 'drag' && this.moodF > 14 && this.moodF % 9 === 0) { onBlade(A, this, this.pose, 1.78); if (A.y < 0.3) d.emit({ type: 'scrape', at: { x: A.x, y: 0.03, z: A.z }, hard: false }); }
-    } else { this.posed(this.pose, Math.max(0, this.state === 'reel' && this.f > 50 ? Math.max(50, this.f - this.linger - this.lag) : this.f - this.lag)); this.stall(); this.feet.pose(this, this.pose); }
+    } else { this.posed(this.pose, Math.max(0, this.state === 'reel' && this.f > 50 ? Math.max(50, this.f - this.linger - this.lag) : this.f - this.lag)); this.stall(); if (this.strides && sp > 0.25) this.feet.walk(this, gx, gz, sp); else this.feet.pose(this, this.pose); }
     if (this.feet.landed) d.emit({ type: 'step', who: 'keeper', run: this.state !== 'stalk' });
     if (this.state === 'attack') this.swing(d);
   }

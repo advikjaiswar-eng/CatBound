@@ -65,6 +65,9 @@ export class Fx {
       // The same blow, going on into the floor a moment after it met him: dust and stone, but one bright shape is enough.
       case 'floor': { const l = FLOOR[e.attack] ?? MEET.floor; this.floorT = this.duel.t; this.cue(this.duel.t - this.met < 12 ? l.filter((c) => c.stage !== 'contact') : l, this.stage(1, { ...e.at, y: 0.05 })); return; }
       case 'ring': this.rings.ring(this.duel.t, V(e.at.x, 0.03, e.at.z), V(0, 1, 0), 9.5, WAVE, 'wave', 'leaf'); return;
+      // Off the stone and past the camera, which is low down beside it.
+      case 'shower': for (let i = 0; i < 7; i++) this.sparks.spark(this.duel.t + rnd(3), V(e.at.x, 0.06, e.at.z), V(rnd(4.6, 0.8), rnd(3.6, 0.8), rnd(-1.5, -7.5)), rnd(40, 22), rnd(0.016, 0.007), 0.035, 'gold'); return;
+      case 'clang': this.cue(MEET.floor, this.stage(1, e.at)); this.cue(SCRAPE.hard, this.stage(1, e.at)); return;
       case 'crater': this.cue(CRATER, { ...this.stage(1, { ...e.at, y: 0.05 }), dir: V(0, 1, 0) }); return;
       case 'end': {
         const t = this.duel.t, a = e.at; if (LAST[e.what]) this.cue(LAST[e.what]!, { ...this.stage(0, { ...a, y: e.what === 'fell' ? 1.2 : e.what === 'gone' ? 0.8 : Math.max(a.y, 0.05) }), dir: V(0, 1, 0), big: 1 });

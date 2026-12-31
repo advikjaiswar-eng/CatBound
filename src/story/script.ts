@@ -552,7 +552,7 @@ export const JOBS: Record<RegionId, Record<'blaze' | 'ember', Job>> = {
       ask: [['moss', 'There are stones out there that glow, but only in the dark. Our boats steered by them. The sand has covered three.']], wait: [['moss', 'West shore, middle, and east of the wreck. The tide does not care that you are helping.']], done: [{ show: { cam: [-30, 4, -6, -14, 0.5, 44, 0.4, 0, 0.5, 44], secs: 3 } }, ['moss', 'Somebody will use that. Not me. I get seasick.']] },
   },
   harbour: {
-    blaze: { npc: 'dov', goal: 'Bring oil for the harbour lamps', spots: ['b-crate1', 'b-crate2', 'b-crate3'], petals: 40,
+    blaze: { npc: 'dov', goal: 'Bring oil for the quay lamps', spots: ['b-crate1', 'b-crate2', 'b-crate3'], petals: 40,
       ask: [['dov', 'If the lamps stay lit all night, nobody will ask me for another vote. I need oil. Three crates: the Ropewalk, the Salt Pans, and one the carter dropped to the east.']], wait: [['dov', 'Three crates. Keep them away from Marrow until he\'s calmer.']], done: [['dov', 'Every lamp on the quay. You can see right to the bottom of the harbour. I rather wish I couldn\'t.']] },
     ember: { npc: 'moss', goal: 'Find the torn sail silk', spots: ['b-silk1', 'b-silk2', 'b-silk3'], petals: 40,
       ask: [['moss', 'They left in a hurry, and pieces of the sail tore off. It is not cloth. It is given, when somebody dies. One does not leave it lying about.']], wait: [['moss', 'Pale green. The wind took it west, and east along the shore, and up by the ropes.']], done: [{ show: { shot: 'close', on: 'moss', also: { moss: 'down' }, secs: 2.4 } }, ['moss', 'Ashwing. Lull. Little Bee.', { shot: 'close', do: 'bow' }], ['moss', 'Thank you. That is them home.']] },

@@ -17,19 +17,22 @@ const WIND: Record<Name, Noise[]> = {
 
 /** Every sound is one of the game's own recordings. A sharp parry is three at once: the edge, the weight, and the ring after. */
 export class Sound {
-  private ctx: AudioContext | null = null; private r: Recordings | null = null; dirge: Dirge | null = null; battle: Battle | null = null; private master!: GainNode; private band!: GainNode; volume = 0.8; private song = 0.8; private scraped = -99;
+  private ctx: AudioContext | null = null; private r: Recordings | null = null; dirge: Dirge | null = null; battle: Battle | null = null; private master!: GainNode; private band!: GainNode; volume = 0.8; private song = 0.8; private scraped = -99; /** The sea, a long way down. Only at the summit, and only until the fight. */ private surf: GainNode | null = null; private tide: HTMLAudioElement | null = null; private deep = 0; seaUrl = '';
   constructor(private readonly duel: Duel) {}
   /** Browsers only allow sound after a press. */
   wake() {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
-    try { const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), comp = c.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.master.gain.value = this.volume * 1.7; this.master.connect(comp).connect(c.destination); this.r = new Recordings(c, this.master); this.band = c.createGain(); this.band.gain.value = this.song * 1.25; this.band.connect(this.master); this.dirge = new Dirge(c, this.band); this.battle = new Battle(c, this.band); } catch { this.ctx = null; }
+    try { const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), comp = c.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.master.gain.value = this.volume * 1.7; this.master.connect(comp).connect(c.destination); this.r = new Recordings(c, this.master); this.band = c.createGain(); this.band.gain.value = this.song * 1.25; this.band.connect(this.master); this.dirge = new Dirge(c, this.band); this.battle = new Battle(c, this.band); this.flood(); } catch { this.ctx = null; }
   }
   level(v: number) { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v * 1.7, this.ctx.currentTime, 0.02); }
   /** The music, against everything else. */
   music(v: number) { this.song = v; if (this.ctx) this.band.gain.setTargetAtTime(v * 1.25, this.ctx.currentTime, 0.02); }
   /** After every frame of the fight. */ tick() { this.battle?.tick(this.duel); }
-  close() { void this.ctx?.close(); this.ctx = null; }
-  sleep(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
+  private flood() { if (!this.seaUrl || !this.ctx) return; const a = (this.tide = new Audio(this.seaUrl)); a.loop = true; this.surf = this.ctx.createGain(); this.surf.gain.value = this.deep; this.ctx.createMediaElementSource(a).connect(this.surf).connect(this.master); if (this.deep > 0) void a.play().catch(() => {}); }
+  /** How loud it is, and the seconds it takes to get there. At nothing it stops. */
+  private sea(v: number, secs: number) { this.deep = v; if (!this.surf || !this.ctx) return; this.surf.gain.setTargetAtTime(v, this.ctx.currentTime, secs / 3); if (v > 0) void this.tide!.play().catch(() => {}); else { const a = this.tide!; setTimeout(() => { if (this.deep <= 0) a.pause(); }, secs * 1500); } }
+  close() { this.tide?.pause(); void this.ctx?.close(); this.ctx = null; }
+  sleep(on: boolean) { if (this.tide && this.deep > 0) { if (on) this.tide.pause(); else void this.tide.play().catch(() => {}); } if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
   listen(p: V3, f: V3) { this.r?.listen(p, f); }
   /** Milliseconds between asking for a sound and it leaving the machine, as far as the browser knows. */
   get late() { return this.ctx ? Math.round((this.ctx.baseLatency + (this.ctx.outputLatency || 0)) * 1000) : null; }
@@ -67,6 +70,7 @@ export class Sound {
   }
 
   handle(e: DuelEvent) {
+    if (e.type === 'summit' || e.type === 'wake' && this.duel.summit) this.sea(0.5, 1.5); else if (e.type === 'name' && e.n < 0) this.sea(0, 1.4); else if (e.type === 'entered') this.sea(0, 0.5);
     const r = this.r; if (!r) return; const k = this.duel.keeper, foe = { x: k.x, y: 1.3, z: k.z }, near = { at: foe, size: 6 } as const;
     switch (e.type) {
       case 'swing': {
@@ -141,10 +145,14 @@ export class Sound {
       case 'puff': r.play('gust', { rank: 'hit', gain: 0.3 + e.n * 0.02, rate: 2.3 - e.n * 0.05 }); r.play('lint', { rank: 'hit', gain: 0.5, rate: 0.7, in: 0.03 }); if (e.n % 2 === 0) r.play('drum', { rank: 'hit', gain: 0.35 + e.n * 0.05, rate: 0.55 }); return;
       case 'whirl': r.play('swing', { rank: 'danger', gain: 0.8, rate: 0.6, ...near, size: 8 }); r.play('ring', { rank: 'danger', gain: 0.2, rate: 0.55, take: 1, wet: 0.8, ...near }); return;
       case 'crater': r.play('boom', { rank: 'danger', gain: 1.2, rate: 0.6, at: e.at, size: 12 }); r.play('stones', { rank: 'hit', gain: 0.9, rate: 0.7, in: 0.05, at: e.at, size: 9 }); r.play('ring', { rank: 'danger', gain: 0.7, rate: 0.35, take: 1, wet: 0.9, in: 0.03, at: e.at, size: 12 }); return;
-      case 'entered': return;
+      case 'entered': case 'summit': case 'shower': return;
+      // Every flame at once, and then nothing at all. After that, one small breath for each letter.
+      case 'name': if (e.n < 0) { r.play('fire', { rank: 'danger', gain: 1, rate: 0.55 }); r.play('gust', { rank: 'hit', gain: 0.8, rate: 0.5, in: 0.05 }); r.play('fire', { rank: 'hit', gain: 0.5, rate: 0.8, in: 0.45 }); for (const [i, q] of [0.5, 0.75, 1].entries()) r.play('chime', { rank: 'voice', gain: 0.22, rate: q, take: i, in: 0.35 + i * 0.28 }); return; }
+        r.play('gust', { rank: 'hit', gain: 0.35, rate: 2.3 - e.n * 0.09 }); r.play('lint', { rank: 'hit', gain: 0.6, rate: 0.7, in: 0.02 }); r.play('drum', { rank: 'hit', gain: 0.25 + e.n * 0.06, rate: 0.55 }); return;
+      case 'clang': r.play('clang', { rank: 'danger', gain: 1.3, rate: 0.62, at: e.at, size: 12 }); r.play('steel', { rank: 'danger', gain: 0.8, rate: 0.6 }); r.play('boom', { rank: 'danger', gain: 0.7, rate: 0.8 }); r.play('ring', { rank: 'danger', gain: 0.7, rate: 0.5, take: 1, wet: 0.9, in: 0.01, at: e.at, size: 12 }); return;
       case 'end': this.last(e.what, e.n, e.at); if (e.what === 'over' && this.duel.ending?.skipped) this.dirge?.hush(0.8); else this.dirge?.handle(e.what, e.n); return;
       case 'pin': r.purr(false); r.play('thud', { rank: 'hit', gain: 1.3, rate: 0.7 }); r.play('land', { rank: 'hit', gain: 1, rate: 0.7, in: 0.12 }); r.play('yowl', { rank: 'voice', gain: 0.35, rate: 1.1, in: 0.04 }); return;
-      case 'knock': r.play('thud', { rank: 'danger', gain: 0.9, rate: 1.25, at: e.at, size: 9 }); r.play('ring', { rank: 'danger', gain: 0.35, rate: 0.7, take: 1, wet: 0.9, at: e.at, size: 9 }); return;
+      case 'knock': if (e.ring !== undefined) { r.play('fire', { rank: 'hit', gain: 0.45, rate: 1.5, in: 0.06 }); r.play('chime', { rank: 'voice', gain: 0.2, rate: [0.5, 0.67, 0.75][e.ring]!, take: 1, in: 0.05 }); } r.play('thud', { rank: 'danger', gain: 0.9, rate: 1.25, at: e.at, size: e.ring === undefined ? 9 : 16 }); r.play('ring', { rank: 'danger', gain: 0.35, rate: 0.7, take: 1, wet: 0.9, at: e.at, size: 9 }); return;
       case 'save': r.play('gust', { rank: 'danger', gain: 0.9, rate: 1.5 }); r.play('chime', { rank: 'danger', gain: 0.5, rate: 1.4, take: 1 }); r.play('heave', { rank: 'danger', gain: 1, rate: 0.9, in: 0.05, ...near }); return;
       case 'kindle': r.play('fire', { rank: 'hit', gain: 0.6, rate: 1.5 }); return;
       case 'lantern': r.play('fire', { rank: 'danger', gain: 1.1, rate: 0.6 }); r.play('boom', { rank: 'danger', gain: 0.6, rate: 0.8 }); for (const [i, n] of [0.75, 1, 1.5].entries()) r.play('chime', { rank: 'voice', gain: 0.4, rate: n, take: i, in: 0.35 + i * 0.3 }); return;

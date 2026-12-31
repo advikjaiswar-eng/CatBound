@@ -11,6 +11,7 @@ import { EFFECT, MANA, POWER_IDS, POWERS, TRICK_IDS, TRICKS, VEIL, type Trick } 
 import { Keeper } from './snuffer';
 import { Ending, type Moment } from './ending';
 import { Entrance } from './entrance';
+import { Summit, Woken, type Opening } from './summit';
 import { Tale } from './tale';
 import { DASH, DEAD, dodgeTrack, DRINK, HURT, JUMP, slipTrack, WICK, type Bolt, type Hit, type Kind, type Swing } from './wick';
 
@@ -40,9 +41,10 @@ export type DuelEvent =
   | { type: 'singe'; by: SpellId | 'burn' | 'storm'; at: V3; damage: number } | { type: 'zap'; from: V3; to: V3 } | { type: 'fire' } | { type: 'held'; why: Held; frames: number } | { type: 'free'; why: Held; shattered: boolean; at: V3 }
   | { type: 'trick'; trick: Trick; at: V3 } | { type: 'decoy'; at: V3; yaw: number }
   /** The first meeting. */
-  | { type: 'say'; who: 'him' | 'moth'; text: string } | { type: 'pin' } | { type: 'knock'; at: V3 } | { type: 'save' } | { type: 'kindle'; at: V3 } | { type: 'lantern' } | { type: 'wake' }
+  | { type: 'say'; who: 'him' | 'moth'; text: string } | { type: 'pin' } | { type: 'knock'; at: V3; /** Which third of the candles it lights. Only at the summit. */ ring?: number } | { type: 'save' } | { type: 'kindle'; at: V3 } | { type: 'lantern' } | { type: 'wake' }
   /** The entrance: all is quiet, two candles go out, the pole goes round, and it is over. */
   | { type: 'hush' } | { type: 'puff'; n: number } | { type: 'whirl' } | { type: 'crater'; at: V3 } | { type: 'entered'; skipped: boolean }
+  /** The summit: he is up there, a letter of his name (or all of it, at -1), and iron on stone. */ | { type: 'summit' } | { type: 'name'; n: number } | { type: 'clang'; at: V3 } | { type: 'shower'; at: V3 }
   /** How he dies, one moment at a time. */ | { type: 'end'; what: Moment; n: number; at: V3 };
 
 const A = v3(), B = v3(), tmp: Pose = { ...REST };
@@ -308,14 +310,14 @@ export class Duel {
   t = 0; readonly wick = new Wick(); readonly keeper = new Keeper(); readonly events: DuelEvent[] = []; readonly touch = v3(); rng: Rng;
   /** How many frames a blow waits for a parry from a player whose screen runs behind. 0 for everybody else. */ grace = 0;
   lastHit = -999; slipped = -999; /** Frames since somebody lost, or -1. */ ended = -1; result: 'dead' | 'won' | null = null; began = 0;
-  /** Set to play the first meeting instead of the plain fight. */ story = false; tale: Tale | null = null; entrance: Entrance | null = null;
+  /** Set to play the first meeting instead of the plain fight. */ story = false; tale: Tale | null = null; entrance: Opening | null = null; /** On the mountain, in the story: his other entrance, and the coat after every loss. The fight between them is the same. */ summit = false;
   /** Set to play how he dies when he loses. Never in the first meeting: he gets up from that one. */ finale = false; ending: Ending | null = null;
   constructor(seed = 1) { this.rng = new Rng(seed); this.begin(); }
   emit(e: DuelEvent) { this.events.push(e); }
   /** Nothing left in the air. */ clear() { this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; }
   /** The entrance is over: on with whichever fight it was. */ entered() { this.entrance = null; this.began = this.t; if (this.story) this.tale = new Tale(this, false); else this.keeper.resume(this); }
   /** `film`: with the entrance in front of it. */
-  begin(film = false) { const woken = this.result === 'dead' && !film; this.tale = this.entrance = this.ending = null; this.keeper.fixed = false; this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); if (film) this.entrance = new Entrance(this); else if (this.story) this.tale = new Tale(this, woken); }
+  begin(film = false) { const woken = this.result === 'dead' && !film; this.tale = this.entrance = this.ending = null; this.keeper.fixed = false; this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); if (film) this.entrance = this.summit ? new Summit(this) : new Entrance(this); else if (this.summit && woken) this.entrance = new Woken(this); else if (this.story) this.tale = new Tale(this, woken); }
   over(r: 'dead' | 'won') { if (this.result) return; this.result = r; this.ended = 0; this.emit({ type: r }); if (r === 'won' && this.finale && !this.tale) this.ending = new Ending(this); }
   tick(c: Cmd) { this.t++; if (this.ended >= 0) this.ended++; if (this.entrance) c = this.entrance.tick(this, c); else if (this.ending) c = this.ending.tick(this, c); else if (this.tale) c = this.tale.tick(this, c); this.wick.tick(this, c); if (this.decoy && this.t - this.decoy.t > TRICKS.veil.time) this.decoy = null; this.keeper.tick(this); this.wave(); this.fly(); this.sky(); }
   /** Frames since a blow that this press was meant for, or a big number. */

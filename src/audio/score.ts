@@ -24,7 +24,7 @@ export interface Mood {
   /** People are speaking. */ talk: boolean; /** Nobody is playing: the pause screen. */ still: boolean; /** Close to falling over. */ faint: boolean; /** 0 where a place is better without music. */ room: number;
 }
 const LOOPS = new Set<Piece>(['menu', 'rest', 'tender', 'sorrow', 'unease', 'wonder', 'boss']);
-const url = (n: string) => new URL(`sound/${n}.mp3`, document.baseURI).href;
+/** Where a piece of music or a long recording is. */ export const recording = (n: string) => new URL(`sound/${n}.mp3`, document.baseURI).href;
 
 /** Plays the score: layers of the same bars for each region, single pieces for scenes, and short phrases for moments. */
 export class Score {
@@ -43,7 +43,7 @@ export class Score {
   /** Fetch once. A missing file means silence, never an error in the player's face. */
   load(n: string): Promise<AudioBuffer | null> {
     let p = this.cache.get(n);
-    if (!p) { p = fetch(url(n)).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => { if (this.cache.has(n)) this.got.set(n, b); return b; }).catch((e: unknown) => { console.warn(`No music: ${n}`, e); return null; }); this.cache.set(n, p); }
+    if (!p) { p = fetch(recording(n)).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => { if (this.cache.has(n)) this.got.set(n, b); return b; }).catch((e: unknown) => { console.warn(`No music: ${n}`, e); return null; }); this.cache.set(n, p); }
     return p;
   }
   /** Decoded sound is large, so only the region being played stays in memory. */

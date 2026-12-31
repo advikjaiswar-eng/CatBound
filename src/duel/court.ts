@@ -93,7 +93,32 @@ function puffs() {
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 
-function sky(uP: { value: THREE.Texture }) {
+/** What can be seen of the world from up there: a few low islands, and on the nearest of them the lamps of the harbour. */
+function isles(uP: { value: THREE.Texture }) {
+  const all: THREE.BufferGeometry[] = [], R = 205, FOOT = -13.4, D = Math.PI / 180, lamps: number[] = [], rng = new Rng(8);
+  for (const [at, wide, high, seed] of [[176, 30, 9.5, 11], [222, 13, 5, 23], [262, 17, 8.5, 37], [306, 9, 3.6, 41], [118, 15, 7, 53], [82, 8, 3.2, 61], [338, 5, 2.2, 67]] as const) {
+    const n = 48, pos: number[] = [], idx: number[] = [], run: number[] = [], rows = 6; for (let i = 0; i <= n; i++) { const t = i / n, a = (at + (t - 0.5) * wide) * D, top = high * Math.sin(Math.PI * t) ** 0.75 * (0.5 + 0.75 * valueNoise(t * wide * 0.32, seed)) + (valueNoise(t * wide * 1.4, seed + 5) - 0.5) * 0.7 * Math.sin(Math.PI * t); for (let j = 0; j < rows; j++) { const k = j / (rows - 1), r = R + k * 16 + (valueNoise(t * wide * 0.9 + j * 3, seed + 9) - 0.5) * 7 * k; pos.push(Math.sin(a) * r, FOOT + Math.max(0, top) * k ** 0.8, Math.cos(a) * r); run.push(t * wide * 3.4); } }
+    for (let i = 0; i < n; i++) for (let j = 0; j < rows - 1; j++) { const a = i * rows + j, b = a + rows; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('run', new THREE.Float32BufferAttribute(run, 1)); g.setIndex(idx); g.computeVertexNormals(); all.push(g);
+  }
+  for (let i = 0; i < 26; i++) { const a = (176 + (rng.next() - 0.5) * 9) * D, r = R - 3; lamps.push(Math.sin(a) * r, FOOT + 0.35 + rng.next() ** 2 * 2.4, Math.cos(a) * r); }
+  const m = new THREE.Mesh(mergeGeometries(all)!, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...air, uP },
+    vertexShader: 'attribute float run; varying float vR; varying vec3 vN, vP, vAir; void main() { vR = run; vN = normal; vP = position; vAir = position - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `${AIR_GLSL} uniform sampler2D uP; varying float vR; varying vec3 vN, vP;
+      void main() { vec3 n = normalize(vN); if (dot(n.xz, vP.xz) > 0.0) n = -n; float s = texture2D(uP, vec2(vR * 0.021, vP.y * 0.05)).r; vec3 c = vec3(0.016, 0.024, 0.040) * (0.6 + 0.8 * s) + vec3(0.075, 0.030, 0.020) * smoothstep(0.1, 0.7, dot(n, normalize(vec3(uRay.x, 0.25, uRay.z))) + (s - 0.5)) + vec3(0.020, 0.032, 0.046) * smoothstep(0.0, 0.8, dot(n, uMoon) + (s - 0.5));
+        gl_FragColor = vec4(mix(c, mist(vAir), 0.50 + 0.38 * smoothstep(3.0, 0.0, vP.y + 13.4)), 1.0); }` })); m.name = 'cliffs';
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); const p = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...air }, vertexShader: 'void main() { gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); gl_PointSize = 3.5; }', fragmentShader: 'uniform vec3 uGold; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uGold * 2.2, smoothstep(1.0, 0.2, r)); }' })); p.renderOrder = 4; m.add(p); return m;
+}
+
+/** The sea from a mountain top, worked out for each ray that goes down: no waves to draw, only their light. */
+const SEA = `{ vec3 hz = skyAt(normalize(vec3(d.x, 0.02, d.z)), 0.5) * 0.92; float t = min((cameraPosition.y + 62.0) / max(-d.y, 0.002), 9000.0); vec2 q = cameraPosition.xz + d.xz * t; float w = uWind.z;
+          vec2 n1 = texture2D(uP, q * 0.0052 + w * 0.0011).rg - 0.5, n2 = texture2D(uP, q.yx * 0.017 - w * 0.0029).gr - 0.5, n3 = texture2D(uP, q * 0.049 + w * 0.0053).rg - 0.5; float near = exp(-t / 1500.0);
+          vec3 n = normalize(vec3((n1 * 0.30 + n2 * 0.34 + n3 * 0.30 * near) * 0.8, 1.0).xzy), r = reflect(d, n); r.y = abs(r.y) + 0.015; float fr = 0.05 + 0.80 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 4.0);
+          vec3 c1 = mix(vec3(0.008, 0.024, 0.040), skyAt(normalize(r), 0.22) * 0.95, fr); float swell = texture2D(uP, q * vec2(0.0016, 0.0031) + 0.2).b; c1 *= 0.72 + 0.56 * swell;
+          float path = pow(max(dot(normalize(d.xz), normalize(uSun.xz)), 0.0), 260.0), spark = smoothstep(0.56, 0.74, texture2D(uP, vec2(az * 46.0, d.y * 70.0 + w * 0.02)).g * 0.6 + texture2D(uP, q * 0.021 + w * 0.004).r * 0.45); c1 += vec3(1.5, 0.52, 0.125) * path * (0.10 + 1.15 * spark);
+          c1 += vec3(0.045, 0.060, 0.072) * smoothstep(0.66, 0.80, texture2D(uP, q * 0.0105 + n2 * 0.05).b) * near; vec3 sea = mix(c1, hz, 1.0 - exp(-t * t / 9.0e6)); c = mix(sea, c, smoothstep(-0.003, 0.004, d.y)); }`;
+
+function sky(uP: { value: THREE.Texture }, high = false) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(100, 40, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...air, uP },
     vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `${SKY_GLSL} uniform sampler2D uP; varying vec3 vD;
@@ -106,14 +131,14 @@ function sky(uP: { value: THREE.Texture }) {
         float r = acos(clamp(dot(d, uSun), -1.0, 1.0)), disc = smoothstep(0.0275, 0.0235, r); c = mix(c, mix(vec3(10.0, 3.1, 0.62), vec3(13.0, 5.6, 1.5), smoothstep(0.024, 0.0, r)), disc * (1.0 - dens * 0.45)); c += vec3(2.2, 0.66, 0.14) * exp(-r * 30.0) * 0.7;
         vec3 e = normalize(uMoon + vec3(0.011, 0.006, 0.0)); float mo = smoothstep(0.0225, 0.0205, acos(clamp(dot(d, uMoon), -1.0, 1.0))) * smoothstep(0.0195, 0.0225, acos(clamp(dot(d, e), -1.0, 1.0))); c = mix(c, vec3(1.3, 1.5, 1.6), mo * (1.0 - dens));
         // Under the horizon there is only mist and a line of light on the sea.
-        if (d.y < 0.012) { vec3 g = normalize(vec3(d.x, 0.03, d.z)); vec3 sea = skyAt(g, 0.5) * 0.92; float gl = pow(max(dot(normalize(d.xz), normalize(uSun.xz)), 0.0), 900.0) * smoothstep(-0.07, 0.0, d.y); sea += vec3(1.6, 0.58, 0.14) * gl * (0.45 + 0.9 * step(0.5, texture2D(uP, vec2(az * 30.0, d.y * 90.0 + uWind.z * 0.02)).g)); c = mix(sea, c, smoothstep(-0.006, 0.012, d.y)); }
+        if (d.y < 0.012) ${high ? SEA : `{ vec3 g = normalize(vec3(d.x, 0.03, d.z)); vec3 sea = skyAt(g, 0.5) * 0.92; float gl = pow(max(dot(normalize(d.xz), normalize(uSun.xz)), 0.0), 900.0) * smoothstep(-0.07, 0.0, d.y); sea += vec3(1.6, 0.58, 0.14) * gl * (0.45 + 0.9 * step(0.5, texture2D(uP, vec2(az * 30.0, d.y * 90.0 + uWind.z * 0.02)).g)); c = mix(sea, c, smoothstep(-0.006, 0.012, d.y)); }`}
         gl_FragColor = vec4(c, 1.0); }` })); m.frustumCulled = false; m.renderOrder = 3; m.name = 'sky'; return m;
 }
 
 /** Sheets of mist drifting between the court and the cliffs. */
-function drift(uP: { value: THREE.Texture }) {
+function drift(uP: { value: THREE.Texture }, high = false) {
   const one = (r: number, lo: number, hi: number, dens: number, seed: number) => { const g = new THREE.CylinderGeometry(r, r, hi - lo, 40, 1, true).translate(0, (hi + lo) / 2, 0), n = g.getAttribute('position').count, k = new Float32Array(n * 2); for (let i = 0; i < n; i++) k.set([dens, seed], i * 2); g.setAttribute('k', new THREE.BufferAttribute(k, 2)); return g; };
-  const m = new THREE.Mesh(mergeGeometries([one(112, -26, 9, 0.5, 0.61), one(60, -20, 5.5, 0.62, 0.37), one(31, -12, 2.4, 0.5, 0.1)])!, new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { ...air, uP },
+  const m = new THREE.Mesh(mergeGeometries(high ? [one(118, -20, -1.5, 0.34, 0.61), one(33, -14, -0.6, 0.4, 0.1)] : [one(112, -26, 9, 0.5, 0.61), one(60, -20, 5.5, 0.62, 0.37), one(31, -12, 2.4, 0.5, 0.1)])!, new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { ...air, uP },
     vertexShader: 'attribute vec2 k; varying vec2 vK, vUv; varying vec3 vAir; void main() { vK = k; vUv = uv; vAir = position - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: `${AIR_GLSL} uniform sampler2D uP; varying vec2 vK, vUv; void main() { float s = uWind.z * 0.004 + vK.y; float a = texture2D(uP, vec2(vUv.x * 5.0 - s, vUv.y * 0.8 + vK.y)).r * 0.6 + texture2D(uP, vec2(vUv.x * 11.0 - s * 1.8, vUv.y * 1.7)).g * 0.4; a = smoothstep(0.30, 0.78, a + 0.22 - vUv.y * 0.34) * smoothstep(1.0, 0.55, vUv.y) * smoothstep(0.0, 0.2, vUv.y) * vK.x; gl_FragColor = vec4(mist(vAir) * 1.05, a); }` })); m.frustumCulled = false; m.renderOrder = 5; m.name = 'mist'; return m;
 }
@@ -159,7 +184,7 @@ function lantern() {
 
 export type Court = ReturnType<typeof court>;
 /** THE COURT OF THE FIRST LANTERN, in the last minute of the day. */
-export function court(scene: THREE.Scene, r: THREE.WebGLRenderer, o: { floor: number; aniso: number; quick: boolean }) {
+export function court(scene: THREE.Scene, r: THREE.WebGLRenderer, o: { floor: number; aniso: number; quick: boolean; /** On top of the mountain: no cliffs round it, only the sea a long way down. */ high?: boolean }) {
   scene.background = null; scene.fog = null; const uP = { value: puffs() }, rng = new Rng(19), candles = new Candles(scene), stones: THREE.BufferGeometry[] = [];
   const sun = new THREE.DirectionalLight(0xff9a5c, 3.7), hemi = new THREE.HemisphereLight(0x6f8fc4, 0x2a2733, 1.0); sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.018; scene.add(sun, sun.target, hemi);
 
@@ -196,7 +221,7 @@ export function court(scene: THREE.Scene, r: THREE.WebGLRenderer, o: { floor: nu
 
   // Work out the shade of the stonework, then paint the floor, then look round once for the reflections.
   scene.updateMatrixWorld(true); stillShade(r, [ruin, kerbM, waxM], [lamp], o.quick); air.uAround.value = new THREE.WebGLCubeRenderTarget(8, { type: THREE.HalfFloatType }).texture; const pave = floor(r, o.floor, o.aniso, candles.strip); scene.add(pave.mesh);
-  const veil = drift(uP); scene.add(cliffs(uP), sky(uP), veil); const flakes = ash(420); scene.add(flakes);
+  const veil = drift(uP, !!o.high); scene.add(o.high ? isles(uP) : cliffs(uP), sky(uP, !!o.high), veil); const flakes = ash(420); scene.add(flakes);
   const around = () => { const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cam = new THREE.CubeCamera(0.2, 260, rt), hide = scene.children.filter((c) => c.userData.moves || c === flakes); hide.forEach((c) => (c.visible = false)); cam.position.set(0, 1.4, 0); const s = r.shadowMap.enabled; cam.update(r, scene); r.shadowMap.enabled = s; hide.forEach((c) => (c.visible = true)); air.uAround.value = rt.texture; };
 
   const COLD = new THREE.Color(0x688fbe), WARM = new THREE.Color(0xc48a4c), LOWC = new THREE.Color(0x2a2733), LOWW = new THREE.Color(0x4a3626), right = new THREE.Vector3(0, 1, 0).cross(RAY).normalize(), up = RAY.clone().cross(right), at = new THREE.Vector3(); let warm = 0;

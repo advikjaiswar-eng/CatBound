@@ -47,6 +47,7 @@ export class Candles {
   private off(i: number, yaw: number) { return Math.abs(angleDelta(candleAt(i).a, yaw)); }
   /** Lights one where the player is already looking, but not straight behind the man. */
   light(yaw: number) { let best = -1, b = 9; for (let i = 0; i < CANDLES; i++) { if (this.lit[i]) continue; const o = this.off(i, yaw), k = o < 0.2 ? 0.9 - o : o; if (k < b) { b = k; best = i; } } if (best >= 0) { this.lit[best] = true; this.born[best] = 0; this.out[best] = 99; } return best; }
+  /** Every third one, all the way round: three knocks fill the ring. */ third(n: number) { for (let i = n; i < CANDLES; i += 3) if (!this.lit[i]) { this.lit[i] = true; this.born[i] = 0; this.out[i] = 99; } }
   /** Blows out the nearest ones in view. */
   snuff(n: number, yaw: number) { for (let j = 0; j < n; j++) { let best = -1, b = 9; for (let i = 0; i < CANDLES; i++) if (this.lit[i] && this.off(i, yaw) < b) { b = this.off(i, yaw); best = i; } if (best < 0) return; this.lit[best] = false; this.out[best] = 0; } }
   /** Before the picture is drawn. */

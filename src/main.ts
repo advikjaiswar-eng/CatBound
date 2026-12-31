@@ -39,7 +39,7 @@ import { measure, VIEW } from './core/view';
 import { Thumbs } from './ui/thumbs';
 import { Arrival } from './story/arrival';
 import { RESTS } from './story/rests';
-import { sceneMusic, type Mood } from './audio/score';
+import { recording, sceneMusic, type Mood } from './audio/score';
 import { idleIntent } from './player/player';
 import { distXZ } from './core/math';
 import { initPhysics } from './world/physics';
@@ -177,17 +177,17 @@ async function boot() {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** The Snuffer. The combat test's own fight, laid over this page while everything here stands still. */
   let away: Awaited<ReturnType<typeof import('./duel/mount').mount>> | null = null, leaving = false;
-  const fight = async (film: boolean) => {
+  const fight = async (film: boolean, met?: () => void) => {
     if (away || leaving) return null; leaving = true; playing = input.playing = false; input.clear(); menu.close(); L.hud.setVisible(false); curtain.classList.add('on');
     try {
       const [{ mount }] = await Promise.all([import('./duel/mount'), wait(720)]); audio.away(true); const s = save.settings, touch = input.device === 'touch';
-      return await new Promise<'won' | 'left'>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film,
+      return await new Promise<'won' | 'left'>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film, met, sea: recording('amb-sea'),
         done: (how, arm) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } writeSave(save); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done(how); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
     } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
   };
-  /** The lamp at the top, and who is sitting beside it. Until the summit has a scene of its own, it is the whole fight as the test has it. */
+  /** The lamp at the top, and who is standing beside it. He is met once: after that the player goes straight to the fight. */
   const top = async () => {
-    const s = L.story!; try { const how = await fight(true); s.fought(how === 'won'); if (how === 'won') { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.hud.say('That is as far as the road goes', 'What happens at the lamp is not built yet. The islands are open.', 8); titled = 8; } } catch (e) { console.error(e); s.fought(false); } play();
+    const s = L.story!; try { const how = await fight(!s.has('faced'), () => { s.s.flags.faced = true; writeSave(save); }); s.fought(how === 'won'); if (how === 'won') { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.hud.say('That is as far as the road goes', 'What happens at the lamp is not built yet. The islands are open.', 8); titled = 8; } } catch (e) { console.error(e); s.fought(false); } play();
   };
   menu.canSkip = () => L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
