@@ -5,6 +5,8 @@ import type { Moth, KeeperView, WickView } from './bodies';
 import type { Duel, DuelEvent } from './duel';
 import { EFFECT } from './powers';
 import { WICK } from './wick';
+import { LANTERN } from './court';
+import { TALE } from './tale';
 
 /** Where the star is, `n` of the way down. Straight down, it would only come into the picture as it landed. */
 export const falling = (q: { x: number; z: number; dx: number; dz: number }, n: number, out: THREE.Vector3) => { const away = 44 * (1 - n); return out.set(q.x + q.dx * away, 0.6 + 9.5 * (1 - n * n), q.z + q.dz * away); };
@@ -18,6 +20,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), glow = (r: number
 export class Props {
   readonly root = new THREE.Group(); private readonly bolts: THREE.InstancedMesh; private readonly funnel: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial>; private readonly wall: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial>; private readonly star: THREE.Mesh; private readonly wax = new THREE.Group(); private readonly drops: THREE.Mesh[] = []; private readonly ice: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; private readonly cup: THREE.Object3D; private readonly zap: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private readonly twin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private grow = 0; private windX = 0; private windZ = 0; private fire = false; private frozen = 0; private struck = -99; private lit = -99; private litX = 0; private litZ = 0; private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly a = V(); private readonly b = V();
+  private readonly coat: THREE.Mesh; private flat = 1; private readonly mote: THREE.Mesh; private readonly big = new THREE.Group(); private readonly from = V(); private burn = 0;
   constructor(scene: THREE.Scene, private readonly duel: Duel, private readonly views: { wick: WickView; keeper: KeeperView; moth: Moth }) {
     this.bolts = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), glow(1.5, 0.72, 0.17), 12); this.bolts.frustumCulled = false; this.bolts.count = 0;
     // The story's own funnel, drawn thinner so he can be seen through it.
@@ -39,9 +42,17 @@ export class Props {
     this.zap = new THREE.Mesh(new THREE.BufferGeometry(), glow(2.6, 2.0, 0.9, { side: THREE.DoubleSide })); this.zap.frustumCulled = false;
     const C = 0xd9d3bd, cat = new Shape().ball(C, 0.2, { p: [0, 0.42, 0], s: [0.95, 1.25, 0.85] }, 16).ball(C, 0.23, { p: [0, 0.82, 0.03], s: [1.05, 0.95, 0.95] }, 16).cone(C, 0.085, 0.2, { p: [0.13, 1.04, 0.02], r: [0, 0, -0.25] }, 8).cone(C, 0.085, 0.2, { p: [-0.13, 1.04, 0.02], r: [0, 0, 0.25] }, 8).ball(C, 0.08, { p: [0.09, 0.09, 0.04], s: [1, 1.2, 1.2] }, 10).ball(C, 0.08, { p: [-0.09, 0.09, 0.04], s: [1, 1.2, 1.2] }, 10).ball(C, 0.065, { p: [0.21, 0.5, 0.12] }, 10).ball(C, 0.065, { p: [-0.21, 0.5, 0.12] }, 10); for (let i = 0; i < 7; i++) cat.ball(C, 0.05, { p: [Math.sin(i * 0.5) * 0.09, 0.25 + i * 0.07, -0.2 - i * 0.045] }, 8);
     this.twin = new THREE.Mesh(cat.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, opacity: 0.8 }));
-    this.root.add(this.bolts, this.funnel, this.wall, this.star, this.wax, this.ice, this.cup, this.zap, this.twin); for (const o of this.root.children) o.visible = false; scene.add(this.root);
+    // A big waxed coat, laid over somebody small: one sheet that rises over him, with folds running off the hump and a turned-back collar.
+    const sheet = new THREE.PlaneGeometry(1.5, 1.7, 44, 48).rotateX(-Math.PI / 2), sp = sheet.getAttribute('position'), sc = new Float32Array(sp.count * 3), c0 = new THREE.Color(0x0d1119), c1 = new THREE.Color(0x05070b), c2 = new THREE.Color(0x181a26), cc = new THREE.Color();
+    for (let i = 0; i < sp.count; i++) { let x = sp.getX(i), z = sp.getZ(i); const a = Math.atan2(x, z), e = 1 - 0.09 * Math.sin(a * 5 + 1) - 0.05 * Math.sin(a * 9); x *= e; z *= e; const h = Math.exp(-(x * x) / 0.085 - (z * z) / 0.17), r = Math.hypot(x, z), fo = Math.sin(a * 7 + Math.sin(r * 5)) * 0.6 + Math.sin(a * 13 + r * 4) * 0.4; sp.setXYZ(i, x, 0.025 + 0.4 * h + 0.035 * fo * smooth(0.15, 0.45, r) * (1 - 0.5 * smooth(0.6, 0.9, r)) + 0.02, z); cc.copy(c0).lerp(c1, 0.5 - 0.5 * fo); if (Math.abs(x - 0.34) < 0.13 && Math.abs(z - 0.3) < 0.13) cc.copy(c2); sc.set([cc.r, cc.g, cc.b], i * 3); }
+    sheet.setAttribute('color', new THREE.BufferAttribute(sc, 3)); sheet.computeVertexNormals(); this.coat = new THREE.Mesh(sheet, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })); this.coat.castShadow = this.coat.receiveShadow = true;
+    // What Wick throws to the lantern, and the flame that catches there.
+    this.mote = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), glow(6, 3.2, 1)); const tongue = (w: number, h: number, m: THREE.Material) => new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.5, 0.02], [0.82, 0.12], [0.98, 0.3], [1, 0.46], [0.92, 0.68], [0.74, 0.95], [0.52, 1.22], [0.34, 1.45], [0.19, 1.68], [0.08, 1.88], [0, 2]].map(([x, y]) => new THREE.Vector2(x! * w, (y! / 2) * h)), 32), m);
+    const outer = tongue(0.62, 2.5, glow(3.4, 1.35, 0.28, { transparent: true, opacity: 0.72, depthWrite: false })); outer.renderOrder = 5; this.big.add(tongue(0.34, 1.6, glow(8, 5, 1.9)), outer); this.big.position.set(LANTERN.x, 3.75, LANTERN.z);
+    this.root.add(this.coat, this.mote, this.big, this.bolts, this.funnel, this.wall, this.star, this.wax, this.ice, this.cup, this.zap, this.twin); for (const o of this.root.children) o.visible = false; scene.add(this.root);
   }
   handle(e: DuelEvent) {
+    if (e.type === 'kindle') this.from.set(e.at.x, e.at.y, e.at.z); if (e.type === 'begin') { this.burn = 0; this.flat = 1; }
     if (e.type === 'zap') { this.struck = this.duel.t; this.bolt(V(e.from.x + 0.6, 7, e.from.z), V(e.to.x, e.to.y, e.to.z)); } else if (e.type === 'begin') { this.struck = this.lit = -99; this.grow = this.frozen = 0; }
     else if (e.type === 'spell' && e.spell === 'flame') { this.lit = this.duel.t; this.litX = this.duel.wick.x; this.litZ = this.duel.wick.z; }
     else if (e.type === 'trick' && e.trick !== 'veil') this.views.moth.send(e.trick === 'dazzle' ? 0.9 : 0.7, true);
@@ -63,6 +74,9 @@ export class Props {
     const cold = d.keeper.state === 'held' && d.keeper.why === 'ice'; this.frozen = cold ? Math.min(1, this.frozen + dt * 9) : 0; if ((this.ice.visible = cold)) { this.ice.position.copy(him.root.position); this.ice.rotation.y = him.root.rotation.y; this.ice.scale.set(1, 0.3 + 0.7 * this.frozen, 1); }
     if ((this.cup.visible = d.wick.state === 'drink' && d.wick.f < 32)) { const h = w.left; this.cup.position.copy(h); w.root.getWorldQuaternion(this.cup.quaternion); const tip = smooth(11, 20, d.wick.f) * (1 - smooth(27, 31, d.wick.f)); this.cup.quaternion.multiply(this.q.setFromAxisAngle(this.a.set(1, 0, 0), -1.25 * tip)); }
     const since = now - this.struck; this.zap.visible = since >= 0 && since < 7; if (this.zap.visible) this.zap.material.color.setRGB(2.6, 2.0, 0.9).multiplyScalar((calm ? 0.35 : 1) * (1 - since / 8));
+    const T = d.tale; if ((this.coat.visible = !!T?.woken)) { const up = T!.phase !== 'wake' || T!.f > 40; this.flat += ((up ? 0.16 : 1) - this.flat) * Math.min(1, dt * 7); this.coat.position.set(0, 0, -2.6); this.coat.rotation.y = 0.2; this.coat.scale.set(1, this.flat, 1); }
+    if ((this.mote.visible = T?.phase === 'lit' && T.f >= 18 && T.f < TALE.reach)) { const s = clamp((T!.f - 1 + k - 18) / (TALE.reach - 18), 0, 1); this.mote.position.copy(this.from).lerp(this.b.set(LANTERN.x, 4.2, LANTERN.z), s).y += Math.sin(s * Math.PI) * 1.6; }
+    if ((this.big.visible = !!T?.burning)) { this.burn = Math.min(1, this.burn + dt * 1.8); const s = this.burn * (calm ? 1 : 1 + 0.05 * Math.sin(time * 7) + 0.03 * Math.sin(time * 13)); this.big.scale.set(1 - 0.4 * (1 - this.burn), s, 1 - 0.4 * (1 - this.burn)); this.big.rotation.y = time * 0.7; }
     const c = d.decoy; if ((this.twin.visible = !!c) && c) { const age = now - c.t; this.twin.position.set(c.x, 0, c.z); this.twin.rotation.y = c.yaw; this.twin.scale.setScalar(0.92 + 0.02 * Math.sin(time * 7)); this.twin.material.opacity = 0.82 * (1 - smooth(120, 156, age)); }
   }
 }

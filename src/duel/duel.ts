@@ -9,6 +9,7 @@ import { KEEPER, ringAt, type Answer, type Blow, type Name } from './keeper';
 import { mix, onBlade, REST, sample, set, toPost, type Pose, type Track } from './pose';
 import { EFFECT, MANA, POWER_IDS, POWERS, TRICK_IDS, TRICKS, VEIL, type Trick } from './powers';
 import { Keeper } from './snuffer';
+import { Tale } from './tale';
 import { DASH, DEAD, dodgeTrack, DRINK, HURT, JUMP, slipTrack, WICK, type Bolt, type Hit, type Kind, type Swing } from './wick';
 
 export { Keeper };
@@ -35,7 +36,9 @@ export type DuelEvent =
   | { type: 'mark' } | { type: 'waxed'; at: V3; sparks: number } | { type: 'pop'; at: V3; damage: number } | { type: 'slip' } | { type: 'quake'; by: 'hammer' | 'star'; at: V3; radius: number } | { type: 'bolt'; at: V3; big: boolean }
   | { type: 'cast'; spell: SpellId } | { type: 'spell'; spell: SpellId; at: V3; yaw: number } | { type: 'fail'; act: Act; why: 'mana' | 'wait' | 'sparks' | 'far' | 'empty' | 'air' | 'full' } | { type: 'purrStop'; broken: boolean }
   | { type: 'singe'; by: SpellId | 'burn' | 'storm'; at: V3; damage: number } | { type: 'zap'; from: V3; to: V3 } | { type: 'fire' } | { type: 'held'; why: Held; frames: number } | { type: 'free'; why: Held; shattered: boolean; at: V3 }
-  | { type: 'trick'; trick: Trick; at: V3 } | { type: 'decoy'; at: V3; yaw: number };
+  | { type: 'trick'; trick: Trick; at: V3 } | { type: 'decoy'; at: V3; yaw: number }
+  /** The first meeting. */
+  | { type: 'say'; who: 'him' | 'moth'; text: string } | { type: 'pin' } | { type: 'knock'; at: V3 } | { type: 'save' } | { type: 'kindle'; at: V3 } | { type: 'lantern' } | { type: 'wake' };
 
 const A = v3(), B = v3(), tmp: Pose = { ...REST };
 /** Fills in a pose for a part of a frame. */
@@ -45,7 +48,7 @@ const inside = (h: Hit, f: number) => f >= h.on[0] && f <= h.on[1];
 const isPower = (a: Act): a is SpellId => (POWER_IDS as readonly string[]).includes(a), isTrick = (a: Act): a is Trick => (TRICK_IDS as readonly string[]).includes(a), isArm = (a: Act): a is WeaponId => (WEAPON_IDS as readonly string[]).includes(a);
 const none = () => Object.fromEntries([...POWER_IDS, ...TRICK_IDS, 'mark'].map((k) => [k, 0])) as Record<SpellId | Trick | 'mark', number>;
 
-type WickState = 'move' | 'attack' | 'parry' | 'deflect' | 'block' | 'dodge' | 'jump' | 'hurt' | 'dead' | 'drink' | 'mark' | 'slip' | 'cast' | 'pounce';
+type WickState = 'move' | 'attack' | 'parry' | 'deflect' | 'block' | 'dodge' | 'jump' | 'hurt' | 'dead' | 'drink' | 'mark' | 'slip' | 'cast' | 'pounce' | /** The story has him. */ 'scene';
 export class Wick extends Body {
   readonly feet = new Feet({ side: 0.1, stride: [0.9, 2.15], ground: [0.6, 0.34], lift: 0.17, reach: 0.44, top: WICK.run, quick: 5 });
   state: WickState = 'move'; /** Frames into it. */ f = 0; /** What is in his paws. It stays the same from one fight to the next. */ arm: Arm = ARMS.sword; private want: WeaponId | null = null;
@@ -88,13 +91,17 @@ export class Wick extends Body {
       // Anything quick gets him out of a spell before it goes off, and that costs nothing.
       case 'cast': return calm || a === 'mark' ? f > POWERS[this.spell].cast + 5 : true;
       case 'hurt': return f >= (calm ? WICK.hurt.total : WICK.hurt.act);
-      case 'pounce': case 'drink': case 'dead': return false;
+      case 'pounce': case 'drink': case 'dead': case 'scene': return false;
     }
   }
 
   /** Back on his feet, easing out of whatever the last pose was. */
   private walk() { this.state = 'move'; this.f = 0; }
   private enter(s: WickState, t: Track[]) { set(this.from, this.pose); this.state = s; this.f = 0; this.track = t; this.stop = 0; this.braced = this.loosed = false; }
+
+  /** The story moves him, for this many frames. */
+  play(t: Track[], frames: number) { this.enter('scene', t); this.sceneFor = frames; this.held = null; this.judged = true; this.vx = this.vz = this.pushX = this.pushZ = 0; } private sceneFor = 0;
+  stand() { if (this.state === 'scene') { set(this.from, this.pose); this.walk(); } } face(yaw: number) { this.yaw = yaw; }
 
   tick(d: Duel, c: Cmd) {
     this.keep(); this.keeps = c.hold ?? []; for (const k in this.cool) { const q = k as keyof typeof this.cool; if (this.cool[q] > 0) this.cool[q]--; }
@@ -163,6 +170,7 @@ export class Wick extends Body {
         const s = Math.min(1, this.f / this.flight), h = far || 1, left = Math.max(0, (foe.standing ? far - EFFECT.thunder.near : 0) / Math.max(1, this.flight - this.f + 1)); this.y = EFFECT.thunder.high * 4 * s * (1 - s); this.yaw = foe.standing ? to : this.yaw; if (foe.standing) { mx = ((foe.x - this.x) / h) * left; mz = ((foe.z - this.z) / h) * left; } else { mx = this.dx; mz = this.dz; }
         if (this.f >= this.flight) { this.y = 0; d.emit({ type: 'land' }); this.walk(); if (foe.standing) foe.shocked(d); } break;
       }
+      case 'scene': this.vx = this.vz = 0; if (this.f >= this.sceneFor) this.walk(); break;
       case 'dead': this.vx = this.vz = 0;
     }
     mx += this.pushX; mz += this.pushZ; this.pushX *= 0.72; this.pushZ *= 0.72; if (this.state !== 'move') this.fast = 0;
@@ -232,7 +240,7 @@ export class Wick extends Body {
   }
   /** Flicker does it, so his paws are free the whole time. */
   private trick(d: Duel, t: Trick) {
-    if (this.state === 'dead' || !d.keeper.standing) return; if (this.cool[t] > 0) { d.emit({ type: 'fail', act: t, why: 'wait' }); return; } const k = d.keeper;
+    if (this.state === 'dead' || !d.keeper.standing || d.tale?.alone) return; if (this.cool[t] > 0) { d.emit({ type: 'fail', act: t, why: 'wait' }); return; } const k = d.keeper;
     if (t === 'veil') this.veil = VEIL; else if (k.y > 0.05) { d.emit({ type: 'fail', act: t, why: 'air' }); return; }
     this.cool[t] = TRICKS[t].cooldown; const o = t === 'veil' ? this : k; d.emit({ type: 'trick', trick: t, at: { x: o.x, y: 0, z: o.z } }); if (t !== 'veil') k.hold(d, t === 'dazzle' ? 'dust' : 'trip', TRICKS[t].time);
   }
@@ -295,11 +303,13 @@ export class Duel {
   t = 0; readonly wick = new Wick(); readonly keeper = new Keeper(); readonly events: DuelEvent[] = []; readonly touch = v3(); rng: Rng;
   /** How many frames a blow waits for a parry from a player whose screen runs behind. 0 for everybody else. */ grace = 0;
   lastHit = -999; slipped = -999; /** Frames since somebody lost, or -1. */ ended = -1; result: 'dead' | 'won' | null = null; began = 0;
+  /** Set to play the first meeting instead of the plain fight. */ story = false; tale: Tale | null = null;
   constructor(seed = 1) { this.rng = new Rng(seed); this.begin(); }
   emit(e: DuelEvent) { this.events.push(e); }
-  begin() { this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); }
+  /** Nothing left in the air. */ clear() { this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; }
+  begin() { const woken = this.result === 'dead'; this.tale = null; this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); if (this.story) this.tale = new Tale(this, woken); }
   over(r: 'dead' | 'won') { if (this.result) return; this.result = r; this.ended = 0; this.emit({ type: r }); }
-  tick(c: Cmd) { this.t++; if (this.ended >= 0) this.ended++; this.wick.tick(this, c); if (this.decoy && this.t - this.decoy.t > TRICKS.veil.time) this.decoy = null; this.keeper.tick(this); this.wave(); this.fly(); this.sky(); }
+  tick(c: Cmd) { this.t++; if (this.ended >= 0) this.ended++; if (this.tale) c = this.tale.tick(this, c); this.wick.tick(this, c); if (this.decoy && this.t - this.decoy.t > TRICKS.veil.time) this.decoy = null; this.keeper.tick(this); this.wave(); this.fly(); this.sky(); }
   /** Frames since a blow that this press was meant for, or a big number. */
   late(ago: number) { const by = this.t - ago - this.lastHit; if (by <= 0 || by > 12) return 999; this.emit({ type: 'late', by }); this.lastHit = -999; return by; }
 

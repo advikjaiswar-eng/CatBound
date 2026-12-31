@@ -12,6 +12,7 @@ import { Chain, Ribbon, Tube } from '../player/cloth';
 import { Drape, Tunic } from '../player/drape';
 import { Limb, type LimbLook } from '../player/limb';
 import type { Duel, Keeper, Wick } from './duel';
+import { TALE, type Tale } from './tale';
 import type { Foot } from './feet';
 import { KEEPER } from './keeper';
 import { mix, REST, type Pose } from './pose';
@@ -102,11 +103,18 @@ export class WickView extends Figure {
 
 /** Flicker. She keeps behind his shoulder and out of the way, and goes to the old man's face for as long as a trick takes. */
 export class Moth {
-  readonly root = new THREE.Group(); private readonly her = new Flicker('flicker'); private readonly at = V(0, 1.8, 0); private readonly to = V(); private readonly look = V(); private busy = 0; private over = false;
+  readonly root = new THREE.Group(); private readonly her = new Flicker('flicker'); private readonly at = V(0, 1.8, 0); private readonly to = V(); private readonly look = V(); private busy = 0; private over = false; private here = false; private sat = 0;
   constructor(scene: THREE.Scene) { this.her.root.scale.setScalar(0.72); this.root.add(this.her.root); scene.add(this.root); }
   /** Off she goes, for this many seconds. */ send(secs: number, him: boolean) { this.busy = secs; this.over = him; }
   /** She keeps to the left of him on the screen. Anywhere behind his shoulder she would hang in front of the one man you have to watch. */
-  update(dt: number, time: number, wick: WickView, keeper: KeeperView, cam: THREE.Camera) {
+  update(dt: number, time: number, wick: WickView, keeper: KeeperView, cam: THREE.Camera, tale: Tale | null = null, lamp: { x: number; z: number } | null = null) {
+    // She has not come yet. When she does, it is from high up behind him, on the lantern side.
+    const alone = !!tale?.alone; this.root.visible = !alone; if (alone) { this.here = false; this.sat = 0; return; } if (tale && !this.here && lamp) { const p = keeper.root.position; this.at.set(p.x + lamp.x * 0.22, 3.1, p.z + lamp.z * 0.12); } this.here = true;
+    if (tale && (tale.phase === 'after' ? tale.f > TALE.lands : tale.phase === 'lit')) {
+      // Down on his shoulder. She looks at him, says it, and then looks at the dead lantern for longer than she should.
+      const s = Math.sin(wick.root.rotation.y), c = Math.cos(wick.root.rotation.y), p = wick.root.position; this.to.set(p.x + c * 0.19 - s * 0.05, p.y + 0.8, p.z - s * 0.19 - c * 0.05); this.sat = Math.min(1, this.sat + dt * 1.6); this.at.lerp(this.to, this.sat >= 1 ? 1 : damp(7, dt)); this.her.root.position.copy(this.at); this.her.flying = damp(5, dt) * (0 - this.her.flying) + this.her.flying; this.her.effort = 0;
+      const away = tale.phase === 'lit' || (tale.f > TALE.looks[0] && tale.f < TALE.looks[1]); if (away && lamp) this.look.set(lamp.x, 4, lamp.z); else this.look.set(p.x + s * 0.6 - c * 0.3, p.y + 0.95, p.z + c * 0.6 + s * 0.3); this.her.update(dt, time, this.look, Math.atan2(this.look.x - this.at.x, this.look.z - this.at.z), tale.phase === 'after' && tale.f > TALE.line && tale.f < TALE.line + 80, 3); return;
+    } this.sat = 0; this.her.flying = 1;
     const w = wick.root.position, k = keeper.root.position, dx = k.x - w.x, dz = k.z - w.z, h = Math.hypot(dx, dz) || 1, there = this.busy > 0 && this.over; this.busy = Math.max(0, this.busy - dt);
     if (there) this.to.set(k.x - (dx / h) * 0.55 + Math.sin(time * 9) * 0.25, k.y + 2.05 + Math.sin(time * 13) * 0.08, k.z - (dz / h) * 0.55 + Math.cos(time * 9) * 0.25); else { const m = cam.matrixWorld.elements, r = Math.hypot(m[0]!, m[2]!) || 1, rx = m[0]! / r, rz = m[2]! / r; this.to.set(w.x - rx * 1.3 + rz * 0.3, w.y * 0.5 + 1.15 + Math.sin(time * 1.6) * 0.09, w.z - rz * 1.3 - rx * 0.3); }
     const v = this.at.distanceTo(this.to); if (v > 14) this.at.copy(this.to); this.at.lerp(this.to, damp(there ? 11 : 4.5, dt)); this.her.root.position.copy(this.at); this.her.effort = clamp(v * 0.4, 0, 1); this.look.set(k.x, 1, k.z); this.her.update(dt, time, this.look, Math.atan2(k.x - this.at.x, k.z - this.at.z), false, 4);

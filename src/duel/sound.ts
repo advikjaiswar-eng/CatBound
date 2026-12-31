@@ -65,7 +65,7 @@ export class Sound {
       case 'heave': r.play('heave', { rank: 'danger', gain: 0.85, rate: 0.8, ...near, size: 8 }); r.play('swing', { rank: 'danger', gain: 0.6, rate: 0.62, ...near, size: 8 }); return;
       case 'floor': r.play('thud', { rank: 'hit', gain: 0.9, rate: 0.75, at: e.at, size: 7 }); r.play('stones', { rank: 'hit', gain: 0.4, at: e.at, size: 6, in: 0.01 }); r.play('clang', { rank: 'hit', gain: e.attack === 'Knock' ? 0.22 : 0.4, rate: e.attack === 'Bell Drop' ? 0.42 : 0.6, at: e.at, size: 6 }); if (e.attack === 'Snuff') r.play('lid', { rank: 'hit', gain: 0.9, rate: 0.5, at: e.at, size: 7 }); return;
       case 'blow': {
-        if (e.ruling === 'clean') { r.play('steel', { rank: 'deflect', gain: 0.5, rate: 1.05 }); r.play('thud', { rank: 'deflect', gain: 0.75, rate: 1 }); r.play('clang', { rank: 'deflect', gain: 0.32, rate: 1.1 }); return; }
+        if (e.ruling === 'clean') { r.play('steel', { rank: 'deflect', gain: 0.5, rate: 1.05 }); r.play('thud', { rank: 'deflect', gain: 0.75, rate: 1 }); r.play('clang', { rank: 'deflect', gain: 0.32, rate: 1.1 }); r.play('ring', { rank: 'deflect', gain: 0.16, rate: 1.1, take: 1, wet: 0.9 }); return; }
         if (e.ruling === 'sharp') {
           // Up through the string, and home on the last one.
           const togo = e.last ? 0 : Math.max(1, k.attack.blows.length - 1 - e.n), note = [1, 0.75, 0.67, 0.6][Math.min(3, togo)]!;
@@ -104,6 +104,14 @@ export class Sound {
       case 'decoy': r.play('cloth', { rank: 'step', gain: 0.6, at: e.at }); r.play('lint', { rank: 'step', gain: 0.5, in: 0.05, at: e.at }); return;
       case 'fail': r.play('lid', { rank: 'step', gain: 0.25, rate: 1.9 }); return;
       case 'begin': r.purr(false); return;
+      // Said without words: a breath from him, a flutter from her.
+      case 'say': if (e.who === 'him') { r.play('heave', { rank: 'voice', gain: 0.7, rate: 0.55, ...near }); r.play('strap', { rank: 'voice', gain: 0.4, rate: 0.6, in: 0.3, ...near }); } else r.play('rustle', { rank: 'voice', gain: 0.5, rate: 1.3 }); return;
+      case 'pin': r.purr(false); r.play('thud', { rank: 'hit', gain: 1.3, rate: 0.7 }); r.play('land', { rank: 'hit', gain: 1, rate: 0.7, in: 0.12 }); r.play('yowl', { rank: 'voice', gain: 0.35, rate: 1.1, in: 0.04 }); return;
+      case 'knock': r.play('thud', { rank: 'danger', gain: 0.9, rate: 1.25, at: e.at, size: 9 }); r.play('ring', { rank: 'danger', gain: 0.35, rate: 0.7, take: 1, wet: 0.9, at: e.at, size: 9 }); return;
+      case 'save': r.play('gust', { rank: 'danger', gain: 0.9, rate: 1.5 }); r.play('chime', { rank: 'danger', gain: 0.5, rate: 1.4, take: 1 }); r.play('heave', { rank: 'danger', gain: 1, rate: 0.9, in: 0.05, ...near }); return;
+      case 'kindle': r.play('fire', { rank: 'hit', gain: 0.6, rate: 1.5 }); return;
+      case 'lantern': r.play('fire', { rank: 'danger', gain: 1.1, rate: 0.6 }); r.play('boom', { rank: 'danger', gain: 0.6, rate: 0.8 }); for (const [i, n] of [0.75, 1, 1.5].entries()) r.play('chime', { rank: 'voice', gain: 0.4, rate: n, take: i, in: 0.35 + i * 0.3 }); return;
+      case 'wake': r.play('cloth', { rank: 'step', gain: 0.6, rate: 0.7 }); r.play('mew', { rank: 'voice', gain: 0.3, in: 0.55 }); return;
       case 'reel': r.play('strap', { rank: 'voice', gain: 0.6, rate: 0.7, in: 0.12, ...near }); r.play('land', { rank: 'voice', gain: 0.5, rate: 0.7, in: 0.3, ...near }); return;
       case 'dead': r.play('land', { rank: 'hit', gain: 0.8, in: 0.24 }); r.play('cloth', { rank: 'step', gain: 0.6, in: 0.22 }); return;
       case 'won': r.play('drum', { rank: 'hit', gain: 0.8, rate: 0.8 }); r.play('clang', { rank: 'hit', gain: 0.7, rate: 0.6, in: 0.5, ...near }); r.play('land', { rank: 'hit', gain: 1, rate: 0.7, in: 0.48, ...near }); return;

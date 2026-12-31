@@ -7,6 +7,7 @@ import { DOWN, FEINT, KEEPER, MOVES, paced, QUIET, REEL, STAND, type Blow, type 
 import type { SpellId } from '../data/spells';
 import { CHANNELS, mix, onBlade, REST, sample, set, type Pose, type Track } from './pose';
 import { EFFECT } from './powers';
+import { TALE } from './tale';
 import { parried, WICK } from './wick';
 
 const A = v3(), tmp: Pose = { ...REST };
@@ -17,7 +18,7 @@ const PACE: Record<Mood, { on: number; round: number; frames: readonly [number, 
 
 export class Keeper extends Body {
   readonly feet = new Feet({ side: 0.17, stride: [1.25, 1.9], ground: [0.64, 0.56], lift: 0.12, reach: 0.62, top: 3.4, quick: 7 });
-  state: 'stalk' | 'attack' | 'reel' | 'held' | 'down' = 'stalk'; f = 0; private track: Track[] = REEL.keys[0]!;
+  state: 'stalk' | 'attack' | 'reel' | 'held' | 'down' | /** The story has him. */ 'scene' = 'stalk'; f = 0; private track: Track[] = REEL.keys[0]!;
   attack: Move = MOVES.Knock; readonly mind = new Director(); /** This move ends the string, and leaves him open. */ final = false; /** Moves still to come after this one. */ left = 0;
   mood: Mood = 'circle'; moodF = 0; private moodFor = 40; /** Frames of quiet left. */ wait = 40; private round = 1;
   private landed = 0; private heaved = 0; private floor = false; private leave = -1; /** The frame a blow first touched, while it waits for a slow screen. */ private hung = -1;
@@ -30,32 +31,36 @@ export class Keeper extends Body {
   constructor() { super(STAND); this.hp = KEEPER.hp; this.slow = KEEPER.slow; this.mind.reset(); }
   get standing() { return this.state !== 'down'; }
   /** Nothing of his is coming, and he cannot stop you. */
-  get open() { return this.state === 'reel' || this.state === 'held' || (this.state === 'attack' && this.final && this.landed >= this.attack.blows.length); }
+  get open() { return this.state === 'reel' || this.state === 'held' || this.state === 'scene' || (this.state === 'attack' && this.final && this.landed >= this.attack.blows.length); }
   reset(x: number, z: number, yaw: number) { this.place(x, z, yaw); this.marked = this.wax = this.burn = this.chill = this.heldFor = this.linger = 0; this.cold = false; this.state = 'stalk'; this.f = 0; this.hp = KEEPER.hp; this.slow = KEEPER.slow; this.mind.reset(); this.wait = 50; this.mood = 'still'; this.moodF = 0; this.moodFor = 50; this.catchK = this.scorch = this.scorchT = this.greed = this.greedT = this.wary = this.left = 0; this.final = false; this.leave = this.hung = -1; this.lag = this.joltL = this.joltT = this.kick = 0; }
 
   /** Frames of this opening still to come. */
   get remains() { return this.state === 'reel' ? REEL.total + this.linger - this.f : this.state === 'held' ? this.heldFor - this.f : this.open ? this.attack.total - this.f : 0; }
   /** Health, gone. Everything that hurts him comes through here. */
-  private harm(d: Duel, n: number) { this.hp -= n; this.scorchT = 0; this.scorch = Math.min(this.scorch, Math.max(0, this.hp)); if (this.hp <= 0) { this.hp = 0; this.marked = this.burn = 0; this.enter('down', DOWN); this.stop = 8; d.over('won'); } }
+  private harm(d: Duel, n: number) { const T = d.tale; if (T?.phase === 'blind') n = this.hp; else if (T?.spare(d, this.hp - n)) { this.hp = Math.min(this.hp, Math.max(TALE.at, this.hp - n)); return; } this.hp -= n; this.scorchT = 0; this.scorch = Math.min(this.scorch, Math.max(0, this.hp)); if (this.hp <= 0) { this.hp = 0; this.marked = this.burn = 0; this.enter('down', DOWN); this.stop = 8; d.over('won'); } }
   /** A cut. `sure`: how much of it gets in whatever he is doing. Returns what it was worth, and how much of it got past the pole. */
   struck(d: Duel, by: Wick, full: number, how: { sure: number; heavy: boolean; rude: number; stop: number }) {
     const open = this.open, behind = Math.abs(angleDelta(this.yaw, yawOf(by.x - this.x, by.z - this.z))) > KEEPER.behind, share = open || behind ? 1 : Math.max(how.sure, this.state === 'stalk' || this.wary > 0 ? KEEPER.braced : KEEPER.guarded), crack = this.state === 'held' && this.why === 'ice' && how.heavy;
     const damage = Math.round(full * share * (crack ? EFFECT.frost.shatter : 1) * 10) / 10; if (!open) { this.greed += how.rude; this.greedT = 0; }
     this.stop = Math.max(this.stop, how.stop); const a = angleDelta(this.yaw, by.yaw), q = open || share === 1 ? 1 : 0.45, big = full > 14; this.joltL += Math.cos(a) * (big ? 0.24 : 0.13) * q; this.joltT += (by.n === 1 ? -1 : 1) * (big ? 0.1 : 0.2) * q;
-    this.harm(d, damage); if (crack && this.standing) this.thaw(d, true); return { damage, share };
+    this.harm(d, damage); d.tale?.hurry(d); if (crack && this.state === 'held') this.thaw(d, true); return { damage, share };
   }
   /** Magic. The pole does not stop it, and it does not make him angry. */
   singe(d: Duel, by: SpellId | 'burn' | 'storm', damage: number) { const big = damage > 12; if (by !== 'burn') { this.joltL -= big ? 0.26 : 0.08; this.stop = Math.max(this.stop, big ? 3 : 0); } d.emit({ type: 'singe', by, at: { x: this.x, y: this.y + 1.2, z: this.z }, damage }); this.harm(d, damage); }
   shocked(d: Duel) { const w = d.wick; d.emit({ type: 'zap', from: { x: w.x, y: 4.6, z: w.z }, to: { x: this.x, y: this.y + 1.3, z: this.z } }); this.singe(d, 'thunder', EFFECT.thunder.damage); }
   /** Cold. He slows down now, and freezes the next time he is not in the middle of something. */
-  chilled(d: Duel) { if (!this.standing) return; this.chill = EFFECT.frost.chill; if (this.state === 'stalk') this.hold(d, 'ice', EFFECT.frost.freeze); else this.cold = true; }
+  chilled(d: Duel) { if (!this.standing || this.state === 'scene') return; this.chill = EFFECT.frost.chill; if (this.state === 'stalk') this.hold(d, 'ice', EFFECT.frost.freeze); else this.cold = true; }
   /** Stopped where he is, whatever he was doing. */
-  hold(d: Duel, why: Held, frames: number) { if (!this.standing) return; const p = { ...this.pose }; this.why = why; this.heldFor = frames; this.final = false; this.left = this.greed = 0; this.leave = this.hung = -1; this.catchK = 0; this.enter('held', why === 'ice' ? [{ f: 1, e: (k) => k, p }] : REEL.keys[why === 'dust' ? 0 : 1]!); d.emit({ type: 'held', why, frames }); }
+  hold(d: Duel, why: Held, frames: number) { if (!this.standing || this.state === 'scene') return; const p = { ...this.pose }; this.why = why; this.heldFor = frames; this.final = false; this.left = this.greed = 0; this.leave = this.hung = -1; this.catchK = 0; this.enter('held', why === 'ice' ? [{ f: 1, e: (k) => k, p }] : REEL.keys[why === 'dust' ? 0 : 1]!); d.emit({ type: 'held', why, frames }); }
   private thaw(d: Duel, shattered: boolean) { d.emit({ type: 'free', why: this.why, shattered, at: { x: this.x, y: 1.2, z: this.z } }); this.rest(d); }
   /** A pawful of wax. The next sharp parry sets it off. */
   waxed(d: Duel, sparks: number) { this.marked = WICK.mark.lasts; this.wax = sparks; d.emit({ type: 'waxed', at: { x: this.x, y: 1.2, z: this.z }, sparks }); }
   pop(d: Duel) { const damage = Math.round(this.scorch + WICK.mark.worth * this.wax); this.marked = this.wax = this.scorch = 0; this.joltL -= 0.4; d.emit({ type: 'pop', at: { x: this.x, y: 1.25, z: this.z }, damage }); this.harm(d, damage); }
   private enter(s: Keeper['state'], t: Track[], from = this.pose, ease = 1) { set(this.from, from); this.state = s; this.f = 0; this.track = t; this.lag = 0; this.ease = ease; this.over = 0; }
+
+  /** Where the story puts him this tick. */ slideX = 0; slideZ = 0;
+  play(t: Track[], ease = 10) { this.final = this.cold = false; this.left = this.greed = this.marked = this.burn = this.chill = this.stop = 0; this.leave = this.hung = -1; this.catchK = 0; this.enter('scene', t, this.pose, ease); }
+  resume(d: Duel) { if (this.state === 'scene') { this.rest(d); this.wait = 24; } }
 
   /** The next of his blows, for whoever needs to know when: the frame it lands on, or null. */
   get coming(): Blow | null { return this.state === 'attack' ? this.attack.blows[this.landed] ?? null : null; }
@@ -91,6 +96,7 @@ export class Keeper extends Body {
       if (a.name === 'Low Sweep' && this.f > 24 * this.slow && this.f < 50 * this.slow && this.f % 3 === 0) { onBlade(A, this, this.pose, 1.78); d.emit({ type: 'scrape', at: { x: A.x, y: 0.03, z: A.z }, hard: this.f > 35 * this.slow }); }
       if (this.f >= a.total) this.rest(d);
     } else if (this.state === 'reel') { this.vx = this.vz = 0; if (this.f <= 8) { mx = -Math.sin(this.yaw) * 0.045; mz = -Math.cos(this.yaw) * 0.045; } if (this.f >= REEL.total + this.linger) this.rest(d); }
+    else if (this.state === 'scene') { mx = this.slideX; mz = this.slideZ; this.slideX = this.slideZ = 0; this.vx = this.vz = 0; this.yaw = approachAngle(this.yaw, to, 0.12); }
     else { if (this.state === 'held' && this.f >= this.heldFor) this.thaw(d, false); this.vx = this.vz = 0; } if (this.state !== 'attack') this.y = Math.max(0, this.y - 0.2);
     // Gale Tail drags him back, away from you, and he leans into it.
     const s = d.storm; if (s && this.standing && this.y < 0.05) { const dx = s.x - this.x, dz = s.z - this.z, h = Math.hypot(dx, dz); if (h > 0.2 && h < EFFECT.gale.radius) { mx += (dx / h) * EFFECT.gale.pull; mz += (dz / h) * EFFECT.gale.pull; } }

@@ -6,6 +6,8 @@ Not done: a fresh playthrough, or listening to the music.
 
 There are two separate builds. The **story game** has Act 1, chapters 1 to 5. The **combat test** is a stand-alone Snuffer fight. The Snuffer does not exist in the story game.
 
+**Update:** the combat test now plays the chapter 1 meeting (`src/duel/tale.ts`): he falters, he pins Wick, Flicker blinds him, the player lands the last blow, she speaks and looks at the lantern, the player lights it, and more grey flakes fall. Still missing from that scene: the village cheering, the warm voice, the children and their rhyme. None of it is in the story game yet.
+
 ## THE FIVE BIGGEST PROBLEMS
 
 1. **The Snuffer is missing from the story game**, and he is the backbone of the blueprint. No fight, hesitation, coat, knock, rhyme, sighting or finale.
@@ -55,9 +57,9 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 | Act 1 ends with the Snuffer at a harbour lamp out at sea | It ends with a timed defence of the quay, a camp to clear, a lantern in town, a talk, and Orrin watching from far off | ch 5 |
 | Marrow's pony | "We've no horses." There is no pony | ch 1 |
 | Hide and seek: four children, a fifth copies Wick | Four hiders, and the fourth is Button, a moth child | ch 5 |
-| No name shown for the Snuffer in ch 1 | The combat test shows "The Snuffer" over his health bar, and "That was the Keeper" on winning | `duel/panel.ts` |
+| No name shown for the Snuffer in ch 1 | Done in the combat test. The story game has no Snuffer | `duel/panel.ts` |
 | Flicker joins at the end of the first fight | The combat test has her tricks from the start | `duel/` |
-| After a loss, Wick wakes under his coat | Story game: "Eight lives left" and a joke. Combat test: a retry button | `hud.ts`, `duel/panel.ts` |
+| After a loss, Wick wakes under his coat | Story game: "Eight lives left" and a joke. Combat test: done, he wakes under the coat | `hud.ts`, `duel/panel.ts` |
 
 ## IN THE GAME, BUT NOT MENTIONED IN THE BLUEPRINT
 

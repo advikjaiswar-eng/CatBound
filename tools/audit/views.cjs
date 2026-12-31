@@ -13,7 +13,7 @@ const VIEWS = {
 (async () => {
   const root = path.resolve(__dirname, '../..'), { createServer } = await import(path.join(root, 'node_modules/vite/dist/node/index.js')), srv = await createServer({ root, logLevel: 'error', server: { port: 0, hmr: false, watch: null } }); await srv.listen();
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: W, height: H } }), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => /error|warning/.test(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && errs.push(m.text().slice(0, 900)));
-  await p.addInitScript((q) => { try { localStorage.setItem('whiskerbound-room', JSON.stringify({ quality: q })); } catch { /* */ } window.HOLD = true; }, quality);
+  await p.addInitScript((q) => { try { localStorage.setItem('whiskerbound-room', JSON.stringify({ quality: q, story: false })); } catch { /* */ } window.HOLD = true; }, quality);
   await p.goto(`http://localhost:${srv.httpServer.address().port}/combat.html`); await p.waitForFunction("window.lab || /did not load/.test(document.querySelector('#menu')?.textContent)", null, { timeout: 25000 }).then(() => p.evaluate(() => { if (!window.lab) throw new Error('boot'); })).catch(async () => { console.log('NOT UP', errs.slice(0, 4), await p.textContent('#menu')); process.exit(1); });
   fs.mkdirSync(dir, { recursive: true });
   for (const [k, v] of Object.entries(VIEWS)) {
