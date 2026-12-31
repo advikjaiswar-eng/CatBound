@@ -52,8 +52,25 @@ def last():
     s = Song(60, 3, 'G', 6, 9); N = pen(s)
     for t, n, d, v in ((.55, 'C3 G3', 3, .32), (.6, 'A4', 1.1, .42), (1.65, 'E4', .7, .36), (2.35, 'D3 B3', 2.6, .3), (2.4, 'G4', 1.3, .4), (3.7, 'D4', 1.2, .36), (4.9, 'G2 D3', 5, .34), (4.95, 'D4', 4.6, .36), (5.5, 'B4', 4, .22), (6.1, 'G5', 4, .2)): N('piano', n, t, d, v)
     N('violas', 'C4 E4', .6, 1.8, .14); N('celli', 'G2 D3', 4.9, 4.4, .24); N('violas', 'G3 B3', 4.9, 4.4, .18); N('glass', 'D6', 6.1, 3, .14); return s
-P = {f.__name__: f for f in (lament, bed, warm, song, high, flight, goodnight, last)}; ROUND = ('bed', 'warm', 'song', 'high')
-LEVEL = {'lament': -21, 'bed': -26, 'warm': -26, 'song': -24, 'high': -24, 'flight': -19, 'goodnight': -25, 'last': -25}
+def gold():
+    """The light goes out over the sea, and everybody is right to be happy. It climbs for ten bars to a chord that never comes."""
+    s = Song(82, 3, 'G D Em C G D C D C D', 10, 27); N = pen(s); b = s.bar; at = lambda n, q=0: n*b+q*s.q
+    s.hit(L, 'swell', 0, .4, 1, 4.6); N('horn', 'D4', .1, 1, .5); N('horn', 'G4', at(0, 1.5), 1.6, .6); s.pad(L, ['violas', 'violins', 'violas'], 0, 9, .44); s.roots(L, 'bass', 0, 9, (0,), .52, 3, 28); s.roots(L, 'celli', 0, 9, (0,), .46, 3, 36)
+    s.arp(L, 'harp', 0, 9, '024576', .5, .42, 0, 2, 43)
+    for who, up, v in (('horn', -12, .66), ('violins', -12, .5)): s.tune(L, who, 'D5:2 G5:1 | E5:3 | D5:1.5 G5:.5 E5:1 | A5:3', 1, v, up, .1)
+    for who, up, v in (('violins', 0, .7), ('violins', 12, .44), ('flute', 0, .4), ('horn', -12, .6), ('violin', 0, .4)): s.tune(L, who, 'A5:2 E5:1 | G5:2 D5:1 | E5:1 G5:1 A5:1 | B5:3 | C6:3' if up < 12 else 'A5:2 E5:1 | G5:2 D5:1 | E5:1 G5:1 A5:1 | B5:3 | C6:3', 5, v, up, .1)
+    for n, k in ((0, 'G2'), (3, 'C3'), (5, 'D3'), (6, 'C3'), (7, 'D3'), (8, 'C3')): N('timp', k, at(n), 2, .6+.03*n)
+    for n, k in ((5, 'D3 A3'), (6, 'C3 G3'), (7, 'D3 F#3'), (8, 'C3 G3')): N('trombone', k, at(n), b, .5)
+    for n, k in ((5, 'D5'), (6, 'G5'), (7, 'A5'), (8, 'G5')): N('bells', k, at(n), 5, .32)
+    s.hit(L, 'cym', at(5), .5); s.hit(L, 'boom', at(5), .5); [s.note(L, 'timp', 'D3', at(9)+j*s.q/3, .5, .3+.05*j) for j in range(9)]; s.hit(L, 'swell', at(10)-4.4, .6, 1, 4.6)
+    N('violins', 'D5 A5', at(9), 5, .66); N('violins', 'D6', at(9), 5, .5); N('horn', 'D4 A4', at(9), 4.6, .6); N('trombone', 'D3 A3', at(9), 4.6, .5); N('celli', 'D3 A3', at(9), 4.8, .56); N('bass', 'D2', at(9), 4.8, .6); N('violas', 'F#4 A4', at(9), 4.8, .5); return s
+def grey():
+    """What is left of it: one violin that was holding the top note, and then three notes of the tune with nobody to answer."""
+    s = Song(54, 3, 'Em', 8, 26); N = pen(s); N('violin', 'D6', 0, 5.4, .3); N('violin', 'B5', 5.2, 6, .22); N('glass', 'B5', 5, 6, .16); N('celli', 'E2', 2.4, 9, .26); N('bass', 'E1', 2.4, 9, .26); N('violas', 'B3', 4, 7, .14)
+    for t, n, d, v in ((12.6, 'D4', 1.6, .32), (14.4, 'G4', 1.2, .3), (15.8, 'E4', 5, .32), (15.8, 'C3', 5, .22), (20.4, 'B3', 5, .2)): N('piano', n, t, d, v)
+    N('celli', 'C3', 15.6, 6, .14); return s
+P = {f.__name__: f for f in (lament, bed, warm, song, high, flight, goodnight, last, gold, grey)}; ROUND = ('bed', 'warm', 'song', 'high')
+LEVEL = {'lament': -21, 'bed': -26, 'warm': -26, 'song': -24, 'high': -24, 'flight': -19, 'goodnight': -25, 'last': -25, 'gold': -18, 'grey': -27}
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for name in sys.argv[2:] or list(P):

@@ -18,6 +18,7 @@ export const air = {
   /** The court seen from its middle, for reflections. Drawn once. */ uAround: { value: null as THREE.CubeTexture | null },
   uGold: { value: new THREE.Color(1.0, 0.47, 0.135) },
   /** Two brief lights thrown by a blow: where, and how strong. A strength of 0 costs nothing. */ uFx: { value: [new THREE.Vector4(0, -9, 0, 0), new THREE.Vector4(0, -9, 0, 0)] }, uFxC: { value: [new THREE.Color(), new THREE.Color()] },
+  /** Light from the great lamp going out over the sea: how far it has got, how strong, and how much ash is over it. */ uPour: { value: new THREE.Vector3() },
   /** Air drawn towards a weapon before it strikes: where, and how hard. */ uPull: { value: new THREE.Vector4() },
   /** Air thrown outwards by a blow: x, z, frames since, how hard. */ uBlast: { value: new THREE.Vector4(0, 0, 999, 0) },
 };

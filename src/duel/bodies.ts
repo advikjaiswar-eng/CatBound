@@ -57,8 +57,8 @@ const HOT: Record<WeaponId, number> = { sword: 1, claws: 0.7, hammer: 0.07, staf
 
 /** The same cat as in the story, moved by the fight's own poses. */
 export class WickView extends Figure {
-  private readonly n: Record<string, THREE.Object3D>; /** All four of his weapons, and the claws' other half. Only what he is holding is drawn. */ readonly arms: Record<WeaponId, THREE.Object3D>; readonly pair: THREE.Object3D; readonly rack = new THREE.Group(); /** Where his left paw is, in the world. */ readonly left = V(); /** The points of the left claw. */ readonly tipL = V(); readonly baseL = V(); get sword() { return this.arms[this.me.arm.id]; } private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
-  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Tunic; private blink = 2; /** White for an instant when struck. */ flash = 0; /** The blade, hot from a parry: 1 for a sharp one. Set `spark`, and it lights on the frame the two are drawn touching. */ private glow = 0; spark = 0; private aged = false;
+  private readonly n: Record<string, THREE.Object3D>; /** All four of his weapons, and the claws' other half. Only what he is holding is drawn. */ readonly arms: Record<WeaponId, THREE.Object3D>; readonly pair: THREE.Object3D; readonly rack = new THREE.Group(); /** Where his left paw is, in the world. */ readonly left = V(); readonly right = V(); /** The points of the left claw. */ readonly tipL = V(); readonly baseL = V(); get sword() { return this.arms[this.me.arm.id]; } private readonly limbs: { limb: Limb; from: THREE.Vector3; hand: boolean; to: THREE.Object3D }[] = [];
+  private readonly tail: Tube; private readonly scarf: Ribbon[]; private readonly fx: ReturnType<typeof personalise>[]; private readonly mine: CraftMaterial[] = []; private readonly tunic: Tunic; private blink = 2; /** White for an instant when struck. */ flash = 0; /** The blade, hot from a parry: 1 for a sharp one. Set `spark`, and it lights on the frame the two are drawn touching. */ private glow = 0; spark = 0; /** His coat is round him: no tail, no weapon, no loose ends. */ wrapped = false; get lean() { return this.p.lean; } private aged = false;
   constructor(scene: THREE.Scene, private readonly me: Wick) {
     super(scene, me, 1.25); const model = assets.create('hero'); this.arms = Object.fromEntries(WEAPON_IDS.map((id) => [id, assets.create(id)])) as Record<WeaponId, THREE.Object3D>; this.pair = assets.create('claws'); this.rack.add(...Object.values(this.arms), this.pair); this.fx = [personalise(model, false), personalise(this.rack, false)];
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)]));
@@ -88,13 +88,13 @@ export class WickView extends Figure {
     // The left claw is the right one in a mirror.
     if ((this.pair.visible = this.me.arm.id === 'claws')) { const x = this.dir.x, tx = this.thin.x, tz = this.thin.z, ty = this.thin.y; this.dir.x = -x; this.thin.set(tx, -ty, -tz); this.hold(this.pair, n.handL!.position); this.dir.x = x; this.thin.set(tx, ty, tz); }
     n.footL!.position.copy(this.foot[0]!); n.footR!.position.copy(this.foot[1]!); n.footL!.rotation.y = this.footYaw[0]!; n.footR!.rotation.y = this.footYaw[1]!;
-    body.updateMatrix();
+    this.tail.mesh.visible = this.rack.visible = !this.wrapped; for (const s of this.scarf) s.mesh.visible = !this.wrapped; body.updateMatrix();
     for (const l of this.limbs) {
       const from = this.a.copy(l.from).applyMatrix4(body.matrix), to = this.b.copy(l.to.position); to.y += l.hand ? 0.05 : 0.12;
       if (l.hand) to.addScaledVector(this.c.copy(to).sub(from).normalize(), 0.01); else to.z -= 0.025; l.limb.update(from, to);
     }
     this.tunic.update();
-    this.root.updateMatrixWorld(true); const reach = this.me.arm.blade; this.tip.set(0, reach[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, reach[0], 0); this.sword.localToWorld(this.base); this.root.localToWorld(this.left.copy(n.handL!.position)); this.pair.localToWorld(this.tipL.set(0, reach[1], 0)); this.pair.localToWorld(this.baseL.set(0, reach[0], 0));
+    this.root.updateMatrixWorld(true); const reach = this.me.arm.blade; this.tip.set(0, reach[1], 0); this.sword.localToWorld(this.tip); this.base.set(0, reach[0], 0); this.sword.localToWorld(this.base); this.root.localToWorld(this.left.copy(n.handL!.position)); this.root.localToWorld(this.right.copy(n.handR!.position)); this.pair.localToWorld(this.tipL.set(0, reach[1], 0)); this.pair.localToWorld(this.baseL.set(0, reach[0], 0));
     // Cloth follows, always a little late.
     const cd = Math.min(dt, 0.05), bx = -Math.sin(this.yaw), bz = -Math.cos(this.yaw), sp = Math.hypot(this.speedX, this.speedZ), sway = Math.sin(time * 1.7) * 0.4, st = stirAt(this.x, this.z, this.air);
     this.tail.update(cd, body.localToWorld(this.a.set(0, 0.36, -0.17)), this.b.set(bx - bz * sway + wind.x * 0.25 + st.x * 0.5, -0.1 + sway * 0.3 - Math.min(0.3, sp * 0.05), bz + bx * sway + wind.z * 0.25 + st.z * 0.5));
@@ -105,11 +105,12 @@ export class WickView extends Figure {
 
 /** Flicker. She keeps behind his shoulder and out of the way, and goes to the old man's face for as long as a trick takes. */
 export class Moth {
-  readonly root = new THREE.Group(); private readonly her = new Flicker('flicker'); private readonly at = V(0, 1.8, 0); private readonly to = V(); private readonly look = V(); private busy = 0; private over = false; private here = false; private sat = 0;
+  readonly root = new THREE.Group(); readonly her = new Flicker('flicker'); /** Where she is sitting, when she is not flying. */ seat: { x: number; y: number; z: number; yaw: number; to: THREE.Vector3; speak: boolean } | null = null; private readonly at = V(0, 1.8, 0); private readonly to = V(); private readonly look = V(); private busy = 0; private over = false; private here = false; private sat = 0;
   constructor(scene: THREE.Scene) { this.her.root.scale.setScalar(0.72); this.root.add(this.her.root); scene.add(this.root); }
   /** Off she goes, for this many seconds. */ send(secs: number, him: boolean) { this.busy = secs; this.over = him; }
   /** She keeps to the left of him on the screen. Anywhere behind his shoulder she would hang in front of the one man you have to watch. */
   update(dt: number, time: number, wick: WickView, keeper: KeeperView, cam: THREE.Camera, tale: Tale | null = null, lamp: { x: number; z: number } | null = null, film = false) {
+    if (this.seat) { const s = this.seat, o = this.her.root; this.root.visible = true; this.her.flying = 0; this.her.effort = 0; o.position.set(s.x, s.y, s.z); this.her.update(dt, time, s.to, s.yaw, false, 6); o.rotation.y = s.yaw; return; }
     // She has not come yet. When she does, it is from high up behind him, on the lantern side.
     const alone = film || !!tale?.alone; this.root.visible = !alone; if (alone) { this.here = false; this.sat = 0; return; } if (tale && !this.here && lamp) { const p = keeper.root.position; this.at.set(p.x + lamp.x * 0.22, 3.1, p.z + lamp.z * 0.12); } this.here = true;
     if (tale && (tale.phase === 'after' ? tale.f > TALE.lands : tale.phase === 'lit')) {

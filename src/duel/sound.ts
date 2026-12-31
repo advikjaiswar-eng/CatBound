@@ -2,7 +2,8 @@ import { Recordings, type Cut } from '../audio/recordings';
 import type { V3 } from '../core/math';
 import type { WeaponId } from '../data/weapons';
 import { Battle } from './battle';
-import { Dirge } from './dirge';
+import type { AshMoment } from './ash';
+import { Dirge, Town } from './dirge';
 import type { Duel, DuelEvent } from './duel';
 import type { Moment } from './ending';
 import type { VigilMoment } from './vigil';
@@ -18,13 +19,13 @@ const WIND: Record<Name, Noise[]> = {
 
 /** Every sound is one of the game's own recordings. A sharp parry is three at once: the edge, the weight, and the ring after. */
 export class Sound {
-  private ctx: AudioContext | null = null; private r: Recordings | null = null; dirge: Dirge | null = null; battle: Battle | null = null; private master!: GainNode; private band!: GainNode; volume = 0.8; private song = 0.8; private scraped = -99; /** The sea, a long way down. Only at the summit, and only until the fight. */ private surf: GainNode | null = null; private tide: HTMLAudioElement | null = null; private deep = 0; seaUrl = '';
+  private ctx: AudioContext | null = null; private r: Recordings | null = null; dirge: Dirge | null = null; town: Town | null = null; battle: Battle | null = null; private master!: GainNode; private band!: GainNode; volume = 0.8; private song = 0.8; private scraped = -99; /** The sea, a long way down. Only at the summit, and only until the fight. */ private surf: GainNode | null = null; private tide: HTMLAudioElement | null = null; private deep = 0; seaUrl = '';
   constructor(private readonly duel: Duel) {}
   /** Browsers only allow sound after a press. */
-  /** Everything the ending needs has loaded. */ get ready() { return !!this.r?.ready && !!this.dirge?.ready; }
+  /** Everything the ending needs has loaded. */ get ready() { return !!this.r?.ready && !!this.dirge?.ready && !!this.town?.ready; }
   wake() {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
-    try { const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), comp = c.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.master.gain.value = this.volume * 1.7; this.master.connect(comp).connect(c.destination); this.r = new Recordings(c, this.master); this.band = c.createGain(); this.band.gain.value = this.song * 1.25; this.band.connect(this.master); this.dirge = new Dirge(c, this.band); this.battle = new Battle(c, this.band); this.flood(); } catch { this.ctx = null; }
+    try { const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), comp = c.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.master.gain.value = this.volume * 1.7; this.master.connect(comp).connect(c.destination); this.r = new Recordings(c, this.master); this.band = c.createGain(); this.band.gain.value = this.song * 1.25; this.band.connect(this.master); this.dirge = new Dirge(c, this.band); this.town = new Town(c, this.master); this.battle = new Battle(c, this.band); this.flood(); } catch { this.ctx = null; }
   }
   level(v: number) { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v * 1.7, this.ctx.currentTime, 0.02); }
   /** The music, against everything else. */
@@ -63,6 +64,17 @@ export class Sound {
     }
   }
 
+  /** After the light: a great deal of noise a long way down, and then hardly any. */
+  private ash(what: AshMoment, n: number) {
+    const r = this.r!, D = this.duel.wick, near = { at: { x: D.x, y: 0.7, z: D.z }, size: 5 } as const; switch (what) {
+      case 'pour': this.sea(0.5, 2); r.play('gust', { rank: 'hit', gain: 0.5, rate: 0.45 }); return; case 'ship': r.play('creak', { rank: 'voice', gain: 0.35, rate: 0.6, wet: 0.8 }); r.play('creak', { rank: 'voice', gain: 0.3, rate: 0.5, wet: 0.8, in: 4.2 }); return;
+      case 'flake': this.sea(0.34, 1.5); r.play('lint', { rank: 'voice', gain: 0.5, rate: 0.7, ...near }); return; case 'falls': r.play('gust', { rank: 'ambience', gain: 0.28, rate: 0.4 }); return;
+      case 'coat': r.play('cloth', { rank: 'voice', gain: 0.8, rate: 0.5, ...near }); r.play('strap', { rank: 'voice', gain: 0.25, rate: 0.6, in: 0.35, ...near }); return;
+      case 'boats': this.sea(0.42, 3); for (const [t, g, k] of [[0, 0.6, 0.9], [0.55, 0.45, 1.1], [1.1, 0.35, 1.25]] as const) r.play('paper', { rank: 'voice', gain: g, rate: k, in: t }); return;
+      // Every bell in the harbour, once. Nobody down there is pulling a rope.
+      case 'toll': r.play('ring', { rank: 'danger', gain: [0.5, 0.42, 0.55, 0.48, 0.6, 0.52, 0.66, 0.9][n]!, take: [1, 3, 0, 2, 1, 3, 2, 0][n]!, rate: [0.75, 0.75, 0.75, 0.75, 0.5, 0.5, 0.5, 0.5][n]!, wet: 1 }); return; case 'black': if (!n) r.play('ring', { rank: 'danger', gain: 0.8, take: 0, rate: 0.375, wet: 1 }); this.sea(0.2, 0.3); return; default:
+    }
+  }
   /** How he dies. His bell, a drum, and at the end a knock; the music under them is in dirge.ts. */
   private last(what: Moment, n: number, at: V3) {
     const r = this.r!, far = { at, size: 14 } as const, bell = (gain: number, rate: number, wait = 0) => r.play('ring', { rank: 'danger', gain, rate, take: 1, wet: 1, in: wait });
@@ -168,6 +180,7 @@ export class Sound {
         r.play('gust', { rank: 'hit', gain: 0.35, rate: 2.3 - e.n * 0.09 }); r.play('lint', { rank: 'hit', gain: 0.6, rate: 0.7, in: 0.02 }); r.play('drum', { rank: 'hit', gain: 0.25 + e.n * 0.06, rate: 0.55 }); return;
       case 'clang': r.play('clang', { rank: 'danger', gain: 1.3, rate: 0.62, at: e.at, size: 12 }); r.play('steel', { rank: 'danger', gain: 0.8, rate: 0.6 }); r.play('boom', { rank: 'danger', gain: 0.7, rate: 0.8 }); r.play('ring', { rank: 'danger', gain: 0.7, rate: 0.5, take: 1, wet: 0.9, in: 0.01, at: e.at, size: 12 }); return;
       case 'end': this.last(e.what, e.n, e.at); if (e.what === 'over' && this.duel.ending?.skipped) this.dirge?.hush(0.8); else this.dirge?.handle(e.what, e.n); return;
+      case 'ash': this.ash(e.what, e.n); this.dirge?.ash(e.what); this.town?.ash(e.what); return;
       case 'vigil': this.vigil(e.what, e.n, e.at); this.dirge?.lamp(e.what, e.n); return;
       case 'pin': r.purr(false); r.play('thud', { rank: 'hit', gain: 1.3, rate: 0.7 }); r.play('land', { rank: 'hit', gain: 1, rate: 0.7, in: 0.12 }); r.play('yowl', { rank: 'voice', gain: 0.35, rate: 1.1, in: 0.04 }); return;
       case 'knock': if (e.ring !== undefined) { r.play('fire', { rank: 'hit', gain: 0.45, rate: 1.5, in: 0.06 }); r.play('chime', { rank: 'voice', gain: 0.2, rate: [0.5, 0.67, 0.75][e.ring]!, take: 1, in: 0.05 }); } r.play('thud', { rank: 'danger', gain: 0.9, rate: 1.25, at: e.at, size: e.ring === undefined ? 9 : 16 }); r.play('ring', { rank: 'danger', gain: 0.35, rate: 0.7, take: 1, wet: 0.9, at: e.at, size: 9 }); return;

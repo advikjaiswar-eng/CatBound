@@ -10,7 +10,8 @@ import { mix, onBlade, REST, sample, set, toPost, type Pose, type Track } from '
 import { EFFECT, MANA, POWER_IDS, POWERS, TRICK_IDS, TRICKS, VEIL, type Trick } from './powers';
 import { Keeper } from './snuffer';
 import { Ending, type Moment } from './ending';
-import { Vigil, type VigilMoment } from './vigil';
+import { NOBODY, type AshMoment, type Past } from './ash';
+import { Vigil, type Light, type VigilMoment } from './vigil';
 import { Entrance } from './entrance';
 import { Summit, Woken, type Opening } from './summit';
 import { Tale } from './tale';
@@ -47,7 +48,7 @@ export type DuelEvent =
   | { type: 'hush' } | { type: 'puff'; n: number } | { type: 'whirl' } | { type: 'crater'; at: V3 } | { type: 'entered'; skipped: boolean }
   /** The summit: he is up there, a letter of his name (or all of it, at -1), and iron on stone. */ | { type: 'summit' } | { type: 'name'; n: number } | { type: 'clang'; at: V3 } | { type: 'shower'; at: V3 }
   /** How he dies, one moment at a time. */ | { type: 'end'; what: Moment; n: number; at: V3 }
-  /** What happens at the lamp after that, on the mountain. */ | { type: 'vigil'; what: VigilMoment; n: number; at: V3 };
+  /** What happens at the lamp after that, on the mountain. */ | { type: 'vigil'; what: VigilMoment; n: number; at: V3 } | { type: 'ash'; what: AshMoment; n: number };
 
 const A = v3(), B = v3(), tmp: Pose = { ...REST };
 /** Fills in a pose for a part of a frame. */
@@ -313,7 +314,7 @@ export class Duel {
   /** How many frames a blow waits for a parry from a player whose screen runs behind. 0 for everybody else. */ grace = 0;
   lastHit = -999; slipped = -999; /** Frames since somebody lost, or -1. */ ended = -1; result: 'dead' | 'won' | null = null; began = 0;
   /** Set to play the first meeting instead of the plain fight. */ story = false; tale: Tale | null = null; entrance: Opening | null = null; /** On the mountain, in the story: his other entrance, and the coat after every loss. The fight between them is the same. */ summit = false;
-  /** Set to play how he dies when he loses. Never in the first meeting: he gets up from that one. */ finale = false; ending: Ending | null = null; /** On the mountain the ending is not the end. The lamp is still dark. */ vigil: Vigil | null = null; /** Press once to hold on, and once to let go. */ tapHold = false;
+  /** Set to play how he dies when he loses. Never in the first meeting: he gets up from that one. */ finale = false; ending: Ending | null = null; /** On the mountain the ending is not the end. The lamp is still dark. */ vigil: Vigil | null = null; /** Press once to hold on, and once to let go. */ tapHold = false; /** What the story remembers. */ past: Past = NOBODY;
   constructor(seed = 1) { this.rng = new Rng(seed); this.begin(); }
   emit(e: DuelEvent) { this.events.push(e); }
   /** Nothing left in the air. */ clear() { this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; }
@@ -321,7 +322,7 @@ export class Duel {
   /** `film`: with the entrance in front of it. */
   begin(film = false) { const woken = this.result === 'dead' && !film; this.tale = this.entrance = this.ending = this.vigil = null; this.keeper.fixed = false; this.ended = -1; this.result = null; this.began = this.t; this.lastHit = -999; this.ring = this.storm = this.star = this.decoy = null; this.shots.length = 0; this.wick.reset(0, -2.6, 0); this.keeper.reset(0, 1.6, Math.PI); this.emit({ type: 'begin' }); if (film) this.entrance = this.summit ? new Summit(this) : new Entrance(this); else if (this.summit && woken) this.entrance = new Woken(this); else if (this.story) this.tale = new Tale(this, woken); }
   over(r: 'dead' | 'won') { if (this.result) return; this.result = r; this.ended = 0; this.emit({ type: r }); if (r === 'won' && this.finale && !this.tale) this.ending = new Ending(this); }
-  /** Won on another day, and left before the lamp was lit: straight to the cat by himself. */ resume() { this.begin(); this.keeper.hp = 0; this.result = 'won'; this.ended = 0; this.vigil = new Vigil(this, true); }
+  /** Won on another day, and left before the lamp was lit: straight to the cat by himself. */ resume(set: Light | null = null) { this.begin(); this.keeper.hp = 0; this.result = 'won'; this.ended = 0; this.vigil = new Vigil(this, true, set); }
   tick(c: Cmd) { this.t++; if (this.ended >= 0) this.ended++; if (this.entrance) c = this.entrance.tick(this, c); else if (this.ending) { c = this.ending.tick(this, c); if (this.summit && this.ending.done) { this.ending = null; this.vigil = new Vigil(this); } } else if (this.vigil) c = this.vigil.tick(this, c); else if (this.tale) c = this.tale.tick(this, c); this.wick.tick(this, c); if (this.decoy && this.t - this.decoy.t > TRICKS.veil.time) this.decoy = null; this.keeper.tick(this); this.wave(); this.fly(); this.sky(); }
   /** Frames since a blow that this press was meant for, or a big number. */
   late(ago: number) { const by = this.t - ago - this.lastHit; if (by <= 0 || by > 12) return 999; this.emit({ type: 'late', by }); this.lastHit = -999; return by; }

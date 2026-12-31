@@ -104,8 +104,8 @@ function isles(uP: { value: THREE.Texture }) {
   for (let i = 0; i < 26; i++) { const a = (176 + (rng.next() - 0.5) * 9) * D, r = R - 3; lamps.push(Math.sin(a) * r, FOOT + 0.35 + rng.next() ** 2 * 2.4, Math.cos(a) * r); }
   const m = new THREE.Mesh(mergeGeometries(all)!, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...air, uP },
     vertexShader: 'attribute float run; varying float vR; varying vec3 vN, vP, vAir; void main() { vR = run; vN = normal; vP = position; vAir = position - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `${AIR_GLSL} uniform sampler2D uP; varying float vR; varying vec3 vN, vP;
-      void main() { vec3 n = normalize(vN); if (dot(n.xz, vP.xz) > 0.0) n = -n; float s = texture2D(uP, vec2(vR * 0.021, vP.y * 0.05)).r; vec3 c = vec3(0.016, 0.024, 0.040) * (0.6 + 0.8 * s) + vec3(0.075, 0.030, 0.020) * smoothstep(0.1, 0.7, dot(n, normalize(vec3(uRay.x, 0.25, uRay.z))) + (s - 0.5)) + vec3(0.020, 0.032, 0.046) * smoothstep(0.0, 0.8, dot(n, uMoon) + (s - 0.5));
+    fragmentShader: `${AIR_GLSL} uniform sampler2D uP; uniform vec3 uPour; varying float vR; varying vec3 vN, vP;
+      void main() { vec3 n = normalize(vN); if (dot(n.xz, vP.xz) > 0.0) n = -n; float s = texture2D(uP, vec2(vR * 0.021, vP.y * 0.05)).r; vec3 c = vec3(0.016, 0.024, 0.040) * (0.6 + 0.8 * s) + vec3(0.075, 0.030, 0.020) * smoothstep(0.1, 0.7, dot(n, normalize(vec3(uRay.x, 0.25, uRay.z))) + (s - 0.5)) + vec3(0.020, 0.032, 0.046) * smoothstep(0.0, 0.8, dot(n, uMoon) + (s - 0.5)); c += uGold * uPour.y * (1.0 - 0.7 * uPour.z) * smoothstep(620.0, 900.0, uPour.x) * (0.10 + 0.34 * smoothstep(0.1, 0.9, dot(n, normalize(-vP)) + (s - 0.5) * 0.8));
         gl_FragColor = vec4(mix(c, mist(vAir), 0.50 + 0.38 * smoothstep(3.0, 0.0, vP.y + 13.4)), 1.0); }` })); m.name = 'cliffs';
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); const p = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...air }, vertexShader: 'void main() { gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); gl_PointSize = 3.5; }', fragmentShader: 'uniform vec3 uGold; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uGold * 2.2, smoothstep(1.0, 0.2, r)); }' })); p.renderOrder = 4; m.add(p); return m;
 }
@@ -116,12 +116,12 @@ const SEA = `{ vec3 hz = skyAt(normalize(vec3(d.x, 0.02, d.z)), 0.5) * 0.92; flo
           vec3 n = normalize(vec3((n1 * 0.30 + n2 * 0.34 + n3 * 0.30 * near) * 0.8, 1.0).xzy), r = reflect(d, n); r.y = abs(r.y) + 0.015; float fr = 0.05 + 0.80 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 4.0);
           vec3 c1 = mix(vec3(0.008, 0.024, 0.040), skyAt(normalize(r), 0.22) * 0.95, fr); float swell = texture2D(uP, q * vec2(0.0016, 0.0031) + 0.2).b; c1 *= 0.72 + 0.56 * swell;
           float path = pow(max(dot(normalize(d.xz), normalize(uSun.xz)), 0.0), 260.0), spark = smoothstep(0.56, 0.74, texture2D(uP, vec2(az * 46.0, d.y * 70.0 + w * 0.02)).g * 0.6 + texture2D(uP, q * 0.021 + w * 0.004).r * 0.45); c1 += vec3(1.5, 0.52, 0.125) * path * (0.10 + 1.15 * spark);
-          c1 += vec3(0.045, 0.060, 0.072) * smoothstep(0.66, 0.80, texture2D(uP, q * 0.0105 + n2 * 0.05).b) * near; vec3 sea = mix(c1, hz, 1.0 - exp(-t * t / 9.0e6)); c = mix(sea, c, smoothstep(-0.003, 0.004, d.y)); }`;
+          if (uPour.y > 0.0) { float far = length(q), g = (1.0 - smoothstep(uPour.x * 0.62, uPour.x + 1.0, far)) * exp(-far / 1500.0) * uPour.y, gl = smoothstep(0.38, 0.80, texture2D(uP, q * vec2(0.011, 0.023) + w * 0.003).r * 0.55 + texture2D(uP, q.yx * 0.037 - w * 0.005).g * 0.5); c1 += uGold * g * (0.20 + 0.85 * gl) * (1.0 - 0.72 * uPour.z); c1 = mix(c1, vec3(0.085, 0.080, 0.082), 0.42 * uPour.z); } c1 += vec3(0.045, 0.060, 0.072) * smoothstep(0.66, 0.80, texture2D(uP, q * 0.0105 + n2 * 0.05).b) * near; vec3 sea = mix(c1, hz, 1.0 - exp(-t * t / 9.0e6)); c = mix(sea, c, smoothstep(-0.003, 0.004, d.y)); }`;
 
 function sky(uP: { value: THREE.Texture }, high = false) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(100, 40, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...air, uP },
     vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `${SKY_GLSL} uniform sampler2D uP; varying vec3 vD;
+    fragmentShader: `${SKY_GLSL} uniform sampler2D uP; uniform vec3 uPour; varying vec3 vD;
       void main() { vec3 d = normalize(vD), c = skyAt(d, 0.0); float h = max(d.y, 0.0), az = atan(d.x, d.z) / 6.2831853, s = max(dot(d, uSun), 0.0);
         // Long torn banks of cloud, lit from underneath by a sun lower than they are.
         vec2 u = vec2(az * 3.0, h * 2.1 + 0.04 * sin(az * 19.0)); vec2 wob = texture2D(uP, u * vec2(1.0, 2.0) + 0.31).gb - 0.5; float a = texture2D(uP, u * vec2(1.0, 1.9) + wob * 0.11 + vec2(uWind.z * 0.0016 + 0.12, 0.0)).r, b = texture2D(uP, u * vec2(2.0, 5.2) + wob * 0.18 + vec2(uWind.z * 0.0026, 0.4)).g;
@@ -132,6 +132,7 @@ function sky(uP: { value: THREE.Texture }, high = false) {
         vec3 e = normalize(uMoon + vec3(0.011, 0.006, 0.0)); float mo = smoothstep(0.0225, 0.0205, acos(clamp(dot(d, uMoon), -1.0, 1.0))) * smoothstep(0.0195, 0.0225, acos(clamp(dot(d, e), -1.0, 1.0))); c = mix(c, vec3(1.3, 1.5, 1.6), mo * (1.0 - dens));
         // Under the horizon there is only mist and a line of light on the sea.
         if (d.y < 0.012) ${high ? SEA : `{ vec3 g = normalize(vec3(d.x, 0.03, d.z)); vec3 sea = skyAt(g, 0.5) * 0.92; float gl = pow(max(dot(normalize(d.xz), normalize(uSun.xz)), 0.0), 900.0) * smoothstep(-0.07, 0.0, d.y); sea += vec3(1.6, 0.58, 0.14) * gl * (0.45 + 0.9 * step(0.5, texture2D(uP, vec2(az * 30.0, d.y * 90.0 + uWind.z * 0.02)).g)); c = mix(sea, c, smoothstep(-0.006, 0.012, d.y)); }`}
+        c = mix(c, vec3(0.105, 0.100, 0.108), 0.42 * uPour.z);
         gl_FragColor = vec4(c, 1.0); }` })); m.frustumCulled = false; m.renderOrder = 3; m.name = 'sky'; return m;
 }
 

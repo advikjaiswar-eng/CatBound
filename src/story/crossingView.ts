@@ -8,6 +8,7 @@ import type { PlaceView } from '../world/place';
 import { valueNoise as vn } from '../world/terrain';
 import { Moth, type Actors } from './actors';
 import { FOLD, MOOR, STEP_OFF, type Crossing } from './crossing';
+import { flat, paperBoat } from './paper';
 import { SeaView } from './seaView';
 import type { Story } from './story';
 
@@ -17,14 +18,7 @@ const SEAT = V(0, 0.36, -0.5), BOW = V(-0.12, 0.71, 1.3), LOCK = V(0.84, 0.72, 0
 const PAPER = 0xfff3da;
 /** Three states of the same sheet. */
 const sheet = () => { const g = new THREE.PlaneGeometry(0.34, 0.34).rotateX(-Math.PI / 2); return g; };
-const flat = (pts: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.computeVertexNormals(); return g; };
 const triangle = () => flat([-0.24, 0, 0, 0.24, 0, 0, 0, 0.24, 0.015, 0.24, 0, 0.03, -0.24, 0, 0.03, 0, 0.24, 0.015]);
-const paperBoat = () => {
-  // Pointed at both ends, open along the top, with the peak of the sheet standing up in the middle.
-  const L = 0.27, W = 0.085, H = 0.1, p: number[] = [], tri = (...q: number[][]) => { for (const v of q) p.push(...v); };
-  for (const s of [-1, 1]) { const a = [0, 0, -L * 0.45], b = [0, 0, L * 0.45], c = [0, H * 1.35, L], d = [0, H * 1.35, -L], m = [s * W, H * 0.92, 0]; if (s > 0) { tri(a, m, b); tri(b, m, c); tri(d, m, a); } else { tri(a, b, m); tri(b, c, m); tri(d, a, m); } }
-  tri([0, 0.03, -L * 0.52], [0, 0.03, L * 0.52], [0, H * 2.35, 0]); return flat(p);
-};
 interface Afloat { o: THREE.Mesh; x: number; z: number; vx: number; vz: number; yaw: number; spin: number; age: number }
 
 /** Two small somethings, seen through moving water. Drawn as light and never as a shape with an edge. */

@@ -1,4 +1,5 @@
 import { angleDelta, clamp, lerp, smooth, type V3 } from '../core/math';
+import { Ash } from './ash';
 import { LANTERN } from './court';
 import type { Act, Cmd, Duel } from './duel';
 import { PLACE, type Loose } from './ending';
@@ -10,7 +11,7 @@ import { READY } from './wick';
 
 export type Light = 'blaze' | 'ember';
 /** Frames, at sixty a second. `hold` is how long the flame takes from nothing to full. */
-export const VIGIL = { wake: 200, near: 1.35, hold: 480, sink: 2000, grace: 16, touch: 34, pause: 46, run: 190, look: 230, shut: 300, black: 60, away: 18, swell: [0.3, 0.62] } as const;
+export const VIGIL = { wake: 200, near: 1.35, hold: 480, sink: 2000, grace: 16, touch: 34, pause: 46, run: 190, look: 230, shut: 210, away: 18, swell: [0.3, 0.62] } as const;
 
 const AZ = Math.atan2(LANTERN.x, LANTERN.z), U = { x: Math.sin(AZ), z: Math.cos(AZ) };
 /** The way everything here is measured: `r` metres from the middle of the court towards the lamp, `l` metres to the left of that. */
@@ -41,7 +42,7 @@ const SHOTS = {
 };
 const Q: number[] = [];
 
-export type VigilPart = 'wake' | 'walk' | 'near' | 'hold' | 'catch' | 'choose' | 'shut' | 'done';
+export type VigilPart = 'wake' | 'walk' | 'near' | 'hold' | 'catch' | 'choose' | 'shut' | 'ash' | 'done';
 export type VigilMoment = 'cut' | 'wake' | 'spark' | 'touch' | 'sinks' | 'swell' | 'full' | 'run' | 'lit' | 'set' | 'over';
 
 /**
@@ -51,19 +52,20 @@ export type VigilMoment = 'cut' | 'wake' | 'spark' | 'touch' | 'sinks' | 'swell'
 export class Vigil {
   part: VigilPart = 'wake'; f = 0; /** How full the flame is, 0 to 1. */ flame = 0; /** The paw is down and the flame is growing. */ on = false; /** Frames since that last changed. */ since = 0; light: Light | null = null; /** What is pointed at, while the player chooses. */ at: Light | null = null; skipped = false; /** The lamp itself. */ lit = false;
   /** Only what he wore is still here. */ readonly gone = true; /** Frames of the story it took. */ held = 0; private bent = 0; private bend = 0; private wasBent = 0; private touched = false; private away = 0; private toggled = false; /** Presses so short that somebody may not be able to keep one down. */ taps = 0; private swells = 0; private going = 0; /** How far the camera is the player's own, now and a tick ago. It is never handed over in one step. */ private mine = 0; private before = 0;
-  constructor(d: Duel, /** The fight was won another day. */ private readonly again = false) {
-    const w = d.wick, k = d.keeper; d.clear(); d.shots.length = 0; k.fixed = true; w.purr = w.veil = 0; w.lock = false; if (again) { w.place(ALONE.x, ALONE.z, 0); k.place(PLACE.him.x, PLACE.him.z, Math.PI); k.play(DOWN, 1); } w.play(WAKE, 1e9); this.tell(d, again ? 'cut' : 'wake', 0, w);
+  /** What the light brings. */ fallen: Ash | null = null;
+  constructor(d: Duel, /** The fight was won another day. */ private readonly again = false, /** And the lamp lit, with its shutters set. */ set: Light | null = null) {
+    const w = d.wick, k = d.keeper; d.clear(); d.shots.length = 0; k.fixed = true; w.purr = w.veil = 0; w.lock = false; if (again) { w.place(ALONE.x, ALONE.z, 0); k.place(PLACE.him.x, PLACE.him.z, Math.PI); k.play(DOWN, 1); } w.play(WAKE, 1e9); if (set) { this.flame = 1; this.lit = true; this.light = this.at = set; w.place(HERE.x, HERE.z, AZ); w.play(cat(CAT.up, 1), 1e9); this.fall(d); } this.tell(d, again ? 'cut' : 'wake', 0, w);
   }
   get done() { return this.part === 'done'; }
   /** The bars are away while the player walks. */ get film() { return this.part !== 'walk' && !this.done; }
   readonly pace = 1;
   /** Which way the ash goes, and how fast: 1 is down. When nobody holds the light, the world is calm. */
-  get ash() { return this.part === 'hold' && this.on ? lerp(0.35, 0.9, this.flame) : this.lit ? 0.7 : 0.3; }
+  get ash() { return this.fallen ? 0.55 : this.part === 'hold' && this.on ? lerp(0.35, 0.9, this.flame) : this.lit ? 0.7 : 0.3; }
   /** 0 to 1. The ending leaves it nearly black, and it lifts from there. */
-  get dark() { const V = VIGIL; return this.done ? 1 : this.part === 'wake' ? (this.again ? 1 : 0.86) * (1 - smooth(10, 120, this.f)) : this.part === 'shut' ? smooth(V.shut - V.black, V.shut, this.f) : 0; }
+  get dark() { return this.done ? 1 : this.fallen ? Math.max(this.fallen.dark, this.again ? 1 - smooth(5, 70, this.fallen.f) : 0) : this.part === 'wake' ? (this.again ? 1 : 0.86) * (1 - smooth(10, 120, this.f)) : 0; }
   /** How far the shutters stand open. Shut, or the low sun behind the bars looks like a flame. They swing half open when the lamp takes, and hang there until somebody decides. */
-  get shutters() { return this.light ? lerp(0.3, this.light === 'blaze' ? 1 : 0.43, smooth(34, 130, this.done ? 999 : this.f)) : !this.lit ? 0 : this.part === 'catch' ? 0.3 * smooth(0, 80, this.f - VIGIL.run) : 0.3; }
-  /** The size of the lamp's own flame. */ get size() { return this.light ? lerp(1.35, this.light === 'blaze' ? 1.8 : 0.95, smooth(40, 140, this.done ? 999 : this.f)) : 1.35; }
+  get shutters() { return this.light ? lerp(0.3, this.light === 'blaze' ? 1 : 0.43, smooth(34, 130, this.fallen ? 999 : this.f)) : !this.lit ? 0 : this.part === 'catch' ? 0.3 * smooth(0, 80, this.f - VIGIL.run) : 0.3; }
+  /** The size of the lamp's own flame. */ get size() { return this.light ? lerp(1.35, this.light === 'blaze' ? 1.8 : 0.95, smooth(40, 140, this.fallen ? 999 : this.f)) : 1.35; }
   /** How far up the cord the light has run, or -1. */ get running() { const V = VIGIL, f = this.f - V.pause; return this.part === 'catch' && f >= 0 && this.f < V.run ? f / (V.run - V.pause) : -1; }
   asks(d: Duel): 'lamp' | 'hold' | 'choose' | null { return this.part === 'walk' ? this.near(d) ? 'hold' : 'lamp' : this.part === 'hold' && !this.on && this.since > 24 ? 'hold' : this.part === 'choose' && this.f > 30 ? 'choose' : null; }
   near(d: Duel) { return Math.hypot(d.wick.x - HERE.x, d.wick.z - HERE.z) < VIGIL.near; }
@@ -71,9 +73,10 @@ export class Vigil {
   private go(p: VigilPart) { this.part = p; this.f = 0; }
   /** Past all of it, except for the one thing only the player can decide. */
   skip(d: Duel) {
-    if (this.part === 'choose' || this.part === 'shut' || this.done) return; const w = d.wick; this.skipped = true; this.flame = 1; this.on = false; w.lock = false;
+    if (this.fallen) { this.fallen.skip(d); return; } if (this.part === 'choose' || this.part === 'shut' || this.done) return; const w = d.wick; this.skipped = true; this.flame = 1; this.on = false; w.lock = false;
     w.place(HERE.x, HERE.z, AZ); w.play(cat(CAT.up, 1), 1e9); this.go('choose'); if (!this.lit) { this.lit = true; this.tell(d, 'lit', 1); } this.tell(d, 'cut');
   }
+  private fall(d: Duel) { this.go('ash'); this.fallen = new Ash(d, d.past, this.light!); }
   choose(d: Duel, l: Light) { if (this.part !== 'choose') return; this.light = this.at = l; d.wick.play(track(READY, [{ f: 26, e: 'io', p: { ...READY, ...CAT.set } }, { f: 90, e: 'io', p: { lean: 0.3, py: -0.08 } }, { f: 140, e: 'io', p: { ...READY, ...CAT.up } }]), 1e9); this.go('shut'); }
 
   tick(d: Duel, c: Cmd): Cmd {
@@ -106,7 +109,8 @@ export class Vigil {
         // Nothing is chosen until the player has pointed at one, so a finger still down from before cannot decide it.
         const x = c.side ?? 0; if (x < -0.45) this.at = 'blaze'; else if (x > 0.45) this.at = 'ember'; if (f > 30 && pressed && this.at) this.choose(d, this.at); return none;
       }
-      case 'shut': if (f === 34) this.tell(d, 'set', this.light === 'blaze' ? 1 : 0, { ...LANTERN, y: 3 }); if (f >= S.shut) { this.go('done'); this.tell(d, 'over'); } return none;
+      case 'shut': if (f === 34) this.tell(d, 'set', this.light === 'blaze' ? 1 : 0, { ...LANTERN, y: 3 }); if (f >= S.shut) this.fall(d); return none;
+      case 'ash': { const q = this.fallen!.tick(d, c); if (this.fallen!.done) { this.go('done'); this.tell(d, 'over'); } return q; }
       default: return none;
     }
   }
@@ -114,6 +118,7 @@ export class Vigil {
   pole(o: Loose): boolean { const P = PLACE.pole; o.x = P.x; o.y = P.y; o.z = P.z; o.tilt = P.tilt; o.az = P.az; return true; }
 
   shot(o: Shot, part: number) {
+    if (this.fallen) { this.fallen.shot(o, part); return; }
     const f = this.f - 1 + part, e = lerp(this.wasBent, this.bent, part) * 100, S = VIGIL, put = (rows: readonly Row[], at: number, own = 0) => { along(rows, at, Q); [o.x, o.y, o.z, o.ax, o.ay, o.az, o.fov] = Q as [number, number, number, number, number, number, number]; o.own = own; }, own = smooth(0, 1, lerp(this.before, this.mine, part)), first = this.part === 'walk' && f < 30 && !this.touched;
     if (this.part === 'wake' || first) put(SHOTS.wake, first ? S.wake : f, own); else if (this.part === 'walk' || this.part === 'near' || this.part === 'hold') put(SHOTS.hold, e, own);
     else put(SHOTS.up, this.part === 'catch' ? f : this.part === 'choose' && !this.skipped ? S.run + S.look + Math.min(f, 200) : 860);
