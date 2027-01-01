@@ -55,7 +55,7 @@ export class Combat {
     for (const e of this.sim.enemies) {
       if (!e.hittable || done.has(e.index)) continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-      if (d - e.def.radius > m.reach || Math.abs(e.pos.y - p.pos.y) > 2.2) continue;
+      if (d - e.def.radius > m.reach * this.sim.perks.reach || Math.abs(e.pos.y - p.pos.y) > 2.2) continue;
       // Widen the arc by the target's angular size so edge contacts count.
       const size = d > e.def.radius ? Math.asin(e.def.radius / d) : Math.PI;
       if (Math.abs(angleDelta(p.yaw, yawOf(dx, dz))) > (m.arcDeg * DEG) / 2 + size) continue;
@@ -64,11 +64,11 @@ export class Combat {
       // Blend "away from hero" with "where the hero faces" so groups fly together.
       let kx = dx * k + Math.sin(p.yaw), kz = dz * k + Math.cos(p.yaw);
       const kl = Math.hypot(kx, kz) || 1; kx /= kl; kz /= kl;
-      this.apply(e, { mult: m.mult * p.weapon.power * share, knockback: m.knockback, stagger: m.stagger * share, heavy: m.heavy, dx: kx, dz: kz, from: p.pos, mana: m.heavy ? 0 : p.weapon.manaPerHit * share, flurry: share < 1 });
+      this.apply(e, { mult: m.mult * p.weapon.power * share * (p.comboIndex === 2 && !m.heavy ? this.sim.perks.third : 1), knockback: m.knockback, stagger: m.stagger * share, heavy: m.heavy, dx: kx, dz: kz, from: p.pos, mana: m.heavy ? 0 : p.weapon.manaPerHit * share, flurry: share < 1 });
     }
   }
 
-  radial(p: Player, s: SlamMove) { this.area(p.pos, s.radius, { mult: s.mult * p.weapon.power, knockback: s.knockback, stagger: s.stagger, heavy: false, from: p.pos }); }
+  radial(p: Player, s: SlamMove) { this.area(p.pos, s.radius * this.sim.perks.drum, { mult: s.mult * p.weapon.power * this.sim.perks.slam, knockback: s.knockback, stagger: s.stagger, heavy: false, from: p.pos }); }
 
   /** Hit everything in a circle, pushing outward. */
   area(c: V3, radius: number, b: Omit<Blow, 'dx' | 'dz'>, skip = -1) {
@@ -98,10 +98,11 @@ export class Combat {
     const crit = p.guaranteedCrit || sim.rng.next() < HERO.critChance + sim.perks.crit + p.critStack;
     p.guaranteedCrit = false;
     if (!b.element) p.critStack = crit ? 0 : Math.min(0.6, p.critStack + p.weapon.critBuild);
-    const damage = Math.max(1, Math.round(HERO.attack * sim.power * (b.element ? sim.perks.spell : b.heavy ? sim.perks.heavy : 1) * (e.aloft > 0 ? 1.25 : 1) * (b.mult + (shatter ? MAGIC.shatter.mult : 0)) * (crit ? HIT.critMult : 1)));
+    const damage = Math.max(1, Math.round(HERO.attack * sim.power * (b.element ? sim.perks.spell : b.heavy ? sim.perks.heavy : 1) * (e.aloft > 0 ? 1.25 + sim.perks.aloft : 1) * (e.def.elite ? sim.perks.big : 1) * (b.mult + (shatter ? MAGIC.shatter.mult : 0)) * (crit ? HIT.critMult * sim.perks.bright : 1)));
     if (b.mana) p.gainMana(b.mana * sim.perks.sip);
     if (shatter) e.thaw();
-    const kill = e.takeHit(damage, b.stagger, b.dx * b.knockback, b.dz * b.knockback);
+    const kill = e.takeHit(damage, b.stagger * sim.perks.stagger, b.dx * b.knockback, b.dz * b.knockback);
+    if (b.heavy && !b.element && !kill && sim.perks.alight) e.ignite();
     sim.hitStop(b.flurry ? HIT.stopLight : crit ? HIT.stopCrit : b.heavy ? HIT.stopHeavy : HIT.stopLight);
     sim.emit({ type: 'hit', enemy: e.index, pos, dx: b.dx, dz: b.dz, damage, crit, heavy: b.heavy, kill, element: b.element });
     if (shatter) {
@@ -127,7 +128,7 @@ export class Combat {
     if (!s || !m.shot) return;
     const w = p.weapon, t = this.sim.lockEnemy?.hittable ? this.sim.lockEnemy : this.steerTarget(p.pos, p.yaw);
     s.active = true; s.def = m.shot; s.yaw = p.yaw; s.travelled = 0; s.heavy = m.heavy; s.mult = m.mult * w.power; s.knockback = m.knockback; s.stagger = m.stagger;
-    s.mana = m.heavy ? 0 : w.manaPerHit; s.closeRange = w.closeRange; s.closeScale = w.closeScale; s.target = t?.index ?? -1; s.done.clear();
+    s.mana = m.heavy ? 0 : w.manaPerHit; s.closeRange = w.closeRange; s.closeScale = w.closeScale + this.sim.perks.close; s.target = t?.index ?? -1; s.done.clear();
     s.pos.x = p.pos.x + Math.sin(p.yaw) * 0.6; s.pos.z = p.pos.z + Math.cos(p.yaw) * 0.6; s.pos.y = p.pos.y + 0.8;
     Object.assign(s.prev, s.pos); Object.assign(s.origin, p.pos);
     this.sim.emit({ type: 'shoot', pos: { ...s.pos }, heavy: m.heavy });

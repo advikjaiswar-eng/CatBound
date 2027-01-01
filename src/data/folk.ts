@@ -9,6 +9,7 @@ export const FOLK_NAMES = {
   thistle: 'Thistle', sorrel: 'Sorrel', fen: 'Fen', dapple: 'Dapple',
   fennel: 'Mrs Fennel', cockle: 'Cockle', perrin: 'Perrin', marl: 'Marl',
   agnes: 'Agnes', rudd: 'Rudd', mina: 'Mina', ivo: 'Ivo', tilly: 'Tilly', speck: 'Speck',
+  burdock: 'Burdock', teasel: 'Teasel', glim: 'Glim', daub: 'Daub', peg: 'Peg',
 } as const;
 export type FolkId = keyof typeof FOLK_NAMES;
 export const FOLK_IDS = Object.keys(FOLK_NAMES) as FolkId[];
@@ -19,6 +20,7 @@ export const ABOUT: Record<FolkId, string> = {
   thistle: 'Writes down what the trees say.', sorrel: 'A woodcutter who has stopped.', fen: 'Went out for onions. Has been cooking ever since.', dapple: 'A moth who mends burns.',
   fennel: 'Has been out for a walk.', cockle: 'Owns one kite, most days.', perrin: 'Finds what the sea gives back.', marl: 'Sells tea in the one dry place.',
   agnes: 'Up before the gulls.', rudd: 'Lights the quay, one lamp at a time.', mina: 'Mends nets. Writes letters.', ivo: 'Guards a warehouse, rather badly.', tilly: 'Counts boats.', speck: 'Very small. Not supposed to be seen.',
+  burdock: 'Keeps bees. Speaks to them first.', teasel: 'Polishes what the trees cry.', glim: 'Blows glass. Holds their breath after.', daub: 'Paints the sea, and whoever is in front of it.', peg: 'Mends fiddles. Plays them to be sure.',
 };
 
 export interface FolkSpot { id: FolkId; x: number; z: number; yaw: number; /** What their hands are doing. */ work?: Emote; /** Somewhere they go and come back from. */ beat?: readonly (readonly [number, number])[]; when?: (s: StoryState) => boolean }
@@ -32,20 +34,20 @@ export const STOPS: Record<RegionId, { x: number; z: number; yaw: number }> = {
 export const FOLK: Record<RegionId, readonly FolkSpot[]> = {
   meadow: [
     { id: 'barley', x: -14, z: 14, yaw: 2.4, when: lit('meadow'), work: 'look' }, { id: 'hazel', x: 12, z: -8, yaw: -1.9, when: lit('meadow'), work: 'wring' },
-    { id: 'nib', x: 9, z: 9, yaw: -2.4, when: lit('meadow'), beat: [[16, 4], [8, -2], [2, 12]] }, { id: 'tuck', x: 13, z: 12, yaw: -2.2, when: lit('meadow'), work: 'sit' },
+    { id: 'nib', x: 9, z: 9, yaw: -2.4, when: lit('meadow'), beat: [[16, 4], [8, -2], [2, 12]] }, { id: 'burdock', x: -22, z: -12, yaw: 1.2, when: lit('meadow'), work: 'down' }, { id: 'tuck', x: 13, z: 12, yaw: -2.2, when: lit('meadow'), work: 'sit' },
   ],
   amberwood: [
-    { id: 'juniper', x: -6, z: -40.5, yaw: 0.9, work: 'reach' }, { id: 'mabel', x: -14.5, z: -15, yaw: 2.6, work: 'jars' }, { id: 'osk', x: 27, z: 8, yaw: -2, work: 'up', beat: [[22, 2], [24, 16]] }, { id: 'lark', x: -6, z: -20, yaw: 2.2, work: 'hop' },
+    { id: 'juniper', x: -6, z: -40.5, yaw: 0.9, work: 'reach' }, { id: 'mabel', x: -14.5, z: -15, yaw: 2.6, work: 'jars' }, { id: 'osk', x: 27, z: 8, yaw: -2, work: 'up', beat: [[22, 2], [24, 16]] }, { id: 'lark', x: -6, z: -20, yaw: 2.2, work: 'hop' }, { id: 'teasel', x: 20, z: -26, yaw: -1.4, work: 'buff' },
   ],
   hollows: [
-    { id: 'thistle', x: -22, z: -30, yaw: -1.2, work: 'write' }, { id: 'sorrel', x: 28, z: -20, yaw: -0.8, work: 'sit' }, { id: 'fen', x: -7, z: -16, yaw: 1.6, work: 'jars', when: lit('hollows') }, { id: 'dapple', x: 20, z: 12, yaw: -2.2, when: lit('hollows') },
+    { id: 'thistle', x: -22, z: -30, yaw: -1.2, work: 'write' }, { id: 'sorrel', x: 28, z: -20, yaw: -0.8, work: 'sit' }, { id: 'fen', x: -7, z: -16, yaw: 1.6, work: 'jars', when: lit('hollows') }, { id: 'dapple', x: 20, z: 12, yaw: -2.2, when: lit('hollows') }, { id: 'glim', x: -28, z: 10, yaw: 1.3, work: 'up' },
   ],
   lowtide: [
     { id: 'fennel', x: -12, z: -28, yaw: 0.6, work: 'look', when: (s) => !did('home')(s) }, { id: 'fennel', x: -45, z: -8, yaw: 0.2, work: 'sit', when: did('home') },
-    { id: 'cockle', x: 20, z: -2, yaw: 1, work: 'up', beat: [[28, 2], [24, -8]] }, { id: 'perrin', x: -8, z: 9, yaw: 0.2, work: 'down', beat: [[-16, 10], [-2, 12]] }, { id: 'marl', x: 14, z: -27, yaw: -0.4, work: 'jars' },
+    { id: 'cockle', x: 20, z: -2, yaw: 1, work: 'up', beat: [[28, 2], [24, -8]] }, { id: 'perrin', x: -8, z: 9, yaw: 0.2, work: 'down', beat: [[-16, 10], [-2, 12]] }, { id: 'marl', x: 14, z: -27, yaw: -0.4, work: 'jars' }, { id: 'daub', x: -26, z: -16, yaw: 0.4, work: 'daub' },
   ],
   harbour: [
-    { id: 'agnes', x: 9, z: -14.5, yaw: -0.6, work: 'jars' }, { id: 'rudd', x: -7, z: 12, yaw: 1.2, work: 'up', beat: [[-2, 14], [4, 12]] }, { id: 'mina', x: -15.5, z: 14.4, yaw: 1.4, work: 'wring' }, { id: 'ivo', x: 20, z: 1.5, yaw: -1.4, work: 'look' }, { id: 'tilly', x: 1, z: 19, yaw: 0.1, work: 'seaward' },
+    { id: 'agnes', x: 9, z: -14.5, yaw: -0.6, work: 'jars' }, { id: 'rudd', x: -7, z: 12, yaw: 1.2, work: 'up', beat: [[-2, 14], [4, 12]] }, { id: 'mina', x: -15.5, z: 14.4, yaw: 1.4, work: 'wring' }, { id: 'ivo', x: 20, z: 1.5, yaw: -1.4, work: 'look' }, { id: 'tilly', x: 1, z: 19, yaw: 0.1, work: 'seaward' }, { id: 'peg', x: 22, z: -14, yaw: -0.9, work: 'fiddle' },
     { id: 'speck', x: 22.5, z: 15.5, yaw: -2.2, when: did('guests') },
   ],
 };
@@ -74,5 +76,10 @@ export const TALK: Record<FolkId, { dark?: readonly string[]; blaze: readonly st
   mina: { dark: ['Mind the net. It\'s all one knot, really.', 'I\'ve good handwriting. Nobody writes back.'], blaze: ['I can see every hole. I\'d been happier.', 'Who do you write to? I don\'t know either.'], ember: ['I can do this by feel. I look at the water.', 'I\'m writing a letter. It\'s nearly got a beginning.'], after: 'I\'ve put my pen down somewhere.' },
   ivo: { dark: ['Nothing in here. Nobody. Move along. Please.', 'That noise was me. I rustle.'], blaze: ['I\'m guarding a wall. It\'s a good wall.', 'It\'s very bright for secrets.'], ember: ['There\'s nobody in there and they\'re all asleep.', 'I don\'t like shouting. I\'m told it\'s the job.'], after: 'They won\'t come out. I\'ve left the door open.' },
   tilly: { dark: ['Six boats. Yesterday it was six. I\'m nearly bored.', 'When I\'m big I\'m going to count something else.'], blaze: ['I can count the FAR ones now. There\'s none.', 'That\'s not a boat, it\'s a duck. I\'ve been fooled before.'], ember: ['Seven! No. One\'s the moon.', 'One went out with no lamp on. I didn\'t say.'], after: 'I don\'t want to count any more.' },
+  burdock: { blaze: ['They think it\'s noon. They haven\'t slept since.', 'Stand still. You smell of petals. They\'ve noticed.'], ember: ['They hum lower in this light. So do I.', 'You have to tell them the news. It\'s only manners.'], after: 'They\'ve gone in. All of them. They won\'t say why.' },
+  teasel: { dark: ['Trees do cry. It goes hard, and I make buttons.', 'Hold one up. Even the dark looks warm.'], blaze: ['You can see every gnat now. They look surprised.', 'It\'s too bright to tell good amber from glass.'], ember: ['This is the light amber\'s made of.', 'I\'ve one with a feather in it. It isn\'t for sale.'], after: 'They\'re crying grey. I don\'t know what to make of that.' },
+  glim: { dark: ['Breathe out. Slowly. Now don\'t drop it.', 'I\'m a glassblower. I\'m mostly puff.'], blaze: ['You don\'t need a lamp now. I make lamps.', 'It goes straight through. It doesn\'t stop to look.'], ember: ['Glass likes a low flame. Ask anybody made of glass.', 'The moths hold the lamp for me. I didn\'t ask.'], after: 'It cracks when it cools. Every piece. Every time.' },
+  daub: { dark: ['I\'m painting it from memory. My memory\'s rather dark.', 'That\'s the sea. That\'s also the sea.'], blaze: ['So much blue! I\'m out of blue.', 'I\'ve painted four of them. There\'s a gap. I keep leaving it.'], ember: ['Nobody tells you how many browns there are.', 'A moth sat for me. For nine hours. Very still.'], after: 'I\'ve only got the one colour left.' },
+  peg: { dark: ['I play the slow ones in the dark. Fewer wrong notes.', 'Third string\'s gone flat. It\'s the damp. Or me.'], blaze: ['Nobody dances at noon. It\'s been noon all week.', 'I\'ll play. You do the feet.'], ember: ['Now that\'s a light you can waltz in.', 'There\'s a tune everybody knows. Nobody knows from where.'], after: 'I tuned it. It won\'t stay in tune with anything.' },
   speck: { blaze: ['...', 'Are you the cat? I\'m not here.'], ember: ['I saw outside! It\'s ENORMOUS.', 'Ivo does voices. He does a good bear.'], after: 'Ivo says not to look up.' },
 };

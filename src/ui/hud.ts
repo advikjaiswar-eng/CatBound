@@ -48,6 +48,7 @@ export class Hud {
     this.petals = el('div', 'petals', root, `${PETAL}<b>0</b>`); this.tide = el('div', 'tide', root); this.tune = el('div', 'tune', root); this.boss = el('div', 'boss', root, '<span></span><div><i></i></div>'); this.bossFill = this.boss.querySelector('i')!; this.barkEl = el('div', 'bark', root, '<b></b><span></span>'); this.moth = el('div', 'moth', root);
     this.goal = el('div', 'goal', root); this.deed = el('div', 'deed-now', root); this.hint = el('div', 'hint', root); this.prompt = el('div', 'prompt', root);
     this.banner = el('div', 'banner', root, '<strong></strong><span></span>'); this.fade = el('div', 'fade', root); this.fpsEl = el('div', 'fps', root);
+    this.toastEl = el('div', 'toast', root); this.toastEl.setAttribute('role', 'status');
     this.satchel = document.createElement('button'); this.satchel.id = 'satchel'; this.satchel.type = 'button'; this.satchel.setAttribute('aria-label', 'Open the book: map, journal, upgrades, people and weapons'); this.satchel.innerHTML = `${ICON.book}<b>Book</b><kbd></kbd><i></i>`; this.satchel.onclick = () => { this.satchel.blur(); this.onBook(); }; root.append(this.satchel);
     this.refreshKeys();
   }
@@ -65,8 +66,15 @@ export class Hud {
   hush() { this.barkT = 0; this.barkEl.classList.remove('on'); }
   private buildGear() {
     const p = this.sim.player;
-    this.gear.innerHTML = `<div class="wpn" data-act="swap">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}</div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" data-act="spell${i + 1}" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${SPELLS[id].mana}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
+    this.gear.innerHTML = `<div class="wpn" data-act="swap">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}</div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" data-act="spell${i + 1}" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${p.cost(id)}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
     this.slots = [...this.gear.querySelectorAll<HTMLElement>('.slot')].map((e, i) => ({ e, cd: e.querySelector('u')!, id: p.loadout[i]!, k: -1, poor: false }));
+  }
+  /** Things worth knowing that can wait their turn: one at a time, and never over somebody talking. */
+  private readonly waiting: { art: string; small: string; big: string; cls: string }[] = []; private readonly toastEl: HTMLElement; private toastT = 0; onToast: () => void = () => {};
+  toast(art: string, small: string, big: string, cls = '') { this.waiting.push({ art, small, big, cls }); }
+  private toasts(dt: number) {
+    if (this.toastT > 0) { this.toastT -= dt; if (this.toastT < 0.5) this.toastEl.classList.remove('on'); return; } const q = this.waiting[0]; if (!q || this.bannerT > 0 || this.root.classList.contains('off') || this.root.classList.contains('talking')) return; this.waiting.shift();
+    this.toastEl.className = `toast ${q.cls}`; this.toastEl.innerHTML = `<span>${q.art}</span><div><small></small><b></b></div>`; this.toastEl.querySelector('small')!.textContent = q.small; this.toastEl.querySelector('b')!.textContent = q.big; void this.toastEl.offsetWidth; this.toastEl.classList.add('on'); this.toastT = 4.6; this.onToast();
   }
   say(title: string, sub = '', time = 3) {
     this.banner.children[0]!.textContent = title; this.banner.children[1]!.textContent = sub; this.banner.classList.add('on'); this.bannerT = time;
@@ -89,6 +97,7 @@ export class Hud {
       case 'blocked': this.number('Blocked', 'word', e.pos.x, e.pos.y + 0.6, e.pos.z, 0.8); break;
       case 'shieldBreak': this.number('Lid off!', 'word', e.pos.x, e.pos.y + 1.2, e.pos.z, 1.2); break;
       case 'hurt': this.hurtT = 1; if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); break;
+      case 'crust': this.number(`+${e.amount}`, 'heal', e.pos.x, e.pos.y + 1.7, e.pos.z, 1.1); break;
       case 'spared': this.say('One life more', 'That should have been the last.', 2.6); break;
       case 'perfectDodge': this.zenT = 1; this.number('Purrfect!', 'crit', e.pos.x, e.pos.y + 1.7, e.pos.z, 1.1); break;
       case 'campCleared': this.say(`${CAMPS[e.index]!.name} cleared`, CAMPS[e.index]!.done ?? TEXT.campCleared[e.index], 2.8); break;
@@ -135,9 +144,9 @@ export class Hud {
     if (p.hp !== this.lastHp) { this.lastHp = p.hp; const k = p.hp / p.maxHp; this.fill.style.transform = this.ghost.style.transform = `scaleX(${k})`; this.hpText.textContent = String(Math.ceil(p.hp)); }
     if (p.mana !== this.lastMana) { this.lastMana = p.mana; this.mana.style.transform = `scaleX(${p.mana / p.maxMana})`; }
     this.manaT = Math.max(0, this.manaT - dt * 3); this.manaBox.style.translate = `${Math.sin(this.manaT * 20) * 6 * this.manaT}px`;
-    const gk = `${p.weapon.id}|${p.loadout.join()}`; if (gk !== this.gearKey) { this.buildGear(); this.gearKey = gk; }
+    const gk = `${p.weapon.id}|${p.loadout.join()}|${s.perks.purrcost}`; if (gk !== this.gearKey) { this.buildGear(); this.gearKey = gk; }
     for (const q of this.slots) {
-      const k = Math.ceil((s.magic.cooldown[q.id] / (SPELLS[q.id].cooldown * s.perks.cool)) * 60) / 60, poor = p.mana < SPELLS[q.id].mana;
+      const k = Math.ceil((s.magic.cooldown[q.id] / (SPELLS[q.id].cooldown * s.perks.cool)) * 60) / 60, poor = p.mana < p.cost(q.id);
       if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.22 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; }
       if (poor !== q.poor) { q.poor = poor; q.e.classList.toggle('poor', poor); }
     }
@@ -146,7 +155,7 @@ export class Hud {
     if (g !== this.lastGoal) this.goal.textContent = this.lastGoal = g;
     const pr = s.canKindle ? `${this.key('interact')} ${TEXT.kindlePrompt}` : st && !st.talk && (st.prompt || st.refusal) ? (st.listening > 0 ? `Listening ${'.'.repeat(1 + Math.floor(st.listening * 3))}` : st.refusal || `${this.key('interact')} ${st.prompt}`) : '';
     if (pr !== this.lastPrompt) { this.lastPrompt = pr; if (pr) this.prompt.innerHTML = pr; this.prompt.style.opacity = pr ? '1' : '0'; if (pr.startsWith('<kbd>')) this.prompt.dataset.act = 'interact'; else delete this.prompt.dataset.act; }
-    this.hintT -= this.device === 'touch' && MAP ? 99 : dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
+    this.toasts(dt); this.hintT -= this.device === 'touch' && MAP ? 99 : dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.banner.classList.remove('on'); }
     this.hurtT = Math.max(0, this.hurtT - dt * 2.4); this.zenT = s.enemyScale < 1 ? 1 : Math.max(0, this.zenT - dt * 5);
     const low = p.alive && p.hp < 30 ? 0.35 + 0.12 * Math.sin(s.time * 6) : 0;

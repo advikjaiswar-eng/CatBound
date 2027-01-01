@@ -34,7 +34,7 @@ export class Flicker {
     const dt = SIM.step, p = this.sim.player;
     for (const c of COMMANDS) this.cooldown[c] = Math.max(0, this.cooldown[c] - dt);
     this.veilT = Math.max(0, this.veilT - dt); this.errandT = Math.max(0, this.errandT - dt);
-    if (this.decoy) { this.decoyT -= dt; if (this.decoyT <= 0 || !p.alive) this.decoy = null; }
+    if (this.decoy) { this.decoyT -= dt; if (this.decoyT <= 0 || !p.alive) { if (p.alive && this.sim.perks.sneeze) { const at = { ...this.decoy.pos }; this.sim.emit({ type: 'dazzle', pos: at, radius: FLICKER.dazzleRadius }); for (const e of this.sim.combat.inRadius(at, FLICKER.dazzleRadius)) e.dazzle(0.9); } this.decoy = null; } }
     if (this.veilT > 0 && p.state === 'dodge' && p.stateT < dt * 1.5) {
       this.veilT = 0; this.decoyT = FLICKER.decoyFor * this.sim.perks.cat; this.decoyYaw = p.yaw;
       this.decoy = { pos: copy(v3(), p.prev), vel: v3(), alive: true, state: 'move' };
@@ -54,9 +54,11 @@ export class Flicker {
       const at = { ...t.pos }, r = (c === 'dazzle' ? FLICKER.dazzleRadius : FLICKER.liftRadius) * s.perks.dust;
       this.go(at);
       s.emit({ type: c, pos: at, radius: r });
-      for (const e of s.combat.inRadius(at, r)) if (c === 'dazzle') e.dazzle(e.def.elite ? FLICKER.dazzleTime * 0.7 : FLICKER.dazzleTime); else e.lift(FLICKER.liftTime);
+      for (const e of s.combat.inRadius(at, r)) if (c === 'dazzle') e.dazzle(e.def.elite ? (FLICKER.dazzleTime + s.perks.dazzle) * 0.7 : FLICKER.dazzleTime + s.perks.dazzle); else e.lift(FLICKER.liftTime + s.perks.lift);
     }
     this.cooldown[c] = COMMAND_INFO[c].cooldown * this.haste;
   }
+  /** Some of the wait, let off. */
+  hurry(s: number) { for (const c of COMMANDS) this.cooldown[c] = Math.max(0, this.cooldown[c] - s); }
   private go(at: V3) { copy(this.errand, at); this.errandT = 0.8; }
 }

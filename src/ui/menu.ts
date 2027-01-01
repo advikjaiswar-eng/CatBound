@@ -33,6 +33,8 @@ export class Menu {
   /** Temporary: look at any chapter without touching the save. */ onWarp: (to: RegionId | 'home' | 'light' | 'sail' | 'climb' | 'rescue') => void = () => {}; visiting: () => boolean = () => false;
   /** Out on the water there is nothing to lose by not rowing it twice. */ canSkip: () => boolean = () => false; onSkip: () => void = () => {}; skipName: () => string = () => 'Skip';
   onPlay: () => void = () => {}; onChange: () => void = () => {}; onReset: () => void = () => {}; onSound: () => void = () => {};
+  /** The next time the journal is opened, it opens here. */
+  praise(id: string) { this.pages.praise(id); }
   constructor(private readonly root: HTMLElement, private readonly save: SaveData, private readonly input: Input) { this.pages = new Book({ root, story: () => this.story(), save, input, close: () => this.onPlay(), bag: () => this.loadout(), sound: () => this.onSound(), kept: () => this.onKept() }); }
   /** The map, and everything else that is written down. */ private readonly pages: Book; story: () => Story | null = () => null; onKept: () => void = () => {}; /** Wake in the lantern again. */ onLife: () => void = () => {}; canLive: () => boolean = () => false;
   get page() { return this.screen === 'book' ? this.pages.page : null; }

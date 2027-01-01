@@ -1,6 +1,7 @@
 import { FOLK, STOPS } from '../data/folk';
 import { FIXED, MEADOW, placeOf, REGIONS, type KitModel } from '../data/regions';
-import { MEADOW_CAMPS, REGION_IDS, type RegionId } from '../data/world';
+import { REGION_IDS, type RegionId } from '../data/world';
+import { inked, nestsIn } from '../story/feats';
 import { Rng } from '../core/math';
 import type { Part, Quest } from '../story/quests';
 import { CELL, cellAt, GRID, type Flame } from '../story/state';
@@ -50,13 +51,13 @@ export function whereIsPart(p: Part, q: Quest, st: Story): P | null {
   if (p.do === 'talk') return whoIsWhere(p.at, p.who); if (p.do === 'look') { const n = st.s.quests[q.id]; return p.spots.find((_, i) => !st.s.taken.includes(`${q.id}.${n}.${i}`)) ?? p.spots[0]!; }
   const t = p.task as unknown as { at?: P; path?: readonly P[]; from?: P; spots?: readonly P[]; kids?: readonly P[]; x?: number; z?: number; ball?: P }; return t.at ?? t.path?.[0] ?? t.from ?? t.spots?.[0] ?? t.kids?.[0] ?? (t.x !== undefined ? { x: t.x, z: t.z! } : null);
 }
-export const campsIn = (r: RegionId) => (r === 'meadow' ? MEADOW_CAMPS : REGIONS[r].camps);
+export const campsIn = nestsIn;
 export const nameOf = (r: RegionId) => (r === 'meadow' ? MEADOW : REGIONS[r]).name;
 const lampOf = (r: RegionId) => (r === 'meadow' ? { x: 0, z: 0 } : REGIONS[r].lantern);
 /** Has Wick been there? */
 export const walked = (st: Story, r: RegionId, p: P) => { const t = st.s.trod[r]; return t[0] === -1 || t.includes(cellAt(p.x, p.z)); };
 /** How much of a place has been seen, 0 to 1. */
-export const mapped = (st: Story, r: RegionId) => { const t = st.s.trod[r]; if (t[0] === -1) return 1; let n = 0, k = 0; for (let i = 0; i < GRID * GRID; i++) { const x = ((i % GRID) - (GRID - 1) / 2) * CELL, z = (Math.floor(i / GRID) - (GRID - 1) / 2) * CELL; if (Math.hypot(x, z) < 62) { n++; if (t.includes(i)) k++; } } return Math.min(1, k / n); };
+export const mapped = (st: Story, r: RegionId) => inked(st.s, r);
 
 function region(r: RegionId, st: Story): string {
   const a = AT[r], rng = new Rng(r.length * 77 + 3), s = st.s, l = lampOf(r), home = r === 'meadow', camps = campsIn(r), edge = blob(a.x, a.y, 156, rng), been = (p: P) => walked(st, r, p), all = s.trod[r][0] === -1;

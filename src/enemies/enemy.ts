@@ -102,7 +102,7 @@ export class Enemy {
 
   // --- status effects ---------------------------------------------------
 
-  ignite() { if (this.burnT <= 0) this.burnTick = MAGIC.burn.tick; this.burnT = MAGIC.burn.time; this.noticeHero(); }
+  ignite() { if (this.burnT <= 0) this.burnTick = MAGIC.burn.tick; this.burnT = MAGIC.burn.time + this.sim.perks.burn; this.noticeHero(); }
   chill() {
     this.chillT = MAGIC.chill.time;
     if (!this.frozen && this.freezeIn <= 0) this.freezeIn = MAGIC.chill.freezeAfter;
@@ -183,7 +183,7 @@ export class Enemy {
           if (kid) { kid.push(Math.sin(a) * 6, Math.cos(a) * 6); kid.cooldown = 1.2; }
         }
       }
-      this.sim.emit({ type: 'enemyDeath', enemy: this.index, kind: this.def.id, pos: { ...this.pos } });
+      this.sim.player.feed(this.sim.perks.crumbs); this.sim.emit({ type: 'enemyDeath', enemy: this.index, kind: this.def.id, pos: { ...this.pos } });
       return true;
     }
     this.poise -= stagger;
@@ -200,7 +200,7 @@ export class Enemy {
     if (this.freezeIn > 0) {
       this.freezeIn -= dt;
       if (this.freezeIn <= 0 && !this.buried) {
-        this.staggerNow(this.def.mass >= MAGIC.freeze.bigMass ? MAGIC.freeze.bigTime : MAGIC.freeze.time);
+        this.staggerNow(this.def.mass >= MAGIC.freeze.bigMass ? MAGIC.freeze.bigTime + this.sim.perks.freeze * 0.5 : MAGIC.freeze.time + this.sim.perks.freeze);
         this.frozen = true;
         this.sim.emit({ type: 'freeze', enemy: this.index, pos: { ...this.pos } });
       }

@@ -14,7 +14,7 @@ export interface Dressing { model: KitModel; x: number; z: number; yaw: number; 
 
 export type NpcId = 'tansy' | 'marrow' | 'quince' | 'bristle' | 'pip' | 'dov' | 'ros' | 'moss' | 'sable' | 'flicker' | FolkId;
 export interface NpcSpot { id: NpcId; x: number; z: number; yaw: number; when?: (s: StoryState) => boolean; /** Told apart by this, not by where they stand, because they move. */ key?: string; /** How fast they are walking now. */ pace?: number; work?: Emote }
-export type SpotLook = 'jam' | 'page' | 'wax' | 'ear' | 'door' | 'herb' | 'cache' | 'parcel' | 'rope' | 'wick';
+export type SpotLook = 'jam' | 'page' | 'wax' | 'ear' | 'door' | 'herb' | 'cache' | 'parcel' | 'rope' | 'wick' | 'amber' | 'cloth';
 export interface SpotDef { id: string; x: number; z: number; look: SpotLook; label: string }
 export interface GateDef { to: RegionId; x: number; z: number; name: string; back?: boolean }
 

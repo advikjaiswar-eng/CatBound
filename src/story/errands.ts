@@ -13,12 +13,12 @@ export type Errand =
   | { do: 'flame'; path: readonly P[]; /** The same walk, trying to lose it. */ out?: true }
   | { do: 'walk'; who: NpcId; path: readonly P[] }
   | { do: 'place'; spots: readonly P[]; verb: string; look: PlaceLook; /** One at a time, from here. */ from?: P; take?: string }
-  | { do: 'trail'; path: readonly P[]; look: 'silver' | 'boots' | 'paws' }
-  | { do: 'knock'; at: P; rounds: readonly (readonly number[])[]; verb: string; on: 'box' | 'tree' | 'rope' }
+  | { do: 'trail'; path: readonly P[]; look: 'silver' | 'boots' | 'paws' | 'blue' }
+  | { do: 'knock'; at: P; rounds: readonly (readonly number[])[]; verb: string; on: 'box' | 'tree' | 'rope' | 'hive' | 'drum' }
   | { do: 'catch'; at: P; n: number; look: 'plum' | 'letter' | 'seed' | 'cog' | 'kite'; /** How many times each gets away. */ hops: number }
   | { do: 'still'; spots: readonly P[]; secs: number; kind: 'fluffmite' | 'hushbell' | 'dustbunny' }
   | { do: 'clear'; x: number; z: number; waves: readonly (readonly Spawn[])[]; chief?: { type: EnemyDef['id']; name: string; hp: number; scale: number }; /** Each wave is this much stronger than the last, after the first few. */ steeper?: number };
-export type PlaceLook = 'plate' | 'ribbon' | 'shoe' | 'lamp' | 'chair';
+export type PlaceLook = 'plate' | 'ribbon' | 'shoe' | 'lamp' | 'chair' | 'duck';
 export type Say = (id: string, gap?: number) => void;
 
 interface Work { readonly kind: Errand['do']; readonly tally: string; readonly marks: P[]; readonly helm: P | null; readonly prompt: string; /** For the test player: press now. */ readonly due?: boolean; tick(dt: number): boolean; use(): void }

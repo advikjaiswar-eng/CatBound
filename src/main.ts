@@ -26,7 +26,10 @@ import { ClimbView } from './story/climbView';
 import type { ClimbSign } from './story/climb';
 import { CrossingView } from './story/crossingView';
 import { Story, type Arrive, type Bench } from './story/story';
-import { STEPS } from './story/script';
+import { NAMES, STEPS } from './story/script';
+import { face as portrait, ICON } from './ui/art';
+import { artOf } from './ui/book';
+import { nameOf } from './ui/sheet';
 import { another, freshStory, type StoryState, type UpgradeId } from './story/state';
 import { keepsakes } from './story/quests';
 import { Journey } from './road/journey';
@@ -76,7 +79,7 @@ async function boot() {
     const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit || story?.ride) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at, made) => { page(at === 'map' ? 'map' : 'craft', at, made); }, summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at, made) => { page(at === 'map' ? 'map' : 'craft', at, made); }, summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; }, word: (q) => hud.toast(portrait(q.by), `In ${nameOf(q.at)}`, `${NAMES[q.by]} wants a word`, 'word'), feat: (got) => { const last = got[got.length - 1]!; menu.praise(last.id); if (got.length > 3) hud.toast(ICON.cup, 'For what you had already done', `${got.length} advancements`, 'long'); else for (const f of got) hud.toast(artOf(f.art), f.rank === 'crown' ? 'The end of a branch!' : f.rank === 'long' ? 'A long one, done!' : f.hidden ? 'A secret, found!' : 'Advancement made!', f.name, f.rank ?? ''); } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;
@@ -97,6 +100,7 @@ async function boot() {
     film = story && region === 'meadow' && st.step.meadow === 0 ? new Film(scene, sim, story, actors!) : null;
     const water = story && actors && world instanceof PlaceView && region === 'harbour' ? new CrossingView(scene, sim, story, world, actors) : null;
     hudRoot.replaceChildren(); const hud = new Hud(hudRoot, sim, rig, () => save.bindings); hud.story = story; hud.onBook = () => page('map'); hud.onReady = (n) => thumbs.note(n);
+    hud.onToast = () => { audio.foley('ring', 0.34, 1.5); audio.foley('chime', 0.3, 1.2); };
     const wall = water && world instanceof PlaceView ? new ClimbView(scene, sim, story!, world, actors!, water.moth) : null;
     // The cliff takes a moment to cut, so it is cut while the curtain is down if it is going to be needed soon.
     if (wall && (story!.step.id === 'sail' || story!.step.id === 'climb') && world instanceof PlaceView) world.cling();
@@ -108,6 +112,20 @@ async function boot() {
       else if (what === 'grind') { add(5, 0.7, 0.25, 0.05, 0.9, 0x9fe8d0, { grav: -0.2, stretch: -1, end: 0.14 }); audio.foley('stones', 0.2, 1.35 + Math.random() * 0.2); }
       else if (what === 'pull') audio.foley(Math.random() < 0.5 ? 'strap' : 'twist', 0.34, 1 + Math.random() * 0.2);
       else if (what === 'dip') { add(26, 1.9, 0.5, 0.12, 1.3, 0xf4f8ff, { grav: -0.5, stretch: -1, end: 0.42 }); audio.foley('fire', 0.35, 1.9); audio.foley('drip', 0.4); }
+      else if (what === 'splash') { add(14, 2.1, 0.9, 0.022, 0.6, 0xe8506a, { grav: 7, stretch: 0.5 }); audio.foley('drip', 0.5, 0.8 + Math.random() * 0.3); audio.foley('cloth', 0.2, 0.9); }
+      else if (what === 'honey') { add(2, 0.2, 0.1, 0.02, 0.5, 0xffb52e, { grav: 3 }); audio.foley('drip', 0.16, 0.55 + Math.random() * 0.1); }
+      else if (what === 'tick') audio.foley(Math.random() < 0.7 ? 'lid' : 'steel', 0.13, 1.9 + Math.random() * 0.5);
+      else if (what === 'flour') { add(9, 0.7, 0.7, 0.07, 0.9, 0xfff6e4, { grav: 0.3, stretch: -1, end: 0.2 }); audio.foley('thud', 0.2, 1.25 + Math.random() * 0.2); audio.foley('cloth', 0.14, 0.8); }
+      else if (what === 'buff') { add(5, 0.9, 0.9, 0.014, 0.5, 0xffc04a, { grav: 4, stretch: 0.6, glow: 1.3 }); audio.foley('stones', 0.11, 1.7 + Math.random() * 0.3); }
+      else if (what === 'shave') { add(4, 1.1, 0.7, 0.035, 0.9, 0xecd0a0, { grav: 5 }); audio.foley('crack', 0.12, 1.5 + Math.random() * 0.4); audio.foley('cloth', 0.12, 1.5); }
+      else if (what === 'cloth') audio.foley('cloth', 0.26, 1 + Math.random() * 0.25);
+      else if (what === 'puff') { add(7, 1.3, 0.4, 0.016, 0.9, 0xff9a3c, { grav: -0.6, glow: 1.5 }); audio.foley('gust', 0.16, 1.5); audio.foley('ember', 0.25, 0.9); }
+      else if (what === 'pour') { add(12, 0.9, 0.18, 0.08, 1.5, 0xf4f8ff, { grav: -0.35, stretch: -1, end: 0.3 }); audio.foley('drip', 0.34, 1.2); audio.foley('cup', 0.14, 1.1); }
+      else if (what === 'sift') { add(6, 0.1, 0.35, 0.014, 0.5, 0xe6d09a, { grav: 6 }); audio.foley('soil', 0.18, 1.5 + Math.random() * 0.3); }
+      else if (what === 'daub') { add(2, 0.8, 0.4, 0.016, 0.5, [0xe0384a, 0xffb52e, 0x4b84d6, 0x6fae62][Math.floor(Math.random() * 4)]!, { grav: 5 }); audio.foley('splat', 0.06, 1.9 + Math.random() * 0.3); }
+      else if (what === 'knot') { audio.foley('strap', 0.34, 0.85 + Math.random() * 0.2); audio.foley('twist', 0.16, 1.2); }
+      else if (what === 'rub') audio.foley('cloth', 0.16, 1.6 + Math.random() * 0.3);
+      else if (what === 'string') audio.foley('pluck', 0.26, [1, 1.122, 1.26, 1.498, 1.682][Math.floor(Math.random() * 5)]!);
       else { add(10, 1, 0.6, 0.02, 0.8, 0xffe6a0, { grav: 0.6, glow: 1.4 }); audio.foley('chime', 0.22); }
     };
     return { at: region as RegionId, wall, sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };

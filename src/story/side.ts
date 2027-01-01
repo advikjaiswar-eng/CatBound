@@ -31,7 +31,7 @@ export class Side {
   accept(id: string) { const s = this.d.s; if (!QUEST[id] || s.quests[id] !== undefined) return; s.quests[id] = 0; s.track = id; s.going = null; this.d.save(); }
   advance(q: Quest) {
     const s = this.d.s; s.quests[q.id] = (s.quests[q.id] ?? 0) + 1; this.drop();
-    if (finished(s, q.id)) { this.d.earn(q.petals); this.d.title(q.keep, `${q.name}. Kept in the book.`); if (s.track === q.id) s.track = this.open[0]?.id ?? null; } else s.track = q.id; this.d.save();
+    if (finished(s, q.id)) { this.d.earn(Math.round(q.petals * (1 + 0.08 * s.upgrades.tip))); this.d.title(q.keep, `${q.name}. Kept in the book.`); if (s.track === q.id) s.track = this.open[0]?.id ?? null; } else s.track = q.id; this.d.save();
   }
   /** Things to look at. They go where there is room for them. */
   get spots(): (SpotDef & { beats: Look['beats']; q: Quest })[] {

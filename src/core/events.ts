@@ -24,6 +24,8 @@ export type SimEvent =
   | { type: 'respawn'; pos: V3 }
   /** A blow that should have been the last one. */
   | { type: 'spared'; pos: V3 }
+  /** A crust out of the pocket, in the nick of time. */
+  | { type: 'crust'; pos: V3; amount: number }
   | { type: 'alert'; enemy: number; pos: V3 }
   | { type: 'telegraph'; enemy: number; lob: boolean; pos: V3 }
   | { type: 'impact'; pos: V3; lob: boolean; radius: number }
@@ -69,5 +71,5 @@ export type SimEvent =
   | { type: 'bell'; index: number; pos: V3 }
   /** And what goes on along the way: a sheep, a starter's count, weather, a flame going out or catching, a nail, a hum, a knock, something blowing off. */
   | { type: 'baa' | 'tock' | 'gust' | 'puff' | 'kindled' | 'nailed' | 'hum'; pos: V3 }
-  | { type: 'rap'; pos: V3; on: 'box' | 'tree' | 'rope' }
+  | { type: 'rap'; pos: V3; on: 'box' | 'tree' | 'rope' | 'hive' | 'drum' }
   | { type: 'flit'; pos: V3; look: string };

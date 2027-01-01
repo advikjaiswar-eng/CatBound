@@ -28,8 +28,8 @@ export class Magic {
     switch (id) {
       case 'flame': {
         const m = MAGIC.flame;
-        for (const e of c.inRadius(p.pos, m.radius)) e.ignite();
-        c.area(p.pos, m.radius, { mult: m.mult, knockback: m.knockback, stagger: m.stagger, heavy: false, element: 'fire', from: p.pos });
+        const r = m.radius * sim.perks.flame; for (const e of c.inRadius(p.pos, r)) e.ignite();
+        c.area(p.pos, r, { mult: m.mult, knockback: m.knockback, stagger: m.stagger, heavy: false, element: 'fire', from: p.pos });
         break;
       }
       case 'frost': {
@@ -45,7 +45,7 @@ export class Magic {
       case 'gale': {
         const m = MAGIC.gale, v = this.vortex, t = this.target(m.radius + m.ahead, p.yaw), d = t ? Math.min(distXZ(t.pos, p.pos), m.radius) : m.ahead;
         const yaw = t ? yawOf(t.pos.x - p.pos.x, t.pos.z - p.pos.z) : p.yaw;
-        v.active = true; v.t = 0; v.time = m.time; v.tickT = 0; v.fire = false;
+        v.active = true; v.t = 0; v.time = m.time + sim.perks.gale; v.tickT = 0; v.fire = false;
         v.pos.x = p.pos.x + Math.sin(yaw) * d; v.pos.z = p.pos.z + Math.cos(yaw) * d; v.pos.y = sim.terrain.heightAt(v.pos.x, v.pos.z);
         break;
       }
@@ -53,7 +53,7 @@ export class Magic {
         const m = MAGIC.star, s = this.star, t = this.target(m.range, p.yaw);
         s.active = true; s.t = 0;
         s.pos.x = t ? t.pos.x : p.pos.x + Math.sin(p.yaw) * m.ahead; s.pos.z = t ? t.pos.z : p.pos.z + Math.cos(p.yaw) * m.ahead; s.pos.y = sim.terrain.heightAt(s.pos.x, s.pos.z);
-        sim.telegraphs.start({ pos: s.pos, radius: m.radius, duration: m.fall, damage: 0, owner: -1, tone: 'hero' });
+        sim.telegraphs.start({ pos: s.pos, radius: m.radius * sim.perks.star, duration: m.fall, damage: 0, owner: -1, tone: 'hero' });
         break;
       }
       case 'purr': p.startPurr(); break;
@@ -71,7 +71,7 @@ export class Magic {
     };
     hit(first, m.mult, { x: p.pos.x, y: p.pos.y + 3.5, z: p.pos.z });
     let cur = first;
-    for (let i = 0; i < m.chains; i++) {
+    for (let i = 0; i < m.chains + this.sim.perks.chains; i++) {
       const next = c.inRadius(cur.pos, m.chainRange).filter((e) => !done.has(e.index)).sort((a, b) => distXZ(a.pos, cur.pos) - distXZ(b.pos, cur.pos))[0];
       if (!next) break;
       done.add(next.index);
@@ -84,7 +84,7 @@ export class Magic {
     for (const k of Object.keys(this.cooldown) as SpellId[]) this.cooldown[k] = Math.max(0, this.cooldown[k] - SIM_DT);
     const { combat: c } = this.sim, v = this.vortex, s = this.star;
     if (v.active) {
-      const m = MAGIC.gale, radius = v.fire ? MAGIC.tornado.radius : m.radius, inside = c.inRadius(v.pos, radius);
+      const m = MAGIC.gale, radius = (v.fire ? MAGIC.tornado.radius : m.radius) * this.sim.perks.pull, inside = c.inRadius(v.pos, radius);
       v.t += SIM_DT; v.tickT -= SIM_DT;
       if (!v.fire && inside.some((e) => e.burning)) {
         v.fire = true; v.time = v.t + MAGIC.tornado.time;
@@ -102,8 +102,8 @@ export class Magic {
       const m = MAGIC.star;
       if (s.t >= m.fall - EPS) {
         s.active = false;
-        this.sim.emit({ type: 'starLand', pos: { ...s.pos }, radius: m.radius });
-        c.area(s.pos, m.radius, { mult: m.mult, knockback: m.knockback, stagger: m.stagger, heavy: true, element: 'star', from: s.pos });
+        this.sim.emit({ type: 'starLand', pos: { ...s.pos }, radius: m.radius * this.sim.perks.star });
+        c.area(s.pos, m.radius * this.sim.perks.star, { mult: m.mult, knockback: m.knockback, stagger: m.stagger, heavy: true, element: 'star', from: s.pos });
       }
     }
   }

@@ -311,7 +311,7 @@ export class Vfx {
   private cast(e: { spell: string; pos: V3; yaw: number }) {
     const { x, y, z } = e.pos;
     if (e.spell === 'flame') {
-      this.rings.add(x, y, z, MAGIC.flame.radius, 0.45, 0xff8a3c, 1.1);
+      this.rings.add(x, y, z, MAGIC.flame.radius * this.sim.perks.flame, 0.45, 0xff8a3c, 1.1);
       for (let i = 0; i < 56; i++) { const a = (i / 56) * TAU, s = 9 + Math.random() * 3; this.parts.add({ x, y: y + 0.3, z, vx: Math.sin(a) * s, vz: Math.cos(a) * s, vy: 1 + Math.random() * 2.5, life: 0.45 + Math.random() * 0.25, size: 0.3, end: 0.04, color: [0xff6a2c, 0xffb03c, 0xffe07a][i % 3]!, drag: 1.6, glow: 1.25 }); }
     } else if (e.spell === 'frost') {
       const half = (MAGIC.frost.arcDeg * Math.PI) / 360;

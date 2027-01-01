@@ -73,7 +73,7 @@ export class Player {
 
   private committed = true;
   private nextCombo = 0;
-  private comboT = 0;
+  private comboT = 0; /** Nothing has landed on him yet in this fight. */ private fresh = true; /** The crust has gone. */ private eaten = false;
   private attackQueued = false;
   private attackAge = 0;
   private jumpAge = Infinity;
@@ -137,6 +137,10 @@ export class Player {
     this.sim.emit({ type: 'weapon', id });
   }
   get maxMana() { return MANA.max + this.sim.perks.mana; }
+  /** What a spell costs this cat. */
+  cost(id: SpellId) { return SPELLS[id].mana - (id === 'purr' ? this.sim.perks.purrcost : 0); }
+  /** Health out of somebody's oven. */
+  feed(n: number) { if (this.alive && n > 0) this.hp = Math.min(this.maxHp, this.hp + n); }
   gainMana(n: number) { this.mana = Math.min(this.maxMana, this.mana + n); }
   startPurr() { this.purrT = MAGIC.purr.time; }
 
@@ -150,7 +154,7 @@ export class Player {
     this.dodgeAge = i.dodgePressed ? 0 : this.dodgeAge + DT;
     this.castAge += DT;
     if (i.castSlot >= 0) {
-      const id = this.loadout[i.castSlot]!, why = this.sim.magic.cooldown[id] > MANA.buffer ? 'cooldown' : this.mana < SPELLS[id].mana ? 'mana' : null;
+      const id = this.loadout[i.castSlot]!, why = this.sim.magic.cooldown[id] > MANA.buffer ? 'cooldown' : this.mana < this.cost(id) ? 'mana' : null;
       if (why) this.sim.emit({ type: 'castFail', reason: why }); else { this.castSlot = i.castSlot; this.castAge = 0; }
     }
     if (i.swapPressed && this.state === 'move') this.setWeapon(WEAPON_IDS[(WEAPON_IDS.indexOf(this.weapon.id) + 1) % WEAPON_IDS.length]!);
@@ -160,7 +164,7 @@ export class Player {
       if (this.purrT <= 0) this.sim.emit({ type: 'purrStop', broken: false });
     }
     if (this.spared && !this.sim.inCombat && this.hp >= this.maxHp) this.spared = false;
-    if (!this.sim.inCombat && this.mana < MANA.restCap) this.mana = Math.min(MANA.restCap, this.mana + MANA.restPerSec * DT);
+    const q = this.sim.perks, cap = MANA.restCap + q.brew; if (!this.sim.inCombat) { this.fresh = true; this.eaten = false; if (this.mana < cap) this.mana = Math.min(cap, this.mana + MANA.restPerSec * q.steep * DT); }
     if (i.attackPressed) { this.attackQueued = true; this.attackAge = 0; }
     else if (this.attackQueued) {
       this.attackAge += DT;
@@ -169,9 +173,9 @@ export class Player {
     }
     if (this.state !== 'attack' && this.state !== 'charge') {
       this.comboT += DT;
-      if (this.comboT > ATTACK.comboReset) this.nextCombo = 0;
+      if (this.comboT > ATTACK.comboReset + this.sim.perks.combo) this.nextCombo = 0;
     }
-    if (this.alive && !this.sim.inCombat && this.sinceHurt > this.regenDelay) this.hp = Math.min(this.maxHp, this.hp + HERO.regenPerSec * DT);
+    if (this.alive && !this.sim.inCombat && this.sinceHurt > this.regenDelay) this.hp = Math.min(this.maxHp, this.hp + HERO.regenPerSec * q.mend * DT);
 
     this.stateT += DT;
     switch (this.state) {
@@ -201,7 +205,7 @@ export class Player {
   private locomotion(i: Intent, scale: number) {
     const len = Math.min(1, Math.hypot(i.moveX, i.moveZ));
     this.galloping = i.gallopHeld && len > 0.3 && !this.sim.inCombat && scale === 1 && (this.grounded || this.galloping);
-    const target = len * scale * (this.galloping ? MOVE.gallopSpeed : MOVE.runSpeed) * this.sim.perks.run;
+    const target = len * scale * (this.galloping ? MOVE.gallopSpeed * this.sim.perks.gallop : MOVE.runSpeed) * this.sim.perks.run;
     if (len < 0.05) { this.brake(); return; }
 
     const tx = (i.moveX / Math.hypot(i.moveX, i.moveZ)) * target, tz = (i.moveZ / Math.hypot(i.moveX, i.moveZ)) * target;
@@ -283,7 +287,7 @@ export class Player {
   private tryCast(i: Intent): boolean {
     if (this.castSlot < 0 || this.castAge > MANA.buffer + EPS || !this.grounded) return false;
     const id = this.loadout[this.castSlot]!;
-    if (this.mana < SPELLS[id].mana || this.sim.magic.cooldown[id] > EPS) return false;
+    if (this.mana < this.cost(id) || this.sim.magic.cooldown[id] > EPS) return false;
     this.castSlot = -1;
     this.casting = id;
     this.released = false;
@@ -306,7 +310,7 @@ export class Player {
     if (!this.released && this.stateT >= d.cast - EPS) {
       this.released = true;
       this.yaw = this.steerYaw;
-      this.mana -= d.mana; // paid only when it goes off, so a cancelled cast is free
+      this.mana -= this.cost(this.casting); // paid only when it goes off, so a cancelled cast is free
       this.sim.magic.release(this.casting);
     } else if (this.released && this.stateT >= d.cast + d.recover - EPS) {
       this.setState('move');
@@ -363,7 +367,7 @@ export class Player {
 
   private setDodgeVelocity(t: number) {
     const a = dodgeCurve(clamp(t / DODGE.duration, 0, 1)), b = dodgeCurve(clamp((t + DT) / DODGE.duration, 0, 1));
-    const s = ((b - a) * DODGE.distance) / DT;
+    const s = ((b - a) * DODGE.distance * this.sim.perks.tuck) / DT;
     this.vel.x = Math.sin(this.dodgeYaw) * s; this.vel.z = Math.cos(this.dodgeYaw) * s;
   }
 
@@ -427,7 +431,7 @@ export class Player {
         this.setState('charge');
         this.chargeT = t;
         this.sim.emit({ type: 'chargeStart' });
-        this.locomotion(i, ATTACK.chargeMoveScale);
+        this.locomotion(i, ATTACK.chargeMoveScale * this.sim.perks.stride);
         return;
       }
     }
@@ -484,7 +488,7 @@ export class Player {
     this.chargeT += DT;
     if (!was && this.charged) this.sim.emit({ type: 'chargeReady' });
     if (this.tryDodge(i) || this.tryCast(i)) { this.chargeT = 0; return; }
-    this.locomotion(i, ATTACK.chargeMoveScale);
+    this.locomotion(i, ATTACK.chargeMoveScale * this.sim.perks.stride);
     if (!i.attackHeld) {
       if (this.charged) this.beginMove(this.weapon.heavy, i, 0, true);
       // Let go early: the windup has already played, so the light attack comes out at once.
@@ -499,7 +503,7 @@ export class Player {
     if (this.state !== 'slam') return;
     this.setState('slamLand');
     this.attackQueued = false;
-    this.sim.emit({ type: 'slamLand', pos: { ...this.pos }, radius: this.weapon.slam.radius });
+    this.sim.emit({ type: 'slamLand', pos: { ...this.pos }, radius: this.weapon.slam.radius * this.sim.perks.drum });
     this.sim.combat.radial(this, this.weapon.slam);
   }
 
@@ -508,26 +512,27 @@ export class Player {
   takeHit(damage: number, from: V3): 'hit' | 'dodged' | 'ignored' {
     if (!this.alive) return 'ignored';
     if (this.invulnerable) {
-      if (this.state === 'dodge' && !this.perfectUsed && this.stateT < DODGE.iframeStart + DODGE.perfectWindow - EPS) {
+      if (this.state === 'dodge' && !this.perfectUsed && this.stateT < DODGE.iframeStart + DODGE.perfectWindow + this.sim.perks.window - EPS) {
         this.perfectUsed = true;
         this.guaranteedCrit = true;
-        this.sim.slowEnemies(DODGE.slowScale, DODGE.slowTime);
+        this.sim.slowEnemies(DODGE.slowScale, DODGE.slowTime + this.sim.perks.slow); this.feed(this.sim.perks.nimble); this.sim.flicker.hurry(this.sim.perks.song);
         this.sim.emit({ type: 'perfectDodge', pos: { ...this.pos } });
       }
       return 'dodged';
     }
     if (this.mercyT > EPS) return 'ignored';
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
-    if (this.sim.perks.guard !== 1) damage = Math.max(1, Math.round(damage * this.sim.perks.guard));
+    const q = this.sim.perks, guard = q.guard * (this.fresh ? q.first : 1); this.fresh = false; if (guard !== 1) damage = Math.max(1, Math.round(damage * guard));
     this.hp = Math.max(0, this.hp - damage);
     if (this.hp < 1 && this.sim.perks.ninth && !this.spared) { this.hp = 1; this.spared = true; this.sim.emit({ type: 'spared', pos: { ...this.pos } }); }
     if (this.hp < 1 && this.sim.fated && this.sim.objective === 'ambush') this.hp = 1;
-    this.mercyT = HERO.mercy;
+    if (q.crust && !this.eaten && this.hp >= 1 && this.hp < this.maxHp * 0.3) { this.eaten = true; this.feed(q.crust); this.sim.emit({ type: 'crust', pos: { ...this.pos }, amount: q.crust }); }
+    this.mercyT = HERO.mercy + q.mercy;
     this.sinceHurt = 0;
     this.chargeT = 0;
-    if (this.purrT > 0) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); }
+    if (this.purrT > 0 && !q.calm) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); }
     this.galloping = false;
-    this.vel.x = (dx / d) * HERO.hurtKnock; this.vel.z = (dz / d) * HERO.hurtKnock;
+    this.vel.x = (dx / d) * HERO.hurtKnock * q.steady; this.vel.z = (dz / d) * HERO.hurtKnock * q.steady;
     this.sim.emit({ type: 'hurt', pos: { ...this.pos }, damage, dx: dx / d, dz: dz / d });
     if (this.hp <= 0) { this.setState('dead'); this.sim.emit({ type: 'death', pos: { ...this.pos } }); }
     else this.setState('hurt');
