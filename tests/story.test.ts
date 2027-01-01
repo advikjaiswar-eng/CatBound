@@ -19,10 +19,10 @@ afterEach(() => setMap(null));
 const open = (r: RegionId, s = freshStory(), o: { empty?: boolean } = {}) => {
   s.region = r; setMap(mapOf(r));
   const barks: string[] = [], sim = new Sim({ seed: 4, told: true, lit: Story.litIn(s, r), quiet: s.lanterns[r]?.now === 'blaze', ...o });
-  const story = new Story(s, sim, { save: () => {}, travel: () => {}, bark: (_, t) => barks.push(t) });
+  const hooks: ConstructorParameters<typeof Story>[2] = { save: () => {}, travel: () => {}, bark: (_, t) => barks.push(t) }, story = new Story(s, sim, hooks);
   const run = (secs: number, i: Partial<Intent> = {}, each?: () => boolean | void) => { for (let k = 0; k < secs / SIM.step; k++) { if (!story.talk && !story.film) sim.tick({ ...idleIntent(), ...i }); for (const e of sim.events) story.handle(e); sim.events.length = 0; story.tick({ ...idleIntent(), ...i }); if (each?.()) return; } };
   const read = () => { story.endFilm(); for (let k = 0; k < 400 && (story.talk || story.staging); k++) { if (!story.talk) { run(1 / 60); continue; } story.talk.age = 1; const o2 = story.talk.options; const none = o2?.findIndex((q) => q.act === 'none') ?? -1; story.advance(true, 0, o2 ? Math.max(0, none) : -1); } };
-  return { s, sim, story, run, read, barks };
+  return { s, sim, story, run, read, barks, hooks };
 };
 
 describe('every place can be reached', () => {
@@ -44,7 +44,7 @@ it('every line can be spoken, every job can be given, and nothing refers to some
   for (const s of states) for (const r of REGION_IDS) {
     s.region = r; const d = placeOf(r), spot = new Set(d.spots.map((p) => p.id)), who = new Set(d.npcs.map((n) => n.id));
     check(CHOOSE(s)); for (const f of ['blaze', 'ember'] as const) { check(CHOSEN[f](s)); const j = JOBS[r][f]; check(j.ask); check(j.wait); check(j.done); for (const i of j.spots) expect(spot.has(i), i).toBe(true); s.lanterns[r] = { now: f, first: f }; expect(d.npcs.some((n) => n.id === j.npc && (!n.when || n.when(s))), `${r} ${f} ${j.npc}`).toBe(true); }
-    for (const n of d.npcs) check(IDLE[n.id](s));
+    for (const n of d.npcs) check(IDLE[n.id]?.(s) ?? []);
     for (const q of STEPS[r]) {
       if (q.do === 'scene' || q.do === 'chase') check(q.scene(s));
       if (q.do === 'boss') { check(q.before(s)); check(q.after(s)); expect(BOSSES[q.boss]).toBeDefined(); }
@@ -65,7 +65,7 @@ it('saves from before the story still load', () => {
   // Old d-pad movement gives way to Flicker; a chosen key does not.
   const o = JSON.parse(JSON.stringify(freshSave())); delete o.story; for (const k of ['dazzle', 'veil', 'lift']) delete o.bindings[k]; o.bindings.forward.pad = 'Pad12'; o.bindings.jump.kb = 'Digit1';
   const c = parseSave(JSON.stringify(o)); expect(c.bindings.forward.pad).toBe(''); expect(c.bindings.dazzle).toEqual({ kb: '', pad: 'Pad12' });
-  for (const bad of [null, 5, [], { region: 'moon', step: { meadow: -4, hollows: 'x' }, petals: 1e99, upgrades: { edge: 99 }, lanterns: { meadow: { now: 'dark' } }, taken: [1, 'a', 'a'] }]) { const s = parseStory(bad); expect(s.region).toBe('meadow'); expect(s.upgrades.edge).toBeLessThanOrEqual(3); expect(s.lanterns).toEqual({}); }
+  for (const bad of [null, 5, [], { region: 'moon', step: { meadow: -4, hollows: 'x' }, petals: 1e99, upgrades: { edge: 99 }, lanterns: { meadow: { now: 'dark' } }, taken: [1, 'a', 'a'] }]) { const s = parseStory(bad); expect(s.region).toBe('meadow'); expect(s.upgrades.edge).toBeLessThanOrEqual(5); expect(s.lanterns).toEqual({}); }
 });
 
 it('an old save with the lantern lit is asked about the shutters and can go on', () => {
@@ -131,9 +131,10 @@ it('losing to a boss restarts the fight, not the conversation', () => {
 
 it('Marrow takes petals and sharpens the blade', () => {
   const s = freshStory(); s.step.meadow = 99; s.petals = 30; s.lanterns.meadow = { now: 'blaze', first: 'blaze' };
-  const g = open('meadow', s, { empty: true }), n = g.story.npcs.find((q) => q.id === 'marrow')!; g.sim.player.carry(n.x, n.z + 1.6); g.run(1.2); g.run(0.02, { interactPressed: true }); g.run(2, {}, () => !!g.story.talk);
-  const before = g.sim.power, cost = priceOf(s, 'edge'); for (let k = 0; k < 30 && g.story.talk; k++) { g.story.talk.age = 1; const o = g.story.talk.options; const want = o ? ['shop:marrow', 'buy:edge', 'none'].map((a) => (s.upgrades.edge && a !== 'none' ? -1 : o.findIndex((q) => q.act === a))).find((i) => i >= 0) ?? 0 : -1; g.story.advance(true, 0, want); }
-  expect(s.upgrades.edge).toBe(1); expect(s.petals).toBe(30 - cost); expect(g.sim.power).toBeGreaterThan(before);
+  const g = open('meadow', s, { empty: true }), n = g.story.npcs.find((q) => q.id === 'marrow')!; let bench = ''; g.hooks.bench = (b) => { bench = b; }; g.sim.player.carry(n.x, n.z + 1.6); g.run(1.2); g.run(0.02, { interactPressed: true }); g.run(2, {}, () => !!g.story.talk);
+  for (let k = 0; k < 30 && g.story.talk; k++) { g.story.talk.age = 1; const o = g.story.talk.options; g.story.advance(true, 0, o ? Math.max(0, o.findIndex((q) => q.act === 'bench:marrow')) : -1); }
+  expect(bench).toBe('marrow'); const before = g.sim.power, cost = priceOf(s, 'edge'); expect(g.story.buy('edge')).toBe(true); expect(s.upgrades.edge).toBe(1); expect(s.petals).toBe(30 - cost); expect(g.sim.power).toBeGreaterThan(before);
+  s.petals = 0; expect(g.story.buy('edge')).toBe(false); expect(s.upgrades.edge).toBe(1);
 });
 
 it('saves from before the new missions open at the same step', () => {

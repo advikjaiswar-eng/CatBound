@@ -23,7 +23,7 @@ export class Magic {
 
   release(id: SpellId) {
     const sim = this.sim, p = sim.player, c = sim.combat;
-    this.cooldown[id] = SPELLS[id].cooldown;
+    this.cooldown[id] = SPELLS[id].cooldown * this.sim.perks.cool;
     sim.emit({ type: 'spell', spell: id, pos: { ...p.pos }, yaw: p.yaw });
     switch (id) {
       case 'flame': {

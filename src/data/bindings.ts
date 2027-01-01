@@ -1,5 +1,5 @@
 export const ACTIONS = ['forward', 'back', 'left', 'right', 'attack', 'jump', 'dodge', 'lock', 'interact',
-  'spell1', 'spell2', 'spell3', 'spell4', 'swap', 'dazzle', 'veil', 'lift', 'loadout', 'pause'] as const;
+  'spell1', 'spell2', 'spell3', 'spell4', 'swap', 'dazzle', 'veil', 'lift', 'loadout', 'map', 'journal', 'craft', 'pause'] as const;
 export type Action = (typeof ACTIONS)[number];
 /** `kb` holds a KeyboardEvent.code or MouseN; `pad` holds a standard-mapping PadN. */
 export type Bindings = Record<Action, { kb: string; pad: string }>;
@@ -8,7 +8,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right',
   attack: 'Attack (hold to charge)', jump: 'Jump', dodge: 'Dodge (hold to gallop)',
   lock: 'Lock on', interact: 'Interact', spell1: 'Spell 1', spell2: 'Spell 2', spell3: 'Spell 3', spell4: 'Spell 4',
-  swap: 'Next weapon', dazzle: 'Flicker: Dazzle', veil: 'Flicker: Dust Veil', lift: 'Flicker: Lift', loadout: 'Weapons and spells', pause: 'Pause',
+  swap: 'Next weapon', dazzle: 'Flicker: Dazzle', veil: 'Flicker: Dust Veil', lift: 'Flicker: Lift', loadout: 'Weapons and spells', map: 'Map', journal: 'Journal', craft: 'Upgrades', pause: 'Pause',
 };
 
 /** Movement on a pad is always the left stick. The d-pad belongs to Flicker. */
@@ -20,14 +20,14 @@ export const DEFAULT_BINDINGS: Bindings = {
   interact: { kb: 'KeyC', pad: 'Pad3' }, pause: { kb: 'Escape', pad: 'Pad9' },
   spell1: { kb: 'KeyQ', pad: 'Pad4' }, spell2: { kb: 'KeyE', pad: 'Pad5' }, spell3: { kb: 'KeyR', pad: 'Pad6' }, spell4: { kb: 'KeyF', pad: 'Pad7' },
   dazzle: { kb: 'Digit1', pad: 'Pad12' }, veil: { kb: 'Digit2', pad: 'Pad14' }, lift: { kb: 'Digit3', pad: 'Pad15' },
-  swap: { kb: 'KeyX', pad: 'Pad10' }, loadout: { kb: 'KeyI', pad: 'Pad8' },
+  swap: { kb: 'KeyX', pad: 'Pad10' }, loadout: { kb: 'KeyI', pad: '' }, map: { kb: 'KeyM', pad: 'Pad8' }, journal: { kb: 'KeyJ', pad: '' }, craft: { kb: 'KeyU', pad: '' },
 };
 
 export type Device = 'kb' | 'pad' | 'touch';
 /** What each button on a phone screen is called. */
 const TOUCH_NAMES: Record<Action, string> = {
   forward: 'Left side', back: 'Left side', left: 'Left side', right: 'Left side', attack: 'Attack', jump: 'Jump', dodge: 'Dodge', lock: 'Lock', interact: 'Tap',
-  spell1: 'Spell 1', spell2: 'Spell 2', spell3: 'Spell 3', spell4: 'Spell 4', swap: 'Weapon', dazzle: 'Dazzle', veil: 'Veil', lift: 'Lift', loadout: 'Bag', pause: 'Pause',
+  spell1: 'Spell 1', spell2: 'Spell 2', spell3: 'Spell 3', spell4: 'Spell 4', swap: 'Weapon', dazzle: 'Dazzle', veil: 'Veil', lift: 'Lift', loadout: 'Bag', map: 'Map', journal: 'Map', craft: 'Map', pause: 'Pause',
 };
 export const keyName = (b: Bindings, a: Action, d: Device) => (d === 'touch' ? TOUCH_NAMES[a] : codeName(b[a][d]));
 

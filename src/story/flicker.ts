@@ -36,7 +36,7 @@ export class Flicker {
     this.veilT = Math.max(0, this.veilT - dt); this.errandT = Math.max(0, this.errandT - dt);
     if (this.decoy) { this.decoyT -= dt; if (this.decoyT <= 0 || !p.alive) this.decoy = null; }
     if (this.veilT > 0 && p.state === 'dodge' && p.stateT < dt * 1.5) {
-      this.veilT = 0; this.decoyT = FLICKER.decoyFor; this.decoyYaw = p.yaw;
+      this.veilT = 0; this.decoyT = FLICKER.decoyFor * this.sim.perks.cat; this.decoyYaw = p.yaw;
       this.decoy = { pos: copy(v3(), p.prev), vel: v3(), alive: true, state: 'move' };
       this.sim.emit({ type: 'decoy', pos: { ...this.decoy.pos }, yaw: p.yaw });
     }
@@ -51,7 +51,7 @@ export class Flicker {
       const t = s.lockEnemy ?? s.combat.inRadius(p.pos, FLICKER.reach).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
       // Nobody to annoy: she keeps her dust.
       if (!t) return;
-      const at = { ...t.pos }, r = c === 'dazzle' ? FLICKER.dazzleRadius : FLICKER.liftRadius;
+      const at = { ...t.pos }, r = (c === 'dazzle' ? FLICKER.dazzleRadius : FLICKER.liftRadius) * s.perks.dust;
       this.go(at);
       s.emit({ type: c, pos: at, radius: r });
       for (const e of s.combat.inRadius(at, r)) if (c === 'dazzle') e.dazzle(e.def.elite ? FLICKER.dazzleTime * 0.7 : FLICKER.dazzleTime); else e.lift(FLICKER.liftTime);

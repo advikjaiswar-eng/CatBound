@@ -34,5 +34,6 @@ export const TOUCH_ICON = {
   dodge: T('<path d="M6 13h16M4 21h20M8 29h13M26 11l9 10-9 10"/>'),
   lock: T('<circle cx="20" cy="20" r="10"/><path d="M20 4v7M20 29v7M4 20h7M29 20h7"/>'),
   loadout: T('<path d="M9 15h22l3 20H6ZM14 15c0-12 12-12 12 0"/>'),
+  map: T('<path fill="#fff4dc" stroke-width="3" d="M5 10l10-4 10 4 10-4v24l-10 4-10-4-10 4Z"/><path stroke-width="3" d="M15 6v24M25 10v24"/>'),
   pause: T('<path stroke-width="6" d="M14 10v20M26 10v20"/>'),
 };

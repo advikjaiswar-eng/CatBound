@@ -1,18 +1,19 @@
 import { clamp, distXZ } from '../core/math';
 import type { Sim } from '../core/sim';
+import type { Errand } from './errands';
 import { LANTERN } from '../data/world';
 
 type P = { x: number; z: number };
 /** Work that a sword is no use for. Each one runs in the simulation, so the tests can play them. */
 export type Task =
   | { do: 'herd'; from: P; to: P }
-  | { do: 'carry'; from: P; stops: readonly (P & { bark: string })[]; jars: number }
+  | { do: 'carry'; from: P; stops: readonly (P & { bark: string })[]; jars: number; /** What is on the stack, one and many. Jars, unless it says. */ what?: readonly [string, string] }
   | { do: 'lead'; kids: readonly P[]; to: P; r: number }
   | { do: 'bells'; bells: readonly P[]; tunes: readonly (readonly number[])[] }
-  | { do: 'seek'; kids: readonly (P & { bark: string })[] };
+  | { do: 'seek'; kids: readonly (P & { bark: string; who?: 'lark' | 'pip' | 'kitB' | 'kitC' | 'button' })[] };
 
 export interface Mission {
-  readonly kind: Task['do'];
+  readonly kind: Task['do'] | Errand['do'];
   /** Added to the goal line. */
   readonly tally: string;
   /** Shown to the player. */
@@ -68,8 +69,8 @@ export class Herd implements Mission {
 export class Carry implements Mission {
   readonly kind = 'carry'; prompt = ''; jars: number; stop = 0; /** -1 to 1: how far over the stack is, and which way. */ tip = 0; /** 1 is a jar on the floor. */ wobble = 0; broke = 0;
   private vx = 0; private vz = 0; private tipV = 0; private had: number;
-  constructor(private readonly sim: Sim, private readonly d: Extract<Task, { do: 'carry' }>, private readonly say: Say) { this.jars = d.jars; this.had = d.jars; }
-  get tally() { return this.jars ? `${this.jars} ${this.jars === 1 ? 'jar' : 'jars'} left` : 'fetch more jars'; }
+  constructor(private readonly sim: Sim, readonly d: Extract<Task, { do: 'carry' }>, private readonly say: Say) { this.jars = d.jars; this.had = d.jars; }
+  get tally() { const [one, many] = this.d.what ?? ['jar', 'jars']; return this.jars ? `${this.jars} ${this.jars === 1 ? one : many} left` : `fetch more ${many}`; }
   get marks() { return [this.jars ? { x: this.d.stops[this.stop]!.x, z: this.d.stops[this.stop]!.z } : { ...this.d.from }]; }
   get helm() { return this.marks[0]!; }
   use() {}

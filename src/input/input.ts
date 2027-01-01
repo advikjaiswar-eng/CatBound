@@ -26,7 +26,7 @@ export class Input {
   /** A conversation is open: buttons turn pages instead of swinging swords. */
   talking = false; readonly talk = { go: false, move: 0, pick: -1, /** Seconds the button has stayed down since it was pressed here. */ held: 0 }; private holding = false; private talkArmed = true;
   onPause: () => void = () => {};
-  onLoadout: () => void = () => {};
+  onLoadout: () => void = () => {}; onBook: (page: 'map' | 'journal' | 'craft') => void = () => {};
   onDevice: () => void = () => {};
   onFirstGesture: () => void = () => {};
 
@@ -126,6 +126,7 @@ export class Input {
     this.menuPressed = { any: new Set(padDown) };
     if (wasPressed('pause')) { this.pressed.clear(); tc.clear(); this.onPause(); return; }
     if (wasPressed('loadout')) { this.pressed.clear(); tc.clear(); this.onLoadout(); return; }
+    for (const a of ['map', 'journal', 'craft'] as const) if (wasPressed(a)) { this.pressed.clear(); tc.clear(); this.onBook(a); return; }
     if (this.talking) {
       const hit = (...c: string[]) => c.some((k) => this.pressed.has(k) || padDown.has(k));
       const up = ly < -0.6 || hit('KeyW', 'ArrowUp', 'Pad12'), down = ly > 0.6 || hit('KeyS', 'ArrowDown', 'Pad13');

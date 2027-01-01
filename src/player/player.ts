@@ -87,6 +87,7 @@ export class Player {
   private stopRate = 0;
   private lungeSpeed = 0;
   private steerYaw = 0;
+  /** The tenth life has been used up, until there is time to sit down. */ spared = false;
   private readonly hitSet = new Set<number>();
   private readonly delta = v3();
 
@@ -94,7 +95,7 @@ export class Player {
 
   get alive() { return this.state !== 'dead'; }
   get dodgeReady() { return this.dodgeCd <= EPS; }
-  get charged() { return this.chargeT >= ATTACK.chargeTime - EPS; }
+  get charged() { return this.chargeT >= ATTACK.chargeTime * this.sim.perks.charge - EPS; }
   get speedXZ() { return Math.hypot(this.vel.x, this.vel.z); }
   get invulnerable() {
     return this.state === 'pounce' || this.state === 'dodge' && this.stateT >= DODGE.iframeStart - EPS && this.stateT < DODGE.iframeEnd - EPS;
@@ -135,7 +136,8 @@ export class Player {
     this.nextCombo = 0; this.critStack = 0;
     this.sim.emit({ type: 'weapon', id });
   }
-  gainMana(n: number) { this.mana = Math.min(MANA.max, this.mana + n); }
+  get maxMana() { return MANA.max + this.sim.perks.mana; }
+  gainMana(n: number) { this.mana = Math.min(this.maxMana, this.mana + n); }
   startPurr() { this.purrT = MAGIC.purr.time; }
 
   private setState(s: PlayerState) { this.state = s; this.stateT = 0; }
@@ -154,9 +156,10 @@ export class Player {
     if (i.swapPressed && this.state === 'move') this.setWeapon(WEAPON_IDS[(WEAPON_IDS.indexOf(this.weapon.id) + 1) % WEAPON_IDS.length]!);
     if (this.purrT > 0 && this.alive) {
       this.purrT -= DT;
-      this.hp = Math.min(this.maxHp, this.hp + (MAGIC.purr.heal / MAGIC.purr.time) * DT);
+      this.hp = Math.min(this.maxHp, this.hp + (MAGIC.purr.heal / MAGIC.purr.time) * this.sim.perks.purr * DT);
       if (this.purrT <= 0) this.sim.emit({ type: 'purrStop', broken: false });
     }
+    if (this.spared && !this.sim.inCombat && this.hp >= this.maxHp) this.spared = false;
     if (!this.sim.inCombat && this.mana < MANA.restCap) this.mana = Math.min(MANA.restCap, this.mana + MANA.restPerSec * DT);
     if (i.attackPressed) { this.attackQueued = true; this.attackAge = 0; }
     else if (this.attackQueued) {
@@ -198,7 +201,7 @@ export class Player {
   private locomotion(i: Intent, scale: number) {
     const len = Math.min(1, Math.hypot(i.moveX, i.moveZ));
     this.galloping = i.gallopHeld && len > 0.3 && !this.sim.inCombat && scale === 1 && (this.grounded || this.galloping);
-    const target = len * scale * (this.galloping ? MOVE.gallopSpeed : MOVE.runSpeed);
+    const target = len * scale * (this.galloping ? MOVE.gallopSpeed : MOVE.runSpeed) * this.sim.perks.run;
     if (len < 0.05) { this.brake(); return; }
 
     const tx = (i.moveX / Math.hypot(i.moveX, i.moveZ)) * target, tz = (i.moveZ / Math.hypot(i.moveX, i.moveZ)) * target;
@@ -339,7 +342,7 @@ export class Player {
   private tryDodge(i: Intent): boolean {
     if (this.dodgeAge > DODGE.buffer + EPS || !this.dodgeReady || !this.grounded) return false;
     this.dodgeAge = Infinity;
-    this.dodgeCd = DODGE.cooldown;
+    this.dodgeCd = DODGE.cooldown * this.sim.perks.roll;
     this.perfectUsed = false;
     const lock = this.sim.lockEnemy;
     if (Math.hypot(i.moveX, i.moveZ) > 0.2) this.dodgeYaw = yawOf(i.moveX, i.moveZ);
@@ -509,7 +512,9 @@ export class Player {
     }
     if (this.mercyT > EPS) return 'ignored';
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
+    if (this.sim.perks.guard !== 1) damage = Math.max(1, Math.round(damage * this.sim.perks.guard));
     this.hp = Math.max(0, this.hp - damage);
+    if (this.hp < 1 && this.sim.perks.ninth && !this.spared) { this.hp = 1; this.spared = true; this.sim.emit({ type: 'spared', pos: { ...this.pos } }); }
     this.mercyT = HERO.mercy;
     this.sinceHurt = 0;
     this.chargeT = 0;

@@ -4,6 +4,7 @@ import type { EnemyId } from '../data/enemies';
 import { Flicker } from '../story/flicker';
 import { Combat } from '../combat/combat';
 import { Magic } from '../combat/magic';
+import { PLAIN, type Perks } from '../combat/perks';
 import { Telegraphs } from '../combat/telegraph';
 import { Director, Enemy } from '../enemies/enemy';
 import { Player, type Intent } from '../player/player';
@@ -45,9 +46,11 @@ export class Sim {
   /** Kinds that will not start a fight here. Set by Ember lanterns. */
   readonly calm = new Set<EnemyId>();
   /** Blaze lanterns keep cleared camps empty. */
-  quiet = false;
+  quiet = false; /** Which life this is, less one. */ tough = 0;
   /** Everything that raises weapon and spell damage: Blaze lanterns and Marrow's forge. */
   power = 1;
+  /** Everything else that can be bought. */
+  readonly perks: Perks = { ...PLAIN };
   /** Sea level now, and seconds until it next turns. */
   sea = -99; tideIn = 0; tideRising = false; private tideT = 0;
   private soaked = 0; private readonly dry = v3();
@@ -59,7 +62,8 @@ export class Sim {
   /** The host loop installs this; hit-stop is a real-time effect outside the fixed step. */
   onHitStop: (seconds: number) => void = () => {};
 
-  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[]; told?: boolean; quiet?: boolean } = {}) {
+  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[]; told?: boolean; quiet?: boolean; tough?: number } = {}) {
+    this.tough = opts.tough ?? 0;
     this.told = opts.told ?? false;
     this.rng = new Rng(opts.seed ?? 1);
     this.player = new Player(this);

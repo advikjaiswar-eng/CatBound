@@ -182,3 +182,60 @@ Ideas from Claude. Not canon. Nothing here may be built without the author's yes
 2. **Chapter 1's fight needs its own balance.** The combat test gives Wick spells, all weapons, five cups and Flicker's tricks. In chapter 1 he has almost none of that, and Flicker only arrives at the end.
 3. **Chapter 10 is carrying a great deal:** Form 3, his death, the moth, Orrin, the dark breaking out and Flicker's silence. Give the player a long quiet walk after the Snuffer dies, or Orrin's fall will blunt it.
 4. **Side missions by area.** Hide and seek: Amberwood. Set the table: Clover Vale. Walk an old woman home: Saltwhisker. Music box: Amberwood. Carry a flame: Dunes, then Frostpaw in reverse. Race Flicker: Clover Vale, then Frostpaw.
+
+### Built on request: people, favours, upgrades, the cart
+
+The author asked for many more people, side quests that go along with the story, an upgrade system, a map, and a way to
+travel that is not a warp. What follows was made up by Claude to fill that request. **None of it is canon until the author says so.**
+Lines marked * grow out of the author's own SIDE MISSIONS list above.
+
+**People** (`src/data/folk.ts`): Hob the carter and Dumpling the sheep, everywhere. Meadow: Barley, Hazel, Nib, Tuck. Amberwood:
+Juniper, Mabel, Osk, Lark. Hollows: Thistle, Sorrel, Fen, Dapple. Coast: Mrs Fennel, Cockle, Perrin, Marl. Harbour: Agnes,
+Rudd, Mina, Ivo, Tilly, Speck.
+
+**Favours** (`src/story/quests.ts`):
+
+| Favour | Where | What it is about |
+| --- | --- | --- |
+| Four Sheep | meadow | Barley's sheep saw the light and left. |
+| A Bell Wants a Ribbon | meadow | Hazel ties every bell in the meadow. |
+| Fastest in the Meadow * | meadow | Nib would like to be beaten. Nib says otherwise. |
+| The Saucer | meadow | Old Tansy puts milk out. Something says thank you. |
+| The Second-Best Teapot | meadow | It bit Old Tansy. She would like it back. |
+| She Always Wins * | meadow | Flicker says she can beat you. She can. |
+| Windfall | amberwood | The ground at the orchard is not as level as it looks. |
+| Five Run Off * | amberwood | Lark wants a seeker who can count. |
+| The Secret One | amberwood | There is a rhyme Lark is not meant to know. |
+| Set for Five * | amberwood | Mabel has four at home and needs a hand with the table. |
+| The Song in the Box * | amberwood | Juniper can mend anything except this. |
+| No Horses | amberwood | Marrow makes horseshoes. There are no horses. |
+| That's a Duck | hollows | Sorrel has stopped cutting. Something has started gnawing. |
+| The One That Knocks | hollows | The trees keep what is said to them. One of them kept this. |
+| They Aren't Fighting | hollows | Some of the dark things have stopped. They stand, and hum. |
+| One More Bowl | hollows | Fen went out for onions in spring. There is a lot of soup. |
+| Burns First | hollows | Dapple needs night seed, and it will not hold still. |
+| The Way Home * | lowtide | Mrs Fennel went out for some air. |
+| A Flame for the Point * | lowtide | Perrin lights a stone at the point. The wind has views. |
+| Parked | lowtide | The kite is not lost. Cockle knows exactly where it isn't. |
+| What the Sea Gives Back | lowtide | Perrin finds things at low water, and puts them back. |
+| Somebody on the Cliff | lowtide | Captain Bristle has seen him every evening for thirty years. |
+| Six Loaves | harbour | Agnes bakes six. She sells five. |
+| The Last One | harbour | Rudd lights the quay from the far end, so that he is walking home. |
+| Dear | harbour | Mina writes good letters. She cannot think who to. |
+| Forty, Forty-One | harbour | The Harbourmaster has counted everyone. Twice. |
+| Nobody in the Warehouse | harbour | Ivo is guarding an empty warehouse. It giggles. |
+| It Won't Go Out * | lowtide | Perrin has been thinking about that flame. |
+| Hob's Round | harbour | Five parcels, five places. Hob has a bad back and a good cart. |
+| Only Middles | hollows | Thistle has never once got the end of a story. |
+| What Grew in the Dark | harbour | Five old things, one on each road. Marrow would rather sleep. |
+
+Check these against the plan for Acts 2 and 3, because they come closest to it:
+- "Five Run Off" has a fifth child who copies Wick and is never found.
+- "Somebody on the Cliff" shows a tall figure far off at evening, who is gone when you get near. Nobody says who it is.
+- "It Won't Go Out" has Wick try to put a flame out, and fail.
+- "The One That Knocks" and "The Song in the Box" both use the author's "knock, knock... knock".
+- "Forty, Forty-One" and "Six Loaves" have a house, and a loaf, for somebody nobody can name.
+
+**Also made up:** keepsakes, the five upgrade branches and their names, Marrow's practice ring, rematches against your own
+best time, and beginning another life (the road starts over, upgrades and keepsakes stay, everything hits harder).
+"Another life" leans on a cat's nine lives and on Wick waking in the lantern. If it gives away too much, it is one button and can go.

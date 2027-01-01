@@ -1,4 +1,5 @@
 import type { BossId, NpcId } from '../data/regions';
+import { FOLK_NAMES } from '../data/folk';
 import type { RegionId, Spawn } from '../data/world';
 import type { Emote } from './acting';
 import type { Task } from './missions';
@@ -7,7 +8,7 @@ import { flames, type StoryState } from './state';
 
 /** People made of dust: what a tree remembers, or what a page describes. */
 export type Shade = 'g-cat' | 'g-cat2' | 'g-kit' | 'g-herald' | 'g-moth' | 'g-mothkit' | 'g-queen' | 'tam';
-export type Who = NpcId | Shade | 'button' | 'orrin' | '*';
+export type Who = NpcId | Shade | 'button' | 'orrin' | 'kitB' | 'kitC' | '*';
 /** How the camera looks at a line. Left out, the director picks one. */
 export type Shot = 'two' | 'wide' | 'over' | 'close' | 'hero' | 'moth' | 'thing' | 'low' | 'high' | 'back' | 'sky';
 /** Everything about a moment except the words. */
@@ -26,6 +27,7 @@ export type Beat = readonly [Who, string, Cue?] | { ask: Option[] } | { act: str
 export type Scene = (s: StoryState) => Beat[];
 
 export const NAMES: Record<Who, string> = {
+  ...FOLK_NAMES, kitB: 'A kitten', kitC: 'Another kitten',
   '*': '', tansy: 'Old Tansy', marrow: 'Marrow', quince: 'Mrs Quince', bristle: 'Captain Bristle', pip: 'Pip', dov: 'Harbourmaster Dov', ros: 'Ros', moss: 'Moss', sable: 'Sable', flicker: 'Flicker', button: 'Button', orrin: '',
   'g-cat': 'A cat, long ago', 'g-cat2': 'Another cat', 'g-kit': 'A kitten', 'g-herald': 'A herald', 'g-moth': 'An old moth', 'g-mothkit': 'Somebody small', 'g-queen': '', tam: 'Tam',
 };
@@ -562,7 +564,7 @@ export const JOBS: Record<RegionId, Record<'blaze' | 'ember', Job>> = {
 // ---------------------------------------------------------------- what people say when there is nothing to do
 
 const pick = (s: StoryState, blaze: string, ember: string, dark: string) => (s.lanterns[s.region]?.now === 'blaze' ? blaze : s.lanterns[s.region] ? ember : dark);
-export const IDLE: Record<NpcId, Scene> = {
+export const IDLE: Partial<Record<NpcId, Scene>> = {
   tansy: (s) => [['tansy', s.region === 'harbour' ? pick(s, 'I danced a little. My feet remembered it. I wish the rest of me did.', 'I can sit out in this light. I keep nearly remembering a song.', 'I keep thinking about the wings.') : s.region === 'hollows' ? 'You lie down, and you wave your arms, and it makes wings. We all did it. Everybody\'s children did it.' : pick(s, 'Not a shadow anywhere. I keep looking for mine.', 'It\'s a comfortable sort of light. You could fall asleep in it.', 'Six camps, dear. They won\'t sweep themselves. I\'ve tried asking.')]],
   marrow: (s) => [['marrow', pick(s, 'That\'s a proper light. You could leave a door open under that. I don\'t. But you could.', 'Half a light\'s half a job. Still. The forge looks well in it.', 'Hold your swing before you let it go. Anything with a lid will learn some manners.')], ...(has(s, 'tam-bell') ? [{ show: { shot: 'hero', hero: 'down', secs: 1.6 } }] as Beat[] : [])],
   quince: (s) => [['quince', pick(s, 'I\'ve put twelve jars out to cool and gone to bed. The luxury of it.', 'I left one jar on the sill last night. By accident. It was empty in the morning, and washed.', 'Jam, dear. Under everything, in the end, it\'s about jam.')]],

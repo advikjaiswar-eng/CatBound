@@ -10,6 +10,8 @@ import { Bells, BELLS, Carry, Herd, Lead, Seek } from './missions';
 import { STEPS } from './script';
 import { RESTS } from './rests';
 import type { Story } from './story';
+import { carried, errandPlay, fifthPlay } from './errandView';
+import type { ErrandWork } from './errands';
 
 const once = new Map<string, THREE.BufferGeometry>();
 const model = (id: string, make: (k: Kit) => void) => { let g = once.get(id); if (!g) { const k = new Kit(new Rng(id.length * 31 + 5)); make(k); g = k.done().solid; once.set(id, g); } return g; };
@@ -41,7 +43,7 @@ export class MissionView {
 
   update(dt: number, time: number, hero: THREE.Vector3) {
     const m = this.story.mission;
-    if (m !== this.of) { if (this.root) this.scene.remove(this.root); for (const b of this.bellSet) { b.s.rotation.x = 0; b.mat.emissiveIntensity = 0; } this.of = m; this.root = null; this.play = null; if (m) { this.root = new THREE.Group(); this.scene.add(this.root); this.play = m instanceof Herd ? this.herd(m) : m instanceof Carry ? this.carry(m) : m instanceof Lead ? this.lead(m) : m instanceof Bells ? this.bells(m) : m instanceof Seek ? this.seek(m) : null; } }
+    if (m !== this.of) { if (this.root) this.scene.remove(this.root); for (const b of this.bellSet) { b.s.rotation.x = 0; b.mat.emissiveIntensity = 0; } this.of = m; this.root = null; this.play = null; if (m) { this.root = new THREE.Group(); this.scene.add(this.root); this.play = m instanceof Herd ? this.herd(m) : m instanceof Carry ? this.carry(m) : m instanceof Lead ? this.lead(m) : m instanceof Bells ? this.bells(m) : m instanceof Seek ? this.seek(m) : errandPlay(m as ErrandWork, this.sim, this.root, this.mat); } }
     this.play?.(dt, time, hero);
     // Old Tansy's knitting makes a run for it while she is still talking.
     const off = !m && this.story.step.id === 'tansy' && this.story.region === 'meadow' && this.story.has('yarn-off'); if (off && !this.loose) { this.loose = wool(); this.loose.scale.setScalar(0.8); this.looseT = 0; this.scene.add(this.loose); }
@@ -65,10 +67,10 @@ export class MissionView {
   }
 
   private carry(m: Carry) {
-    const jars = Array.from({ length: 4 }, () => this.mesh(jar())), left: { o: THREE.Mesh; t: number; vx: number; vz: number; y: number }[] = []; let had = m.jars, stop = m.stop;
+    const what = m.d.what, geo = () => (what ? carried(what) : jar()), jars = Array.from({ length: 4 }, () => this.mesh(geo())), left: { o: THREE.Mesh; t: number; vx: number; vz: number; y: number }[] = []; let had = m.jars, stop = m.stop;
     return (dt: number, time: number, hero: THREE.Vector3) => {
       const p = this.sim.player, t = this.sim.terrain, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-      if (m.jars < had) { const o = this.mesh(jar()), safe = m.stop > stop; if (safe) { o.position.set(hero.x + s * 0.9, t.heightAt(hero.x + s * 0.9, hero.z + c * 0.9), hero.z + c * 0.9); } else { o.position.set(hero.x, hero.y + 1.6, hero.z); left.push({ o, t: 0, vx: c * 1.6 * Math.sign(m.tip || 1), vz: -s * 1.6 * Math.sign(m.tip || 1), y: 1 }); } }
+      if (m.jars < had) { const o = this.mesh(geo()), safe = m.stop > stop; if (safe) { o.position.set(hero.x + s * 0.9, t.heightAt(hero.x + s * 0.9, hero.z + c * 0.9), hero.z + c * 0.9); } else { o.position.set(hero.x, hero.y + 1.6, hero.z); left.push({ o, t: 0, vx: c * 1.6 * Math.sign(m.tip || 1), vz: -s * 1.6 * Math.sign(m.tip || 1), y: 1 }); } }
       had = m.jars; stop = m.stop;
       const sway = m.tip * 0.5 + m.wobble * 0.28 * Math.sin(time * 9.5); let x = hero.x, y = hero.y + 1.26, z = hero.z, lean = 0;
       jars.forEach((o, i) => { o.visible = i < m.jars; lean += sway * 0.45; o.position.set(x, y, z); o.rotation.set(0, p.yaw + i * 0.7, 0); o.rotateOnWorldAxis(tv.set(s, 0, c), -lean); x += c * Math.sin(lean) * 0.25; z -= s * Math.sin(lean) * 0.25; y += 0.25 * Math.cos(lean); });
@@ -97,13 +99,14 @@ export class MissionView {
 
   private seek(m: Seek) {
     const t = this.sim.terrain, who = ['pip', 'kitB', 'kitC', 'button'] as const, barrel = kitModel('barrel')!, kids = m.d.kids.map((k, i) => {
-      const y = t.heightAt(k.x, k.z), b = bodyFor(who[i % 4]!) as Body, o = this.mesh(barrel.solid); o.position.set(k.x, y, k.z); o.rotation.y = i * 1.9; this.root!.add(b.root); b.root.position.set(k.x, y + 0.1, k.z); return { b, o, k, y };
+      const y = t.heightAt(k.x, k.z), b = bodyFor(k.who ?? who[i % 4]!) as Body, o = this.mesh(barrel.solid); o.position.set(k.x, y, k.z); o.rotation.y = i * 1.9; this.root!.add(b.root); b.root.position.set(k.x, y + 0.1, k.z); return { b, o, k, y };
     });
-    return (dt: number, time: number, hero: THREE.Vector3) => kids.forEach(({ b, o, k, y }, i) => {
+    const fifth = this.story.side.work === m && this.story.side.job?.part.fifth ? fifthPlay(this.sim, this.root!, { x: kids.reduce((a, q) => a + q.k.x, 0) / kids.length, z: kids.reduce((a, q) => a + q.k.z, 0) / kids.length }) : null;
+    return (dt: number, time: number, hero: THREE.Vector3) => { fifth?.(dt, time, hero); kids.forEach(({ b, o, k, y }, i) => {
       const out = m.out[i]!, d = Math.hypot(k.x - hero.x, k.z - hero.z), dx = (hero.x - k.x) / (d || 1), dz = (hero.z - k.z) / (d || 1), up = m.found[i] ? smooth(0, 0.5, out) : 0, peek = m.found[i] ? 1 : 0.16 + 0.34 * (m.giggle === i ? Math.sin(Math.PI * clamp(1 - m.giggleT, 0, 1)) : 0);
       b.root.position.set(k.x + dx * 1.05 * up, y + lerp(0.12 + peek * 0.55, 0, up) + 1.1 * Math.sin(up * Math.PI), k.z + dz * 1.05 * up); o.rotation.z = m.giggle === i && !m.found[i] ? 0.05 * Math.sin(time * 30) * m.giggleT : 0;
       const e = m.found[i] ? 'cheer' : 'hide'; if (b.acting?.emote !== e) b.acting?.play(e); b.update(dt, time + i * 2, hero, Math.atan2(dx, dz), m.found[i]!, d);
-    });
+    }); };
   }
 }
 const tv = new THREE.Vector3();

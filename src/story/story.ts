@@ -10,25 +10,37 @@ import type { Enemy } from '../enemies/enemy';
 import { idleIntent, type Intent } from '../player/player';
 import { Crossing, MOOR, STEP_OFF } from './crossing';
 import { Climb, LEDGES } from './climb';
+import { FOLK, STOPS, TALK, type FolkId, type FolkSpot } from '../data/folk';
+import { clearing, route, smoothed, Walker } from '../world/route';
+import type { ErrandWork } from './errands';
+import { keepsakes, QUEST, type Look, type Quest } from './quests';
+import { gateTowards, Ride, stopOf } from './ride';
+import { clock, Side } from './side';
 import { begin, type Mission } from './missions';
-import { AFTER, BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
-import { hasteOf, powerOf, priceOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState, type UpgradeId } from './state';
+import { AFTER, BARKS, CHOOSE, CHOSEN, IDLE, JOBS, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
+import { barredBy, hasteOf, perksOf, powerOf, priceOf, type Flame, type StoryState, type UpgradeId } from './state';
 
 export interface Talk { who: Who; text: string; options: Option[] | null; cursor: number; age: number; cue: Cue; /** How long it holds before the scene moves on by itself. */ secs: number; /** Which moment of the scene this is. */ n: number }
 const NONE: Cue = {};
 /** Long enough to read twice at an easy pace, plus a breath. */
 const readTime = (t: string) => Math.max(1.8, 1.15 + t.length / 15.5);
-export type Arrive = 'start' | 'lantern' | 'gate';
+export type Arrive = 'start' | 'lantern' | 'gate' | 'cart';
+export type Bench = UpgradeBy | 'map';
+type UpgradeBy = 'marrow' | 'moss' | 'hob';
+/** Somebody who lives here and has things to do. */
+interface Person extends NpcSpot { spot: FolkSpot | null; home: { x: number; z: number; yaw: number }; rest: number; at: number; walk: Walker | null; ways: Map<number, Walker['way'] | null> }
 export interface Hooks {
   save: () => void;
   travel: (to: RegionId, arrive: Arrive) => void;
   bark?: (who: Who, text: string) => void;
   /** Wick has reached the top. Whoever is listening calls `fought` when it is over. */
   summit?: () => void;
+  /** Somebody is showing what they can do for you, or the map is wanted. */
+  bench?: (at: Bench) => void;
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
 }
-type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'rest' } | { kind: 'task' } | { kind: 'boat' };
+type Reach = { kind: 'npc'; npc: NpcSpot } | { kind: 'spot'; spot: SpotDef } | { kind: 'gate'; gate: GateDef; open: boolean } | { kind: 'lantern' } | { kind: 'rest' } | { kind: 'task' } | { kind: 'thing'; spot: SpotDef & { beats: Look['beats']; q: Quest } } | { kind: 'boat' };
 
 /** Runs the chapters. It never touches the screen, so the tests can play the whole act. */
 export class Story {
@@ -51,7 +63,13 @@ export class Story {
   cross: Crossing | null = null;
   /** On the mountain, and at the top of it. */
   climb: Climb | null = null; summit = false;
-  mission: Mission | null = null;
+  /** The main road's own work. */ private chore: Mission | null = null;
+  /** Whatever is being done with the paws, for the story or for somebody else. */
+  get mission(): Mission | ErrandWork | null { return this.chore ?? this.side.work; }
+  /** The main road wants something done right now. */ get chosen() { return !!this.chore; }
+  /** Favours. */ readonly side: Side;
+  /** On the cart. */ ride: Ride | null = null; /** Where it stands while it waits. */ readonly cart: { x: number; z: number; yaw: number };
+  private readonly people: Person[] = []; private readonly declined = new Set<string>(); private helloAt = 8; private readonly greeted = new Map<string, number>(); private readonly chats = new Map<string, number>(); private spare = 0;
   private count = 0;
 
   /** Flicker, while she is still a thief. */
@@ -64,7 +82,17 @@ export class Story {
   listening = 0;
   private wait = 0; private said = new Map<string, number>(); private entered = -1; private tideWas = false;
 
-  constructor(readonly s: StoryState, private readonly sim: Sim, private readonly hooks: Hooks) { this.apply(); sim.steer = (i) => this.steer(i); }
+  constructor(readonly s: StoryState, private readonly sim: Sim, private readonly hooks: Hooks) {
+    this.side = new Side({ s, sim, bark: (w, x) => this.hooks.bark?.(w, x), earn: (n) => this.earn(n), save: () => this.hooks.save(), title: (a, b) => this.hooks.title?.(a, b), npcs: () => this.npcs });
+    this.cart = stopOf(sim, s.region); this.settle(); this.apply(); sim.steer = (i) => this.steer(i); if (s.going === s.region) s.going = null;
+  }
+  /** Everyone finds somewhere to stand that is not already somebody else's. */
+  private settle() {
+    const taken: { x: number; z: number }[] = [...this.place.npcs, ...this.place.gates, ...this.place.spots], t = this.sim.terrain, free = (q: { x: number; z: number }) => taken.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > 2.4) && Math.hypot(this.cart.x - q.x, this.cart.z - q.z) > 2.6;
+    FOLK[this.region].forEach((f, i) => { const c = clearing(t, f, 0.9, free); taken.push(c); this.people.push({ id: f.id, ...c, yaw: f.yaw, key: `${f.id}${i}`, ...(f.when ? { when: f.when } : {}), ...(f.work ? { work: f.work } : {}), spot: f, home: { ...c, yaw: f.yaw }, rest: 4 + i * 3, at: 0, walk: null, ways: new Map() }); });
+    const a = STOPS[this.region].yaw, h = clearing(t, { x: this.cart.x + Math.cos(a) * 2.3, z: this.cart.z - Math.sin(a) * 2.3 }, 0.7); this.people.push({ id: 'hob', ...h, yaw: a + 1.2, key: 'hob', when: (q) => !!q.lanterns.meadow, spot: null, home: { ...h, yaw: a + 1.2 }, rest: 1e9, at: 0, walk: null, ways: new Map() });
+  }
+  get carted() { return !!this.s.lanterns.meadow; }
 
   get region() { return this.s.region; }
   get steps() { return STEPS[this.region]; }
@@ -72,9 +100,10 @@ export class Story {
   get flame(): Flame | null { return this.s.lanterns[this.region]?.now ?? null; }
   get place() { return placeOf(this.region); }
   has(f: string) { return this.s.flags[f] === true; }
-  get npcs(): readonly NpcSpot[] { const q = this.step; return this.place.npcs.filter((n) => (!n.when || n.when(this.s)) && !(q.do === 'task' && q.away?.includes(n.id))); }
+  get npcs(): readonly NpcSpot[] { const q = this.step, off = this.side.job?.part.away; return [...this.place.npcs, ...this.people].filter((n) => (!n.when || n.when(this.s)) && !(this.ride && n.id === 'hob') && !(q.do === 'task' && q.away?.includes(n.id)) && !off?.includes(n.id)); }
   /** Anything is on that the player only watches or answers. */
-  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || this.summit; }
+  /** Where the cat is, for the map. */ get hero() { const p = this.sim.player; return { x: p.pos.x, z: p.pos.z, yaw: p.yaw }; }
+  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || !!this.ride || this.summit; }
   get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : null; }
 
   /** Is the first lantern in this region past being lit? */
@@ -85,7 +114,9 @@ export class Story {
   get job() { const f = this.flame; return f && this.step.do === 'free' ? JOBS[this.region][f] : null; }
   private jobKey(k: 'ask' | 'paid') { return `${k}:${this.region}:${this.flame}`; }
 
+  /** Act 1 is over, and this road has already been walked. */ private get strolling() { return this.after && this.step.do === 'free' && !(this.has(this.jobKey('ask')) && !this.has(this.jobKey('paid'))); }
   get goal(): string {
+    if (this.strolling) return 'The islands are yours to walk';
     const q = this.step, n = (k: number, of: number) => `${q.goal}: ${k} of ${of}`;
     switch (q.do) {
       case 'camps': return n(q.camps.filter((c) => this.campClear(c)).length, q.camps.length);
@@ -98,20 +129,30 @@ export class Story {
         if (j && this.has(this.jobKey('ask')) && !this.has(this.jobKey('paid'))) { const k = j.spots.filter((i) => this.s.taken.includes(i)).length; return k < j.spots.length ? `${j.goal}: ${k} of ${j.spots.length}` : 'Take them back'; }
         return q.goal;
       }
-      case 'task': return this.mission ? `${q.goal}: ${this.mission.tally}` : q.goal;
+      case 'task': return this.chore ? `${q.goal}: ${this.chore.tally}` : q.goal;
       default: return this.sim.objective === 'ambush' ? 'Defend the lantern!' : q.goal;
     }
   }
+  /** What has been promised to somebody, under the main thing. */
+  get favour() { return this.cross || this.climb || this.ride ? null : this.side.goal; }
+  /** Pins for that, in a colour of their own. */
+  get sideMarks() { return this.cross || this.climb || this.ride || this.chore ? [] : this.side.marks; }
+  /** Walking somewhere on purpose: the next gate on the way, if it is open. */
+  get wayMarks(): { x: number; z: number }[] { const to = this.s.going; if (!to || to === this.region) return []; const g = gateTowards(this.region, to); return g.back || this.step.do === 'free' ? [{ x: g.x, z: g.z }] : []; }
+  /** People with something on their mind. */
+  get wanting(): Set<string> { const w = new Set<string>(); if (this.scene || !this.idle) return w; for (const q of this.side.offers()) w.add(q.by); for (const n of this.people) if (this.side.wordFor(n.id)) w.add(n.id); return w; }
+  /** Nothing in the main story needs both paws. */
+  get idle() { return ['free', 'talk', 'camps', 'take', 'listen', 'cross'].includes(this.step.do); }
   /** Places worth marking on the way, nearest first. */
   get marks(): { x: number; z: number }[] {
-    const q = this.step, at = (list: readonly { x: number; z: number }[]) => list.map((p) => ({ x: p.x, z: p.z }));
+    if (this.strolling) return []; const q = this.step, at = (list: readonly { x: number; z: number }[]) => list.map((p) => ({ x: p.x, z: p.z }));
     switch (q.do) {
       case 'talk': return at(this.npcs.filter((n) => q.npcs.includes(n.id) && !this.heard(n.id)));
       case 'camps': return at(CAMPS.filter((c) => q.camps.includes(c.id) && !this.campClear(c.id)));
       case 'listen': return at(EARS.filter((e) => !this.s.taken.includes(e.id)));
       case 'take': return at(this.spots);
       case 'chase': return this.thief ? [{ x: this.thief.x, z: this.thief.z }] : [];
-      case 'task': return this.mission?.marks ?? [];
+      case 'task': return this.chore?.marks ?? [];
       case 'boss': case 'hold': case 'cross': return [{ x: q.x, z: q.z }];
       case 'kindle': case 'choose': return [LANTERN];
       case 'free': {
@@ -221,11 +262,16 @@ export class Story {
     else if (k === 'join') { this.s.flags.joined = true; this.hooks.title?.('Flicker joins you', 'Dazzle: dust in the eyes. Stops every attack near your target.'); }
     else if (k === 'veil') { this.s.flags.veil = true; this.hooks.title?.('Flicker learned Dust Veil', 'Your next dodge leaves a cat made of dust. Enemies attack that.'); }
     else if (k === 'lift') { this.s.flags.lift = true; this.hooks.title?.('Flicker learned Lift', 'Throws light enemies in the air, where they take more damage.'); }
-    else if (k === 'buy') { this.buy(v as UpgradeId); return; }
-    else if (k === 'shop') { this.queue.push(...this.shop(v as 'marrow' | 'moss')); return; }
+    else if (k === 'bench') { this.queue = []; this.done = () => { this.hooks.save(); this.hooks.bench?.(v as Bench); }; return; }
+    else if (k === 'quest') { this.side.accept(v!); return; }
+    else if (k === 'later') { this.declined.add(v!); return; }
+    else if (k === 'favour') { this.queue.push(...this.asking(QUEST[v!]!)); return; }
+    else if (k === 'rides') { this.queue.push(...this.rides()); return; }
+    else if (k === 'ride') { const to = v as RegionId; this.queue = []; this.done = () => this.setOff(to); return; }
+    else if (k === 'ring') { this.queue = []; this.done = () => { this.side.ring(); }; return; }
+    else if (k === 'again') { const [id, i] = v!.split('.'); this.queue = []; this.done = () => this.side.repeat(id!, Number(i)); return; }
+    else if (k === 'stop') { this.side.stop(); return; }
     else if (k === 'shutters') { this.queue.push(...CHOOSE(this.s)); return; }
-    else if (k === 'routes') { this.queue.push(...this.routes()); return; }
-    else if (k === 'go') { const to = v as RegionId; this.queue = []; this.done = () => this.leave(to, 'lantern'); return; }
     else if (k !== 'none') { this.s.flags[a] = true; }
     this.apply();
   }
@@ -241,6 +287,7 @@ export class Story {
     const s = this.s, sim = this.sim, p = sim.player, f = this.flame;
     sim.power = powerOf(s); sim.flicker.haste = hasteOf(s);
     sim.flicker.known = this.has('joined') ? (this.has('lift') ? 3 : this.has('veil') ? 2 : 1) : 0;
+    Object.assign(sim.perks, perksOf(s)); p.mana = Math.min(p.mana, p.maxMana);
     const max = HERO.maxHp + 10 * s.upgrades.padding; if (max > p.maxHp) p.hp += max - p.maxHp; p.maxHp = max; p.hp = Math.min(p.hp, max);
     p.regenDelay = HERO.regenDelay - s.upgrades.moss;
     sim.quiet = f === 'blaze';
@@ -250,26 +297,33 @@ export class Story {
 
   // --- petals ---------------------------------------------------------------
 
-  private earn(n: number, pos = this.sim.player.pos) { if (n <= 0) return; this.s.petals += n; this.sim.emit({ type: 'petals', pos: { ...pos }, amount: n }); }
-  private buy(u: UpgradeId) {
-    const cost = priceOf(this.s, u), d = UPGRADES[u];
-    if (this.s.upgrades[u] >= d.max || this.s.petals < cost) { this.queue.push([d.by, d.by === 'marrow' ? 'You\'re short. I don\'t do credit. I did once.' : 'Not enough petals. I can wait. We are good at it.'], ...this.shop(d.by)); return; }
-    this.s.petals -= cost; this.s.upgrades[u]++; this.apply(); this.hooks.save();
-    this.queue.push([d.by, d.by === 'marrow' ? 'There. Mind your whiskers on it.' : 'Do not sneeze near that.'], ...this.shop(d.by));
+  private earn(n: number, pos = this.sim.player.pos) {
+    if (n <= 0) return; this.spare += n * 0.1 * this.s.upgrades.pockets; const more = Math.floor(this.spare); this.spare -= more; n += more;
+    this.s.petals += n; this.sim.emit({ type: 'petals', pos: { ...pos }, amount: n });
   }
-  private shop(by: 'marrow' | 'moss'): Beat[] {
-    const s = this.s, list: Option[] = UPGRADE_IDS.filter((u) => UPGRADES[u].by === by && s.upgrades[u] < UPGRADES[u].max)
-      .map((u) => ({ label: `${UPGRADES[u].name}: ${priceOf(s, u)} petals`, note: `${UPGRADES[u].effect}. ${s.upgrades[u]} of ${UPGRADES[u].max} so far.`, act: `buy:${u}` }));
-    if (!list.length) return [[by, by === 'marrow' ? 'Nothing more I can do to that without making it worse.' : 'You have everything I had. I feel rather light.']];
-    return [[by, `${s.petals} petals. Let me see.`], { ask: [...list, { label: 'Nothing today', act: 'none' }] }];
-  }
+  /** Things people gave you, which is how others know you can be trusted with the better work. */
+  get keepsakes() { return keepsakes(this.s).length; }
+  buy(u: UpgradeId): boolean { if (barredBy(this.s, u, this.keepsakes)) return false; this.s.petals -= priceOf(this.s, u); this.s.upgrades[u]++; this.apply(); this.hooks.save(); return true; }
 
   // --- roads ----------------------------------------------------------------
 
-  private routes(): Beat[] {
-    const to = REGION_IDS.filter((r) => r !== this.region && this.s.lanterns[r]);
-    if (!to.length) return [['*', 'No other lantern is lit yet.', { shot: 'hero', hero: 'shrug' }]];
-    return [{ show: { shot: 'low', hero: 'up', secs: 0.9 } }, { ask: [...to.map((r) => ({ label: placeOf(r).name, note: LANTERN_NAMES[r], act: `go:${r}` })), { label: 'Stay here', act: 'none' }] }];
+  /** Everywhere Wick has walked to already. */
+  get reached(): RegionId[] { return REGION_IDS.filter((r) => this.has(`seen-${r}`) || this.s.step[r] > 0 || !!this.s.lanterns[r] || r === this.region); }
+  private rides(): Beat[] {
+    const to = this.reached.filter((r) => r !== this.region);
+    if (!to.length) return [['hob', 'I only go where you\'ve been. Roads are funny like that.', { do: 'shrug' }]];
+    return [['hob', 'Where to?', { shot: 'two', do: 'nod' }], { ask: [...to.map((r) => ({ label: placeOf(r).name, note: placeOf(r).chapter.split(':')[0]!, act: `ride:${r}` })), { label: 'I\'ll walk', act: 'none' }] }];
+  }
+  /** Up on the seat, and away down the road. */
+  setOff(to: RegionId) { if (to === this.region || this.ride || !this.reached.includes(to)) return; this.side.drop(); this.sim.lockTarget = -1; this.reach = null; this.s.going = null; this.ride = new Ride(this.sim, this.region, 'out', to, this.trips()); }
+  /** And in at the other end. */
+  arrive(from: RegionId) { this.ride = new Ride(this.sim, this.region, 'in', from, this.trips()); this.sit(); }
+  private trips() { return this.s.petals + this.s.camps.meadow.length + this.keepsakes; }
+  private sit() { const r = this.ride!, p = this.sim.player, w = r.walk; p.carry(w.x, w.z); p.yaw = p.prevYaw = w.yaw; }
+  private drive(dt: number) {
+    const r = this.ride!, p = this.sim.player; r.tick(dt); this.sit(); if (!r.over) return; this.ride = null;
+    if (r.phase === 'out') { this.leave(r.other, 'cart'); return; }
+    const a = this.cart.yaw, c = clearing(this.sim.terrain, { x: this.cart.x - Math.cos(a) * 2.1, z: this.cart.z + Math.sin(a) * 2.1 }, 0.6); p.carry(c.x, c.z);
   }
   private leave(to: RegionId, how: Arrive) { this.s.region = to; this.hooks.save(); this.hooks.travel(to, how); }
 
@@ -277,12 +331,14 @@ export class Story {
 
   tick(i: Intent) {
     const dt = SIM.step, sim = this.sim, p = sim.player;
-    if (this.cross) { this.row(i, dt); return; } if (this.climb) { this.up(i, dt); return; } if (this.summit) return; if (this.talk || this.film) return;
+    if (this.cross) { this.row(i, dt); return; } if (this.climb) { this.up(i, dt); return; } if (this.ride) { this.drive(dt); return; } if (this.summit) return; if (this.talk || this.film) return;
     if (this.staging) { this.stage(dt); return; }
     const at = this.s.step[this.region];
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
     if (p.alive) this.run(this.step, dt);
     if (this.scene) return;
+    const done = this.side.tick(dt, this.idle && !this.chore); if (done) { const { q, part } = done, end = () => this.side.advance(q); if (part.after) { this.facing = null; this.open(part.after, end); return; } end(); }
+    this.potter(dt); if (this.carted) { const c = this.cart, d = distXZ(c, p.pos); if (d < 1.35 && d > 1e-3) { const k = 1.35 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
 
     this.reach = this.findReach();
     if (i.interactPressed && this.reach && p.alive && !sim.canKindle) this.use(this.reach);
@@ -290,6 +346,22 @@ export class Story {
     this.tideWas = sim.tideRising;
     if (this.flame === 'ember' && this.has('joined') && sim.calm.size && sim.enemies.some((e) => e.targetable && sim.calm.has(e.def.id) && !e.engaged && distXZ(e.pos, p.pos) < 6)) this.bark('calm', 1e9);
   }
+
+  /** People going about, and saying so. */
+  private potter(dt: number) {
+    const p = this.sim.player, t = this.sim.terrain;
+    for (const n of this.people) {
+      const beat = n.spot?.beat, near = distXZ(n, p.pos); delete n.pace; if (!beat) continue;
+      if (n.walk) { if (near < 3.4) continue; n.walk.step(1.35 * dt); n.x = n.walk.x; n.z = n.walk.z; n.yaw = n.walk.yaw; n.pace = 1.35; if (n.walk.over) { n.walk = null; n.rest = 7 + (n.at * 3.7) % 6; if (!n.at) n.yaw = n.home.yaw; } continue; }
+      if ((n.rest -= dt) > 0 || near < 4 || near > 60) continue; const from = n.at, to = (from + 1) % (beat.length + 1); let way = n.ways.get(from);
+      if (way === undefined) { const q = to ? clearing(t, { x: beat[to - 1]![0], z: beat[to - 1]![1] }) : n.home, r = route(t, n, q, 1.3, 0.7); way = r ? smoothed([{ x: n.x, z: n.z }, ...r, { x: q.x, z: q.z }]) : null; n.ways.set(from, way); }
+      n.at = to; if (way && distXZ(way[0]!, n) < 1) n.walk = new Walker(way); else n.rest = 1e9;
+    }
+    this.helloAt -= dt; if (this.helloAt > 0 || this.sim.inCombat || this.mission || p.speedXZ < 1) return;
+    for (const n of this.people) { if (distXZ(n, p.pos) > 5.2 || n.when && !n.when(this.s) || this.sim.time - (this.greeted.get(n.id) ?? -999) < 75) continue; this.greeted.set(n.id, this.sim.time); this.s.flags[`met-${n.id}`] = true; this.helloAt = 15; this.hooks.bark?.(n.id, this.line(n.id as FolkId)); return; }
+  }
+  /** The next thing this person has to say. */
+  private line(id: FolkId) { const f = this.flame, l = TALK[id], k = this.chats.get(id) ?? 0; this.chats.set(id, k + 1); if (this.after) return l.after; const list = (f ? l[f] : l.dark) ?? l.blaze; return list[k % list.length]!; }
 
   private board() { this.sim.lockTarget = -1; this.reach = null; this.cross = new Crossing(); this.blocking.set('bristle', { x: 10.6, z: 27.6 }); }
   /** Wick goes where the boat goes. */
@@ -328,7 +400,7 @@ export class Story {
     this.wait = 0; this.boss = null; this.bossSeen = false; this.hold = { on: false, t: 0, wave: 0, inside: false };
     this.thief = q.do === 'chase' ? { x: RAFTERS[0]![0], z: RAFTERS[0]![1], stop: 0, moving: false } : null;
     if (q.do === 'kindle') this.sim.allowKindle();
-    this.mission = q.do === 'task' ? begin(this.sim, q.task, (id, gap = 0) => this.bark(id, gap)) : null;
+    this.chore = q.do === 'task' ? begin(this.sim, q.task, (id, gap = 0) => this.bark(id, gap)) : null;
     if (q.do === 'task') { const hint = { herd: 'yarn-start', carry: 'jar-start', lead: '', bells: 'bells-start', seek: '' }[q.task.do]; if (hint) this.bark(hint, 1); }
   }
 
@@ -343,7 +415,7 @@ export class Story {
       case 'film': this.film ??= { t: 0 }; break;
       case 'climb': this.start(); break;
       case 'task':
-        if (this.mission?.tick(dt)) { if (q.task.do === 'lead') this.s.flags.led = true; this.earn(10); this.mission = null; this.advanceStep(); }
+        if (this.chore?.tick(dt)) { if (q.task.do === 'lead') this.s.flags.led = true; this.earn(10); this.chore = null; this.advanceStep(); }
         break;
       case 'talk': if (q.npcs.every((n) => this.heard(n))) this.advanceStep(); break;
       case 'camps': if (q.camps.every((c) => this.campClear(c)) && this.wait > 0.5) this.advanceStep(); break;
@@ -452,6 +524,7 @@ export class Story {
     let best: Reach | null = null, d = 2.7;
     for (const npc of this.npcs) { const q = distXZ(npc, p); if (q < d) { d = q; best = { kind: 'npc', npc }; } }
     for (const spot of this.spots) { const q = distXZ(spot, p); if (q < Math.min(d, 2.4)) { d = q; best = { kind: 'spot', spot }; } }
+    for (const spot of this.side.spots) { const q = distXZ(spot, p); if (q < Math.min(d, 2.4)) { d = q; best = { kind: 'thing', spot }; } }
     if (best) return best;
     for (const gate of this.place.gates) if (distXZ(gate, p) < 5) return { kind: 'gate', gate, open: !!gate.back || this.step.do === 'free' };
     if (this.flame && distXZ(LANTERN, p) < LANTERN.interactRange) return { kind: 'lantern' };
@@ -461,7 +534,7 @@ export class Story {
   get prompt(): string {
     const r = this.reach; if (this.listening > 0) return 'Listening';
     if (!r) return '';
-    return r.kind === 'boat' ? 'Take the oars' : r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
+    return r.kind === 'boat' ? 'Take the oars' : r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' || r.kind === 'thing' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
   }
   /** Shown instead of a prompt when a road is not open yet. */
   get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? 'Not yet. You have things to do here' : ''; }
@@ -472,9 +545,10 @@ export class Story {
     if (r.kind === 'rest') { this.sitDown(); return; }
     if (r.kind === 'gate') { if (r.open) this.leave(r.gate.to, r.gate.back ? 'gate' : 'start'); return; }
     if (r.kind === 'lantern') {
-      this.meet(LANTERN, 3.5, () => this.open([{ show: { shot: 'low', hero: 'up', secs: 0.9 } }, { ask: [{ label: 'Travel by lantern light', act: 'routes' }, { label: 'Change the shutters', act: 'shutters' }, { label: 'Leave it as it is', act: 'none' }] }], () => this.hooks.save()));
+      this.meet(LANTERN, 3.5, () => this.open([{ show: { shot: 'low', hero: 'up', secs: 0.9 } }, { ask: [{ label: 'Look at the map', act: 'bench:map' }, { label: 'Change the shutters', act: 'shutters' }, { label: 'Leave it as it is', act: 'none' }] }], () => this.hooks.save()));
       return;
     }
+    if (r.kind === 'thing') { const q = r.spot; this.meet(q, 1.1, () => this.open(q.beats, () => this.side.looked(q.id, q.q))); return; }
     if (r.kind === 'spot') {
       const q = this.step, j = this.job, got = () => { if (!this.s.taken.includes(r.spot.id)) this.s.taken.push(r.spot.id); };
       // It stays where it is until it has been looked at. Leaving halfway leaves it there too.
@@ -498,11 +572,13 @@ export class Story {
   /** Big cats need more room. Small ones need you closer. */
   private gapTo(id: string) { return id === 'marrow' ? 1.75 : id === 'pip' ? 1.2 : id === 'moss' ? 1.35 : 1.45; }
   private chat(n: NpcSpot) {
-    const q = this.step, j = this.job, s = this.s;
+    const q = this.step, j = this.job, s = this.s; s.flags[`met-${n.id}`] = true;
     if (q.do === 'talk' && q.npcs.includes(n.id) && !this.heard(n.id)) {
       const key = `${this.region}:${q.id}:${n.id}`;
       this.open(q.scenes[n.id]!(s), () => { s.taken.push(key); this.hooks.save(); }); return;
     }
+    const word = this.side.wordFor(n.id); if (word) { this.open(word.part.beats, () => this.side.advance(word.q)); return; }
+    const offer = this.idle ? this.side.offerOf(n.id) : null; if (offer && !this.declined.has(offer.id)) { this.open(this.asking(offer)); return; }
     if (j?.npc === n.id && !this.has(this.jobKey('paid'))) {
       const ask = this.jobKey('ask'), paid = this.jobKey('paid');
       if (!this.has(ask)) { this.open(j.ask, () => { s.flags[ask] = true; this.hooks.save(); }); return; }
@@ -511,7 +587,16 @@ export class Story {
     }
     const l = s.lanterns[this.region], turned: Beat[] = l && l.now !== l.first && (n.id === 'tansy' || n.id === 'marrow')
       ? [[n.id, n.id === 'marrow' ? (l.first === 'blaze' ? 'You had it bright, first. I remember that.' : 'Came round in the end, did you.') : `You changed the light. I noticed. I notice more than people think.`]] : [];
-    const grey = this.after ? AFTER[n.id] : undefined; this.open([...(grey ? [[n.id, grey, { do: 'down' }] as Beat] : IDLE[n.id](s)), ...(grey ? [] : turned), ...this.wares(n)]);
+    const folk = TALK[n.id as FolkId]; if (folk) { this.open([[n.id, this.line(n.id as FolkId)], ...this.wares(n)]); return; }
+    const grey = this.after ? AFTER[n.id] : undefined; this.open([...(grey ? [[n.id, grey, { do: 'down' }] as Beat] : IDLE[n.id]?.(s) ?? []), ...(grey ? [] : turned), ...this.wares(n)]);
   }
-  private wares(n: NpcSpot): Beat[] { return n.id === 'marrow' || n.id === 'moss' ? [{ ask: [{ label: 'See what they have', act: `shop:${n.id}` }, { label: 'Goodbye', act: 'none' }] }] : []; }
+  /** What they want, and a chance to say not now. */
+  private asking(q: Quest): Beat[] { return [...q.ask, { ask: [{ label: 'Nod', note: q.parts[0]!.goal, act: `quest:${q.id}`, do: 'nod' }, { label: 'Not now', act: `later:${q.id}`, do: 'shake' }] }]; }
+  private wares(n: NpcSpot): Beat[] {
+    const o: Option[] = [], q = this.idle ? this.side.offerOf(n.id) : null; if (q) o.push({ label: 'About that favour', note: q.name, act: `favour:${q.id}` });
+    if (n.id === 'hob') o.push({ label: 'Ride with him', act: 'rides' }, { label: 'See what he carries', act: 'bench:hob' }); if (n.id === 'marrow' || n.id === 'moss') o.push({ label: 'See what they can do', act: `bench:${n.id}` });
+    if (this.side.playing) o.push({ label: 'That\'s enough for now', act: 'stop' });
+    else if (this.idle) { if (n.id === 'marrow' && this.sim.campDone.some(Boolean)) o.push({ label: 'Practise in the ring', note: this.s.best.ring ? `Best: ${this.s.best.ring} waves` : 'It does not stop', act: 'ring' }); for (const a of this.side.again(n.id)) { const k = `${a.q.id}.${a.i}`, b = this.s.best[k]; o.push({ label: `Again: ${a.q.parts[a.i]!.goal.toLowerCase()}`, note: b ? `Best: ${clock(b)}` : 'For the fun of it', act: `again:${k}` }); } }
+    return o.length ? [{ ask: [...o.slice(0, 5), { label: 'Goodbye', act: 'none' }] }] : [];
+  }
 }

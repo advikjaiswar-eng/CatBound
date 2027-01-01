@@ -3,13 +3,13 @@
 A 3D action RPG about a small cat knight with a sword that is far too big. In the game itself it is still called *Whiskerbound*.
 
 **Playable now:** Act 1 of the story, chapters 1 to 5. Five regions, each with its own lantern, two or more
-camps, people to talk to and a side job. Four weapons, six spells, eleven enemy types, two bosses, and
+camps, over thirty people to talk to, and 31 favours on the side. Four weapons, six spells, eleven enemy types, two bosses, and
 Flicker, a moth with three commands of her own.
 **Still to do:** Acts 2 and 3, finishers with Flicker, sculpted versions of the
 other enemies, and the rest of the meadow's art.
 
 At each lantern you choose **Blaze** or **Ember**. Both help, both cost something, and you can change your
-mind at the lantern later. Lit lanterns are also how you travel.
+mind at the lantern later. You get about on foot, gate by gate, or on Hob's cart.
 
 ## Run it
 
@@ -126,6 +126,19 @@ The lamp-keeper's body, the court and its textures are made in code, written by 
 - Low quality keeps the glow and the focus, and drops the corner shade.
 - The moth ship in `src/duel/ashes.ts` floats at `SEA`, the same height as the town's shore. Anything else put out there has to use it too.
 - "Test: the ending" in the pause menu runs from the last blow through the lamp and the ash into the journey, and saves nothing. Temporary.
+
+## People, favours, upgrades and the map
+
+- **People.** `src/data/folk.ts` says who lives where and what they say; `src/story/folkWear.ts` dresses them.
+- **Favours.** `src/story/quests.ts` holds all 31, in the order they come up. Each opens as its chapter goes on. `errands.ts` holds the ten kinds of work (sheep, races, trails, rhythms, a flame in the wind and so on), `errandView.ts` draws them, and `side.ts` keeps track. A finished favour leaves a keepsake, and keepsakes open the better upgrades.
+- **Upgrades.** 19, in five branches, in `src/story/state.ts`. What they do to the rules is in `src/combat/perks.ts`. They are bought from Marrow, Moss or Hob with petals, in person. The Snuffer's fight does not use them.
+- **The book.** `src/ui/book.ts`: map, journal, upgrades, people. Keys M, J and U, View on a pad, or the map button on a phone. `sheet.ts` draws the map from the real region data, and leaves blank what has not been walked.
+- **Getting about.** Walk (the map can mark the road, gate by gate), or ride with Hob (`src/story/ride.ts`). The cart drives the real road out of one region and into the next. Interact cuts it short. There is no warp, apart from the test buttons.
+- **Playing on.** Marrow's ring (up to 30 waves), favours done again against the clock, and another life once Act 1 is over.
+- **How long it is.** `npx vitest run tests/favours-blaze.test.ts --silent=false` has a bot play everything and prints the minutes. It never gets lost, skips most of the reading, and does not explore, so a person takes longer. Before this work: 16.2 minutes. Now: 33 (Blaze) and 36 (Ember).
+- `node tools/audit/book.cjs <out> [device]` checks the map, benches, cart and another life with real clicks or taps.
+
+Everything here that was made up is listed under SUGGESTIONS in `docs/story/CHAPTERS.md`.
 
 ## The climb
 

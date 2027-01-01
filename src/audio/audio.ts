@@ -23,6 +23,10 @@ const FOES: Record<Foe, { alert: [Cut, number]; wind: [Cut, number]; end: [Cut, 
 const VOICES: Record<string, { cut: 'meow' | 'mew'; takes: readonly number[]; rate: number; gain: number }> = {
   tansy: { cut: 'meow', takes: [1, 5], rate: 1.12, gain: 0.2 }, marrow: { cut: 'meow', takes: [3, 0], rate: 0.72, gain: 0.24 }, quince: { cut: 'meow', takes: [2, 4], rate: 1.24, gain: 0.18 }, bristle: { cut: 'meow', takes: [6, 3], rate: 0.88, gain: 0.22 },
   dov: { cut: 'meow', takes: [0, 6], rate: 0.8, gain: 0.2 }, ros: { cut: 'mew', takes: [2, 5], rate: 0.86, gain: 0.2 }, sable: { cut: 'meow', takes: [4, 1], rate: 0.94, gain: 0.16 }, pip: { cut: 'mew', takes: [0, 3, 6], rate: 1.08, gain: 0.22 }, tam: { cut: 'mew', takes: [1, 4], rate: 0.98, gain: 0.16 },
+  hob: { cut: 'meow', takes: [5, 0], rate: 0.78, gain: 0.22 }, barley: { cut: 'meow', takes: [2, 6], rate: 0.92, gain: 0.2 }, hazel: { cut: 'meow', takes: [4, 2], rate: 1.18, gain: 0.18 }, nib: { cut: 'mew', takes: [3, 0], rate: 1.26, gain: 0.22 }, tuck: { cut: 'mew', takes: [5, 1], rate: 0.96, gain: 0.18 },
+  juniper: { cut: 'meow', takes: [1, 4], rate: 1.02, gain: 0.18 }, mabel: { cut: 'meow', takes: [0, 2], rate: 0.9, gain: 0.22 }, osk: { cut: 'meow', takes: [3, 6], rate: 0.84, gain: 0.18 }, lark: { cut: 'mew', takes: [6, 2], rate: 1.2, gain: 0.2 }, thistle: { cut: 'meow', takes: [4, 5], rate: 1.1, gain: 0.14 },
+  sorrel: { cut: 'meow', takes: [0, 3], rate: 0.66, gain: 0.2 }, fen: { cut: 'meow', takes: [6, 1], rate: 1.0, gain: 0.22 }, fennel: { cut: 'meow', takes: [5, 2], rate: 1.28, gain: 0.14 }, cockle: { cut: 'mew', takes: [0, 4], rate: 1.14, gain: 0.24 }, perrin: { cut: 'meow', takes: [2, 0], rate: 0.76, gain: 0.16 }, marl: { cut: 'meow', takes: [1, 6], rate: 0.98, gain: 0.2 },
+  agnes: { cut: 'meow', takes: [3, 1], rate: 0.94, gain: 0.22 }, rudd: { cut: 'meow', takes: [4, 0], rate: 0.72, gain: 0.16 }, mina: { cut: 'mew', takes: [2, 6], rate: 0.84, gain: 0.18 }, ivo: { cut: 'meow', takes: [5, 3], rate: 0.8, gain: 0.24 }, tilly: { cut: 'mew', takes: [1, 3], rate: 1.3, gain: 0.2 },
 };
 
 /** Everything heard in the game is a recording (see SOUND-CREDITS.md). This decides what plays when; score.ts plays the music. */
@@ -49,7 +53,7 @@ export class Audio {
   speak(who: string) {
     const r = this.rec, v = VOICES[who]; this.said++;
     if (v) r?.play(v.cut, { rank: 'voice', gain: v.gain, rate: v.rate * (0.96 + (this.said * 0.37 % 1) * 0.08), take: v.takes[this.said % v.takes.length]! });
-    else if (who === 'flicker' || who === 'button') { r?.play('wings', { rank: 'voice', gain: 0.2, rate: who === 'button' ? 1.9 : 1.55 }); r?.play('rustle', { rank: 'voice', gain: 0.16, rate: 1.5, in: 0.05 }); }
+    else if (who === 'flicker' || who === 'button' || who === 'speck') { r?.play('wings', { rank: 'voice', gain: 0.2, rate: who === 'button' ? 1.9 : 1.55 }); r?.play('rustle', { rank: 'voice', gain: 0.16, rate: 1.5, in: 0.05 }); }
     else if (who.startsWith('g-')) this.score?.sting('s_shade', 0.6); else if (who !== '*') r?.play('wings', { rank: 'voice', gain: 0.2, rate: 1 });
   }
   page() { this.rec?.play('cloth', { rank: 'step', gain: 0.22 }); }
@@ -171,6 +175,16 @@ export class Audio {
       case 'found': m?.sting('s_find', 0.8); r.play('rustle', { rank: 'voice', gain: 0.6, rate: 1.2, at: e.pos }); r.play('lint', { rank: 'voice', gain: 0.4, at: e.pos }); return;
       case 'giggle': r.play('mew', { rank: 'voice', gain: 0.3, rate: 1.35, at: e.pos }); r.play('mew', { rank: 'voice', gain: 0.2, rate: 1.5, in: 0.22, at: e.pos }); return;
       case 'bell': r.play('ring', { rank: 'hit', gain: 0.8, take: e.index % 4, wet: 0.7, at: e.pos, size: 9 }); return;
+      case 'spared': m?.sting('s_wake', 1, 3); r.play('ring', { rank: 'deflect', gain: 0.5, take: 2, wet: 0.9 }); return;
+      case 'baa': r.play('sheep', { rank: 'voice', gain: 0.5, rate: 0.92 + 0.2 * ((this.said++ * 0.37) % 1), at: e.pos }); return;
+      case 'tock': r.play('thud', { rank: 'hit', gain: 0.35, rate: 1.7, at: e.pos }); return;
+      case 'gust': r.play('gust', { rank: 'voice', gain: 0.6, rate: 0.85 }); return;
+      case 'puff': r.play('pop', { rank: 'hit', gain: 0.25, rate: 0.7, at: e.pos }); r.play('cloth', { rank: 'step', gain: 0.25, at: e.pos }); return;
+      case 'kindled': r.play('fire', { rank: 'hit', gain: 0.4, rate: 1.35, at: e.pos }); r.play('ember', { rank: 'hit', gain: 0.4, in: 0.1, at: e.pos }); return;
+      case 'nailed': r.play('clang', { rank: 'hit', gain: 0.3, rate: 1.5, at: e.pos }); r.play('thud', { rank: 'hit', gain: 0.5, rate: 1.4, at: e.pos }); r.play('clang', { rank: 'hit', gain: 0.25, rate: 1.55, in: 0.24, at: e.pos }); r.play('thud', { rank: 'hit', gain: 0.45, rate: 1.45, in: 0.24, at: e.pos }); return;
+      case 'hum': r.play('mew', { rank: 'voice', gain: 0.1, rate: 0.62, at: e.pos, wet: 0.5 }); return;
+      case 'rap': r.play('thud', { rank: 'hit', gain: 0.75, rate: e.on === 'box' ? 1.6 : e.on === 'tree' ? 1.15 : 0.85, at: e.pos }); if (e.on === 'box') r.play('chime', { rank: 'hit', gain: 0.25, rate: 1.4, at: e.pos }); return;
+      case 'flit': r.play(e.look === 'letter' || e.look === 'kite' ? 'paper' : e.look === 'cog' ? 'strap' : 'rustle', { rank: 'voice', gain: 0.5, rate: e.look === 'cog' ? 1.6 : 1.2, at: e.pos }); return;
       case 'petals': r.play('chime', { rank: 'step', gain: 0.1, rate: 2, take: [0, 2, 1, 3][this.said++ % 4]! }); r.play('lint', { rank: 'step', gain: 0.25 }); return;
       case 'phase': m?.sting('s_warn', 0.8); this.crash(e.pos, 0.8); r.play('land', { rank: 'hit', gain: 1.1, rate: 0.7, at: e.pos }); r.play('lid', { rank: 'hit', gain: 0.7, at: e.pos }); return;
       case 'yield': r.play('land', { rank: 'hit', gain: 0.8, at: e.pos }); r.play('strap', { rank: 'hit', gain: 0.6, in: 0.1, at: e.pos }); return;

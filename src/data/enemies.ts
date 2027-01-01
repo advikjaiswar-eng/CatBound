@@ -61,6 +61,9 @@ export interface EnemyDef {
   color: number;
 }
 
+/** The same creature in a later life: more of it, hitting harder, and a little quicker to start. */
+export const harder = (d: EnemyDef, k: number): EnemyDef => { const a = (q: EnemyAttack): EnemyAttack => ({ ...q, damage: Math.round(q.damage * (1 + 0.22 * k)), telegraph: q.telegraph * Math.max(0.82, 1 - 0.05 * k) }); return { ...d, hp: Math.round(d.hp * (1 + 0.3 * k)), attack: a(d.attack), ...(d.chain ? { chain: d.chain.map(a) } : {}) }; };
+
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
   fluffmite: {
     id: 'fluffmite', name: 'Fluffmite', role: 'melee',

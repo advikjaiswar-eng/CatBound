@@ -25,9 +25,10 @@ import { MOUNT } from './world/mount';
 import { ClimbView } from './story/climbView';
 import type { ClimbSign } from './story/climb';
 import { CrossingView } from './story/crossingView';
-import { Story, type Arrive } from './story/story';
+import { Story, type Arrive, type Bench } from './story/story';
 import { STEPS } from './story/script';
-import { freshStory, type StoryState } from './story/state';
+import { another, freshStory, type StoryState } from './story/state';
+import { keepsakes } from './story/quests';
 import { Journey } from './road/journey';
 import { JourneyView } from './road/journeyView';
 import { Hud } from './ui/hud';
@@ -70,12 +71,12 @@ async function boot() {
     const st = save.story, region = PLAIN ? 'meadow' : st.region;
     setMap(mapOf(region));
     const sim = PLAIN ? new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps })
-      : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
+      : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, tough: st.life, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
     sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells];
-    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
+    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit || story?.ride) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at) => { page(at === 'map' ? 'map' : 'craft', at); }, summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;
@@ -100,12 +101,12 @@ async function boot() {
     // The cliff takes a moment to cut, so it is cut while the curtain is down if it is going to be needed soon.
     if (wall && (story!.step.id === 'sail' || story!.step.id === 'climb') && world instanceof PlaceView) world.cling();
     if (wall) wall.planted = (hand) => audio.foley(Math.random() < 0.2 ? 'stones' : 'soil', hand ? 0.2 : 0.1, 1 + Math.random() * 0.35);
-    return { wall, sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };
+    return { at: region as RegionId, wall, sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };
   };
   type Level = ReturnType<typeof build>;
   const discard = (l: Level) => {
     l.sim.dispose();
-    l.scene.traverse((o) => { const m = o as THREE.Mesh; if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); if (m.geometry) m.geometry.dispose(); if (m.material) for (const q of Array.isArray(m.material) ? m.material : [m.material]) q.dispose(); });
+    l.scene.traverse((o) => { const m = o as THREE.Mesh; if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); if (m.geometry) m.geometry.dispose(); if (m.material) for (const q of Array.isArray(m.material) ? m.material : [m.material]) { q.dispose(); for (const t of Object.values(q) as { isDataTexture?: boolean; isCanvasTexture?: boolean; dispose(): void }[]) if (t?.isDataTexture || t?.isCanvasTexture) t.dispose(); } (o as THREE.SkinnedMesh).skeleton?.dispose(); });
     l.world.sun.shadow.map?.dispose();
   };
 
@@ -166,8 +167,14 @@ async function boot() {
   const pause = () => { if (!playing || travelling || leaving) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
   const openLoadout = () => { if (travelling || L.story?.scene) return; if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
   input.onLoadout = openLoadout;
+  const page = (p: 'map' | 'journal' | 'craft', bench: Bench | null = null) => {
+    if (travelling || !L.story || !bench && L.story.scene || arrival.on || intro) return; if (menu.page === p) { play(); return; } if (!playing && menu.screen !== 'book' && menu.screen !== 'loadout') return;
+    if (playing) { playing = input.playing = false; input.clear(); input.release(); } menu.book(p, bench);
+  };
+  input.onBook = page; menu.story = () => (intro ? null : L.story); menu.onKept = () => keep();
+  menu.canLive = () => !home && !intro && (save.story.flags.journey === true || L.story?.after === true); menu.onLife = () => { save.story = another(save.story, keepsakes(save.story).map((q) => q.id)); save.progress = freshSave().progress; keep(); location.reload(); };
   menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; keep(); };
-  input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
+  input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout' || menu.screen === 'book') document.querySelector<HTMLElement>('#resume')?.click(); };
   input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); resize(); L.hud.device = input.device; L.hud.refreshKeys(); };
   input.onFirstGesture = () => { if (!away) audio.unlock(); menu.wake(); };
   menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
@@ -235,18 +242,20 @@ async function boot() {
   menu.visiting = () => !!home;
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
-    if (travelling) return;
+    if (travelling) return; const from = L.at;
     travelling = true; input.clear(); const to = save.story.region, seen = save.story.flags[`seen-${to}`] === true; save.story.flags[`seen-${to}`] = true;
     curtain.classList.add('on'); const music = audio.score?.ready(to);
     try {
       await wait(720);
-      const old = L; L = build(arrive); connect(); stage0.scene = L.scene; stage0.camera = L.rig.camera; applySettings();
+      const old = L; L = build(arrive); connect(); if (arrive === 'cart') { L.story!.arrive(from); L.actors!.cart.update(0, time, new THREE.Vector3().copy(L.sim.player.pos)); L.actors!.cart.camera(0, L.rig.camera, 0, 0); } stage0.scene = L.scene; stage0.camera = L.rig.camera; applySettings();
       L.rig.snap(L.sim.player.pos, L.sim.player.yaw); line = -1; voice = '';
       L.world.update(0, time, new THREE.Vector3().copy(L.sim.player.pos), L.rig.camera, camp, false);
       await renderer.compileAsync(L.scene, L.rig.camera).catch(() => {});
       discard(old); L.hud.setVisible(false); await Promise.race([music, wait(2500)]);
     } catch (err) { fail(err); return; }
     last = performance.now(); travelling = false;
+    // On the cart nothing stops for a title. The name goes by in the corner.
+    if (arrive === 'cart') { L.hud.setVisible(true); arrival.corner(L.story!.place.name); audio.score?.sting('s_place', 0.6, 4); curtain.classList.remove('on'); return; }
     arrival.begin(save.story, { short: seen, lead: 0, walk: arrive !== 'lantern' }); arrival.update(0, 0); curtain.classList.add('cut'); curtain.classList.remove('on'); void curtain.offsetWidth; curtain.classList.remove('cut');
   };
 
@@ -342,7 +351,7 @@ async function boot() {
   };
   const planks = document.createElement('div'); planks.id = 'hull'; planks.setAttribute('aria-label', 'Boat'); planks.innerHTML = '<b>Boat</b><i></i><i></i><i></i><i></i><i></i>'; document.querySelector('#touch')!.before(planks); let hullKey = '';
   const hull = (c: Story['cross']) => { const on = !!c && playing && (c.phase === 'row' || c.phase === 'wash') && c.along > 0.1, key = `${on}|${c?.hull}`; if (key === hullKey) return; const was = Number(hullKey.split('|')[1]); hullKey = key; planks.classList.toggle('on', on); if (!c) return; planks.querySelectorAll('i').forEach((e, i) => e.classList.toggle('off', i >= c.hull)); planks.classList.remove('hit'); if (c.hull < was) { void planks.offsetWidth; planks.classList.add('hit'); } };
-  let shown: unknown = null, turnX = 0, turnY = 0, afloat = false;
+  let shown: unknown = null, turnX = 0, turnY = 0, afloat = false, riding = false, rut = 1;
   /** What is in focus. While somebody is playing, everything is. In a scene, whoever is in it. */
   const sharp = { near: 0, far: 60, blur: 0, film: 0 }, sunAt = new THREE.Vector3(), eye = new THREE.Vector3(), ahead = new THREE.Vector3();
   const focus = (near: number, far: number, blur: number, film: number, dt: number, cut = false) => {
@@ -368,7 +377,7 @@ async function boot() {
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
     if (trip) { renderer.info.reset(); if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06); passage(dt); pace(real, dt); if (!manual) requestAnimationFrame(frame); return; }
     shared.uAsh.value = L.story?.after ? 1 : 0;
-    const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L; const apart = !!(story?.cross || story?.climb || story?.summit);
+    const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L; const apart = !!(story?.cross || story?.climb || story?.summit || story?.ride);
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
     input.talking = playing && (arrival.on || !!(story?.talk || story?.film));
@@ -433,15 +442,20 @@ async function boot() {
       }
       showing = film.on; actors.snowNow = showing ? film.snow : null;
     }
+    // The cart, and then whoever is on it.
+    const ride = story?.ride ?? null; if (ride) { if (actors!.wick.emote !== 'sit') actors!.wick.play('sit'); if (playing && input.intent.interactPressed && ride.t > 0.6) { input.intent.interactPressed = false; ride.skip(); } } else if (riding) { actors?.wick.play('none'); rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); }
+    if (ride && !riding) audio.foley('creak', 0.4); riding = !!ride;
     // The boat first, then whoever is in it.
-    const water = L.water, rowing = story?.cross ?? null, wall = L.wall, up = story?.climb ?? null; if (water && !apart && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero); wall?.update(playing || intro ? dt : 0, loop.alpha); if (up) pos.copy(wall!.hero); hero.on = wall?.paws ?? null; hero.blown = up ? wall!.wind : null;
-    if (rowing && !afloat) audio.oars(); afloat = !!rowing || !!up; audio.afloat = rowing ? 1 - rowing.dark : 0; hero.bare = afloat; audio.height = up ? up.high : -1; audio.squall = up ? up.blowing + 0.25 * up.warning : rowing ? rowing.blowing * 0.8 : 0;
+    const water = L.water, rowing = story?.cross ?? null, wall = L.wall, up = story?.climb ?? null; if (water && !apart && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero); wall?.update(playing || intro ? dt : 0, loop.alpha); if (up) pos.copy(wall!.hero); if (ride) { const c = actors!.cart; c.update(playing ? dt : 0, time, pos, loop.alpha); pos.copy(c.seat); p.yaw = p.prevYaw = ride.walk.yaw; } hero.on = wall?.paws ?? null; hero.blown = up ? wall!.wind : null;
+    if (rowing && !afloat) audio.oars(); afloat = !!rowing || !!up; audio.afloat = rowing ? 1 - rowing.dark : 0; hero.bare = afloat || !!ride; audio.height = up ? up.high : -1; audio.squall = up ? up.blowing + 0.25 * up.warning : rowing ? rowing.blowing * 0.8 : 0;
     const stage = showing ? film!.focus : pos; hero.acting = story && (story.scene || !actors?.wick.idle) ? actors!.wick : null;
     const animDt = frozen ? 0 : intro ? dt : live;
     hero.update(animDt, playing || intro ? dt : 0, time, pos, intro ? 1 : showing ? (film!.wick ? 1 : 0) : lerp(rig.heroVisibility, 1, L.director?.k ?? 0));
     enemies.update(animDt * sim.enemyScale, live, time, a, frozen);
     CAMPS.forEach((_, i) => { camp[i] = !showing && sim.objective === 'camps' && !sim.campDone[i]; }); camp.length = CAMPS.length;
+    if (actors) { const c = rig.camera; c.getWorldDirection(face); actors.lens = { x: c.position.x, z: c.position.z, dx: face.x, dz: face.z }; }
     actors?.update(playing || intro ? dt : 0, time, stage);
+    if (ride) { const c = actors!.cart; c.camera(playing ? dt : 0, rig.camera, turnX, turnY); turnX = turnY = 0; if (playing && (rut -= dt * ride.speed) < 0) { rut = 2.2 + Math.random() * 2; audio.foley(Math.random() < 0.3 ? 'creak' : 'soil', 0.14, 0.7 + Math.random() * 0.3); if (Math.random() < 0.07) audio.foley('sheep', 0.25, 0.9); } }
     if (story && world instanceof PlaceView) world.sail(story.has('ship-gone'), false, offing(story));
     water?.play(playing ? dt : 0, time, hero.paws, rig.camera);
     if (rowing) {
@@ -456,7 +470,7 @@ async function boot() {
     vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
     rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
     audio.update(mood(dt), dt, time, playing);
-    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : water && (apart || water.dark > 0) ? { line: '', dark: Math.max(rowing || !apart ? water.dark : 0, wall!.dark), title: false, hint: tips(dt) } : null); hull(rowing); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
+    hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : ride ? { line: ride.line?.text ?? '', who: ride.line ? 'Hob' : '', dark: 0, title: false, hint: ride.t > 1.2 ? 'ride' : '' } : water && (apart || water.dark > 0) ? { line: '', dark: Math.max(rowing || !apart ? water.dark : 0, wall!.dark), title: false, hint: tips(dt) } : null); hull(rowing); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
     thumbs.job(up ? 'Grip' : rowing ? 'Pull' : 'Dodge'); thumbs.update(input.device === 'touch' && playing && !input.talking && (!story?.scene || !!rowing?.steering || !!up?.steering) && !arrival.on, input.touch.held, sim.lockEnemy !== null); document.body.classList.toggle('rowing', afloat); document.body.classList.toggle('climbing', !!up);
     aimLens(dt); cinema.render(stage0.scene, stage0.camera, dt);
 

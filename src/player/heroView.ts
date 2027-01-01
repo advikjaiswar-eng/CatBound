@@ -41,6 +41,7 @@ export class HeroView {
   readonly root = new THREE.Group();
   readonly tip = V(); readonly base = V();
   /** Set while a scene is on. */
+  /** A quicker wrist charges sooner. */ private get charge() { return this.sim.perks?.charge ?? 1; }
   acting: Acting | null = null; /** Nothing in the paws. */ bare = false; /** Under a coat, so the ends of the scarf are too. */ wrapped = false;
   /** Left, then right. */ get paws(): readonly THREE.Object3D[] { return [this.n.handL, this.n.handR]; }
   /** 0-1 while the blade is moving fast enough to leave a trail. */
@@ -245,7 +246,7 @@ export class HeroView {
       n.footL.position.set(0.17, 0.02, lerp(-0.05, 0.3, ease)); n.footR.position.set(-0.17, 0.02, lerp(0, -0.26, ease));
       n.handL.position.set(0.34, 0.5, lerp(0.22, -0.18, ease));
     } else if (p.state === 'charge') {
-      const c = clamp(p.chargeT / ATTACK.chargeTime, 0, 1);
+      const c = clamp(p.chargeT / (ATTACK.chargeTime * this.charge), 0, 1);
       want = 1; plane = 'over'; angle = lerp(-0.2, -1.15, smooth(0, 0.6, c));
       twist = -0.35 * c; bodyPitch = -0.16 * c; crouch = 0.09 * c;
       n.handL.position.set(0.24, 0.55, 0.3);

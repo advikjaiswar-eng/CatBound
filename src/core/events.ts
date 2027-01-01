@@ -22,6 +22,8 @@ export type SimEvent =
   | { type: 'hurt'; pos: V3; damage: number; dx: number; dz: number }
   | { type: 'death'; pos: V3 }
   | { type: 'respawn'; pos: V3 }
+  /** A blow that should have been the last one. */
+  | { type: 'spared'; pos: V3 }
   | { type: 'alert'; enemy: number; pos: V3 }
   | { type: 'telegraph'; enemy: number; lob: boolean; pos: V3 }
   | { type: 'impact'; pos: V3; lob: boolean; radius: number }
@@ -64,4 +66,8 @@ export type SimEvent =
   /** Work that is not fighting: a rolled ball, a broken jar, a small moth found or frightened, a bell. */
   | { type: 'nudge'; pos: V3; force: number }
   | { type: 'jar' | 'jarSafe' | 'found' | 'squeak' | 'giggle'; pos: V3 }
-  | { type: 'bell'; index: number; pos: V3 };
+  | { type: 'bell'; index: number; pos: V3 }
+  /** And what goes on along the way: a sheep, a starter's count, weather, a flame going out or catching, a nail, a hum, a knock, something blowing off. */
+  | { type: 'baa' | 'tock' | 'gust' | 'puff' | 'kindled' | 'nailed' | 'hum'; pos: V3 }
+  | { type: 'rap'; pos: V3; on: 'box' | 'tree' | 'rope' }
+  | { type: 'flit'; pos: V3; look: string };

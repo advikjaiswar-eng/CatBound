@@ -5,7 +5,7 @@ import { personalise, shared } from '../assets/materials';
 import { assets, node } from '../assets/registry';
 import { softDisc } from '../assets/soft';
 import { clamp, damp, lerp, lerpAngle, Rng, smooth, TAU } from '../core/math';
-import type { NpcId, SpotLook } from '../data/regions';
+import type { NpcId, NpcSpot, SpotLook } from '../data/regions';
 import type { Sim } from '../core/sim';
 import { Tunic } from '../player/drape';
 import { Limb } from '../player/limb';
@@ -16,12 +16,15 @@ import { Acting, readLine, type Emote } from './acting';
 import type { Shade, Who } from './script';
 import { MissionView } from './missionView';
 import { flames } from './state';
+import { FOLK_WEAR } from './folkWear';
+import { Race } from './errands';
+import { CartView, Notes, Watcher } from './errandView';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
 
-interface Outfit { scale: number; wide?: number; coat: number; mark: number; pale: number; cloth: number; hem: number; knit: number; stoop?: number; hands: [number[], number[]]; /** How high it is carried. False when a gown covers it. */ tail?: number | false; /** Shoulder out, shoulder up, width and reach of the arms. Drawn in under a shawl. */ arm?: [number, number, number, number]; /** What goes over the tunic clears the legs by itself, so no cloth has to move for them. */ roomy?: true; wear: (k: Kit, on: 'head' | 'torso' | 'handR' | 'handL') => void }
+export interface Outfit { scale: number; wide?: number; coat: number; mark: number; pale: number; cloth: number; hem: number; knit: number; stoop?: number; hands: [number[], number[]]; /** How high it is carried. False when a gown covers it. */ tail?: number | false; /** Shoulder out, shoulder up, width and reach of the arms. Drawn in under a shawl. */ arm?: [number, number, number, number]; /** What goes over the tunic clears the legs by itself, so no cloth has to move for them. */ roomy?: true; wear: (k: Kit, on: 'head' | 'torso' | 'handR' | 'handL') => void }
 /** How each villager stands and what they never put down. Nobody but Wick wears orange. */
-const OUTFITS: Partial<Record<NpcId | Shade | 'kitB' | 'kitC', Outfit>> = {
+export const OUTFITS: Partial<Record<NpcId | Shade | 'kitB' | 'kitC', Outfit>> = {
   tansy: { scale: 0.92, coat: 0xb9b2bd, mark: 0x8c8496, pale: 0xeee8e4, cloth: 0x7a5f93, hem: 0x57426f, knit: 0xd8cfe2, stoop: 0.16, hands: [[0.2, 0.42, 0.26], [-0.28, 0.5, 0.2]], tail: -0.1, arm: [0.1, 0.6, 0.06, 0.36], wear: (k, on) => {
     if (on === 'head') { for (const x of [-0.105, 0.105]) k.add(new THREE.TorusGeometry(0.082, 0.011, 6, 18), 0xb8995c, 'metal', { p: [x, 0, 0.285] }); k.box(0.06, 0.012, 0.012, 0xb8995c, 'metal', { p: [0, 0.01, 0.3], wonk: 0 }); }
     if (on === 'torso') for (let i = 0; i < 3; i++) k.add(new THREE.ConeGeometry(0.27 + i * 0.045, 0.2, 16, 2, true), [0xcdbfdc, 0xb6a3cc, 0xa08bbb][i]!, 'knit', { p: [0, 0.2 - i * 0.09, 0], s: [1.05, 1, 0.85] });
@@ -47,7 +50,7 @@ const OUTFITS: Partial<Record<NpcId | Shade | 'kitB' | 'kitC', Outfit>> = {
 
 /** Dust has no colours of its own, only shapes: a scarf, a scroll, a crown. */
 const DUST = { coat: 0xdfe8dc, mark: 0xaebfb4, pale: 0xffffff, cloth: 0xc6d8cb, hem: 0x9db3a6, knit: 0xeaf2e6 }, bare: Outfit['wear'] = () => {};
-Object.assign(OUTFITS, {
+Object.assign(OUTFITS, FOLK_WEAR, {
   'g-cat': { ...DUST, scale: 1.02, hands: [[0.3, 0.44, 0.1], [-0.28, 0.5, 0.14]], wear: (k, on) => { if (on === 'head') k.add(new THREE.CylinderGeometry(0.22, 0.3, 0.12, 16), 0xaebfb4, 'linen', { p: [0, 0.2, -0.02] }); } },
   'g-cat2': { ...DUST, scale: 0.94, hands: [[0.26, 0.46, 0.18], [-0.26, 0.46, 0.18]], tail: 0.3, wear: bare },
   'g-kit': { ...DUST, scale: 0.6, wide: 0.94, hands: [[0.3, 0.5, 0.1], [-0.3, 0.5, 0.1]], tail: 0.7, wear: bare },
@@ -156,8 +159,8 @@ export class Moth implements Body {
   private nodX = 0; private nodV = 0; readonly acting = new Acting(4); pace = 0; private wrap = 0; private readonly mouth = new THREE.Mesh(MOUTH, MOUTH_MAT); private readonly shade: boolean; private blink = 1.4; private yaw = 0; private started = false; private beat = 0; private perk = 0;
   /** 0 folded and standing, 1 in the air. */
   flying = 1; effort = 0; tired = 0; readonly fx: ReturnType<typeof personalise>;
-  constructor(kind: 'flicker' | 'moss' | 'button' | 'orrin' | 'g-moth' | 'g-mothkit') {
-    this.shade = kind.startsWith('g-'); const old = kind === 'moss' || kind === 'g-moth', king = kind === 'orrin', pal = king ? { coat: 0x7f8c96, pale: 0xc3cfc8, wing: 0x7d9896, edge: 0x455860, eye: 0x1a1e2a } : kind === 'button' ? { coat: 0xe6e2c4, pale: 0xfffdf0, wing: 0xd6e2b8, edge: 0x98a878, eye: 0x2c2740 } : old ? { coat: 0x9fae9a, pale: 0xdfe6d6, wing: 0x8fae97, edge: 0x5f7f74, eye: 0x31404a } : { coat: 0xc9ded0, pale: 0xf6fbf2, wing: 0xb4ddc4, edge: 0x6fa896, eye: 0x2c2740 };
+  constructor(kind: 'flicker' | 'moss' | 'button' | 'orrin' | 'dapple' | 'g-moth' | 'g-mothkit') {
+    this.shade = kind.startsWith('g-'); const old = kind === 'moss' || kind === 'g-moth', king = kind === 'orrin', pal = king ? { coat: 0x7f8c96, pale: 0xc3cfc8, wing: 0x7d9896, edge: 0x455860, eye: 0x1a1e2a } : kind === 'dapple' ? { coat: 0xd6bccb, pale: 0xfdf3f6, wing: 0xe0b8cc, edge: 0x94687f, eye: 0x2c2740 } : kind === 'button' ? { coat: 0xe6e2c4, pale: 0xfffdf0, wing: 0xd6e2b8, edge: 0x98a878, eye: 0x2c2740 } : old ? { coat: 0x9fae9a, pale: 0xdfe6d6, wing: 0x8fae97, edge: 0x5f7f74, eye: 0x31404a } : { coat: 0xc9ded0, pale: 0xf6fbf2, wing: 0xb4ddc4, edge: 0x6fa896, eye: 0x2c2740 };
     const skin = craft(), hair = fur(old ? 0.05 : 0.042, 0.35), wingMat = craft({ doubleSide: true, key: 'wing' });
     const soft = (into: THREE.Object3D, parts: [V3, V3, number][]) => { const g = mergeGeometries(parts.map(([p, s, c]) => { const q = new THREE.SphereGeometry(1, 18, 14); q.deleteAttribute('uv'); q.applyMatrix4(new THREE.Matrix4().compose(V(...p), new THREE.Quaternion(), V(...s))); const n = q.getAttribute('position').count, col = new Float32Array(n * 3), sf = new Float32Array(n * 4), cc = C(c); for (let i = 0; i < n; i++) { const k = 0.8 + 0.2 * smooth(-0.8, 0.6, q.getAttribute('normal').getY(i)); col.set([cc.r * k, cc.g * k, cc.b * k], i * 3); sf.set([LAYER.fur / 16, 0.95, 0, 0.9], i * 4); } q.setAttribute('color', new THREE.BufferAttribute(col, 3)); q.setAttribute('_surf', new THREE.BufferAttribute(sf, 4)); return q; }))!; const m = new THREE.Mesh(g, skin), h = furMesh(m, hair); m.castShadow = true; this.hair.push(h); m.add(h); into.add(m); };
     soft(this.body, [[[0, 0.2, 0], [0.135, 0.17, 0.13], pal.coat], [[0, 0.32, 0.02], [0.155, 0.1, 0.14], pal.pale], [[0, 0.07, -0.08], [0.09, 0.09, 0.13], pal.coat], [[0.06, 0.02, 0.05], [0.036, 0.05, 0.05], pal.edge], [[-0.06, 0.02, 0.05], [0.036, 0.05, 0.05], pal.edge], [[0.13, 0.22, 0.1], [0.032, 0.032, 0.075], pal.edge], [[-0.13, 0.22, 0.1], [0.032, 0.032, 0.075], pal.edge]]);
@@ -169,8 +172,9 @@ export class Moth implements Body {
     const t = new Kit(new Rng(9)); if (old) { t.add(new THREE.SphereGeometry(0.2, 16, 8, 0, TAU, 0, 1.4), 0x7f9a5e, 'fur', { p: [0, 0.03, -0.02], s: [1, 0.85, 1] }); for (let i = 0; i < 6; i++) t.ball(0.03, [0xa9c27a, 0xe8e0b8][i % 2]!, 'fur', { p: [Math.sin(i * 1.1) * 0.13, 0.17, Math.cos(i * 1.1) * 0.12] }); this.head.add(new THREE.Mesh(t.done().solid, skin)); const b = new Kit(new Rng(4)); b.box(0.24, 0.2, 0.13, 0x7a6a58, 'leather', { p: [0, 0.2, -0.17] }); b.cyl(0.04, 0.04, 0.26, 0xb9dcc6, 'linen', { p: [0, 0.32, -0.17], r: [0, 0, Math.PI / 2] }); this.body.add(new THREE.Mesh(b.done().solid, skin)); }
     else if (king) { for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; t.ball(0.075, i % 2 ? pal.pale : pal.coat, 'fur', { p: [Math.sin(a) * 0.13, 0.35 + (i % 3) * 0.02, Math.cos(a) * 0.11], s: [1, 1.5, 1] }); } this.body.add(new THREE.Mesh(t.done().solid, skin)); }
     else if (kind === 'button') { t.add(new THREE.ConeGeometry(0.13, 0.13, 4, 1), 0xf6ead2, 'linen', { p: [0, 0.18, 0], r: [0, 0.785, 0], s: [1.3, 1, 0.7] }); this.head.add(new THREE.Mesh(t.done().solid, skin)); }
+    else if (kind === 'dapple') { t.box(0.2, 0.15, 0.1, 0xf6ead2, 'linen', { p: [0.12, 0.13, 0.08], r: [0, 0.5, 0.1] }); t.box(0.07, 0.022, 0.012, 0xb8475c, 'linen', { p: [0.15, 0.14, 0.135], r: [0, 0.5, 0.1], wonk: 0 }); t.box(0.022, 0.07, 0.012, 0xb8475c, 'linen', { p: [0.15, 0.14, 0.137], r: [0, 0.5, 0.1], wonk: 0 }); t.tube([[0.13, 0.2, 0.08], [0.02, 0.36, 0.13], [-0.13, 0.33, 0], [0, 0.26, -0.14], [0.13, 0.15, 0]], 0.014, 0xf6ead2, 'linen', { sides: 4 }); this.body.add(new THREE.Mesh(t.done().solid, skin)); }
     else if (kind === 'flicker') { t.box(0.1, 0.09, 0.045, 0x8a5f4c, 'leather', { p: [0.13, 0.11, 0.05], r: [0, 0.5, 0.1], wonk: 0.005 }); t.tube([[0.13, 0.16, 0.06], [0.02, 0.36, 0.13], [-0.13, 0.33, 0], [0, 0.26, -0.14], [0.13, 0.15, 0]], 0.009, 0x6f4a3c, 'leather', { sides: 4 }); this.body.add(new THREE.Mesh(t.done().solid, skin)); }
-    this.body.add(this.head); this.root.add(this.body); const size = king ? 4.4 : old ? 1.75 : kind === 'flicker' ? 0.82 : kind === 'button' ? 1 : 0.9; this.mouth.position.set(0, -0.075, 0.142); this.mouth.scale.setScalar(0.001); this.head.add(this.mouth); this.root.scale.setScalar(size); this.height = size * 0.62; this.fx = personalise(this.root); if (this.shade) this.fx.tint(0.82, 0.98, 0.86, 0.45); this.root.traverse((q) => { if (q.name === 'fur') this.hair.includes(q) || this.hair.push(q); });
+    this.body.add(this.head); this.root.add(this.body); const size = king ? 4.4 : old ? 1.75 : kind === 'flicker' ? 0.82 : kind === 'button' ? 1 : kind === 'dapple' ? 1.5 : 0.9; this.mouth.position.set(0, -0.075, 0.142); this.mouth.scale.setScalar(0.001); this.head.add(this.mouth); this.root.scale.setScalar(size); this.height = size * 0.62; this.fx = personalise(this.root); if (this.shade) this.fx.tint(0.82, 0.98, 0.86, 0.45); this.root.traverse((q) => { if (q.name === 'fur') this.hair.includes(q) || this.hair.push(q); });
   }
   nod() { this.nodV = 3; this.perk = 1; }
   fade(k: number) { this.fx.fade(k); }
@@ -203,24 +207,26 @@ class Knight implements Body {
 /** Build whoever is asked for. */
 export function bodyFor(who: Who | 'kitB' | 'kitC'): Body | null {
   if (who === 'sable') return new Knight();
-  if (who === 'moss' || who === 'button' || who === 'orrin' || who === 'g-moth' || who === 'g-mothkit') { const m = new Moth(who); m.flying = 0; return m; }
+  if (who === 'speck') { const m = new Moth('button'); m.flying = 0; m.root.scale.multiplyScalar(0.8); return m; }
+  if (who === 'moss' || who === 'dapple' || who === 'button' || who === 'orrin' || who === 'g-moth' || who === 'g-mothkit') { const m = new Moth(who); m.flying = 0; return m; }
   const o = OUTFITS[who as NpcId]; return o ? new Villager(who, o, who.startsWith('g-') || who === 'tam') : null;
 }
 /** What each of them is doing before anyone interrupts. */
 const WORK: Partial<Record<NpcId, Emote>> = { tansy: 'sweep', marrow: 'hammer', quince: 'jars', bristle: 'haul', pip: 'sign', dov: 'write', ros: 'wring' };
-interface Member { body: Body; id: Who; home: { x: number; z: number; yaw: number } | null; x: number; z: number; yaw: number; blob: THREE.Mesh; k: number; /** Fading out for good. */ gone: boolean }
+interface Member { body: Body; id: Who; home: NpcSpot | null; x: number; z: number; yaw: number; blob: THREE.Mesh; k: number; /** Fading out for good. */ gone: boolean; /** Far off: no shadow but the soft one. */ plain?: boolean }
 
 /** Everyone and everything the story puts into a region. */
 export class Actors {
   private readonly cast = new Map<string, Member>(); /** Wick, while a scene is on. */ readonly wick = new Acting(2); private readonly missions: MissionView; private readonly items = new Map<string, THREE.Mesh>();
   readonly flicker = new Moth('flicker'); private fPos = V(0, 0, 0); private fVel = V(); private perch = 0; private perchT = 3; private shown = false; /** Which side the talk camera is not on. */ aside = 1; private readonly to = V(); private readonly fBlob: THREE.Mesh;
+  /** Hob's. */ readonly cart: CartView; private readonly watcher: Watcher; private readonly notes: Notes;
   private readonly decoy: THREE.Object3D; private readonly decoyFx: ReturnType<typeof personalise>;
   /** The pages, while they are in his hands. */ private readonly letter: THREE.Mesh; private readonly glint: THREE.SpriteMaterial;
   private readonly snow: THREE.InstancedMesh; private readonly snowMat: THREE.ShaderMaterial; private snowW = 0; private line = ''; private readonly gateMat = craft();
 
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story) {
     { const k = kitModel('sheets')!; this.letter = new THREE.Mesh(k.solid, this.gateMat); this.letter.castShadow = true; this.letter.visible = false; scene.add(this.letter); } this.glint = new THREE.SpriteMaterial({ map: spark(), color: 0xfff4cc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
+    this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; this.cart = new CartView(scene, sim, story, this.gateMat); this.watcher = new Watcher(scene, sim, story); this.notes = new Notes(scene, story); scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
     this.decoy = assets.create('hero'); this.decoyFx = personalise(this.decoy); this.decoyFx.tint(0.82, 0.98, 0.86, 0.9); this.decoy.visible = false; scene.add(this.decoy);
     // Ash. It falls slower than snow and does not melt.
     const N = 520, g = new THREE.PlaneGeometry(1, 1), rng = new Rng(77); this.snowMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: V() }, uA: { value: 0 }, uAsh: shared.uAsh },
@@ -233,6 +239,7 @@ export class Actors {
   }
   private blob(r: number) { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDisc(), color: 0x14110e, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); return m; }
 
+  /** Where the picture is taken from, so that nobody is drawn behind it. */ lens: { x: number; z: number; dx: number; dz: number } | null = null;
   /** Flicker is in the boat, and somebody else is moving her. */ aboard = false;
   /** Nobody is on stage: the opening film has its own cast. */ hide = false; /** Snow for a film, instead of the lantern's. */ snowNow: number | null = null;
   heads(): { id: Who; at: THREE.Vector3 }[] { return [...this.cast.values()].filter((c) => !c.gone && c.body.root.visible).map((c) => ({ id: c.id, at: V(c.x, c.body.root.position.y + c.body.height * 0.8, c.z) })); }
@@ -262,7 +269,7 @@ export class Actors {
     // --- people ---
     const live = new Set<string>(), put = st.blocking;
     for (const n of st.npcs) {
-      const k = `${n.id}${n.x}`; live.add(k); if (this.cast.has(k)) continue;
+      const k = n.key ?? `${n.id}${n.x}`; live.add(k); if (this.cast.has(k)) continue;
       const m = this.member(n.id, n.x, n.z, n.yaw, n); if (m) { m.k = 1; this.cast.set(k, m); }
     }
     for (const c of this.cast.values()) if (this.hide) c.body.root.visible = c.blob.visible = false;
@@ -280,17 +287,18 @@ export class Actors {
       else if (!spot && d > 0.05 && talk && st.facing === c.home || d > 40) { c.x = to.x; c.z = to.z; }
       else if (d > 0.06 && dt > 0) { const v = Math.min(d, run * dt); c.x += (dx / d) * v; c.z += (dz / d) * v; if (d > 0.3) { c.body.pace = run; yaw = Math.atan2(dx, dz); } }
       else if (spot) yaw = Math.atan2(hero.x - c.x, hero.z - c.z);
+      if (!spot && c.home?.pace && d < 1) c.body.pace = c.home.pace;
       c.yaw = yaw; const y = t.heightAt(c.x, c.z); c.body.root.position.set(c.x, y, c.z); c.blob.position.set(c.x, y + 0.04, c.z);
-      const near = Math.hypot(c.x - hero.x, c.z - hero.z); c.body.root.visible = c.blob.visible = near < 70; if (near > 45) continue; (c.blob.material as THREE.MeshBasicMaterial).opacity = 0.55 * c.k;
+      const near = Math.hypot(c.x - hero.x, c.z - hero.z); const folk = !!c.home?.key, seen = near < (folk ? 46 : 70) && (near < 7 || !this.lens || !folk || (c.x - this.lens.x) * this.lens.dx + (c.z - this.lens.z) * this.lens.dz > -2); c.body.root.visible = c.blob.visible = seen; const plain = folk && near > (c.plain ? 17 : 19); if (seen && plain !== !!c.plain) { c.plain = plain; c.body.root.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.userData.cast ??= m.castShadow; m.castShadow = !plain && (m.userData.cast as boolean); }); } if (near > 45 || !seen) continue; (c.blob.material as THREE.MeshBasicMaterial).opacity = 0.55 * c.k;
       const mine = talk?.who === c.id, on = !!talk && (st.facing === c.home || !!spot) || !!st.staging && st.facing === c.home; if (fresh && mine && talk?.text) c.body.nod();
-      const a = c.body.acting; if (a) { a.talking = mine && saying; if (!talk && c.home) { const w = near > 4.2 && !on && c.body.pace === 0 ? WORK[c.id as NpcId] : undefined; if (w ? a.emote !== w : WORK[c.id as NpcId] === a.emote) a.play(w ?? 'none'); } }
+      const a = c.body.acting; if (a) { a.talking = mine && saying; if (!talk && c.home) { const job = c.home.work ?? WORK[c.id as NpcId], w = near > 4.2 && !on && c.body.pace === 0 ? job : undefined; if (w ? a.emote !== w : job === a.emote) a.play(w ?? 'none'); } }
       if (c.body instanceof Villager) c.body.low = st.after;
       c.body.update(dt, time + c.x, on && speaker && !mine ? speaker : hero, yaw, on, near);
     }
-    this.flicker.acting.talking = talk?.who === 'flicker' && saying; this.wick.update(dt); this.missions.update(dt, time, hero);
+    this.flicker.acting.talking = talk?.who === 'flicker' && saying; this.wick.update(dt); this.missions.update(dt, time, hero); if (!st.ride) this.cart.update(dt, time, hero); this.watcher.update(dt, hero); this.notes.update(time, hero, (id) => this.headOf(id));
     // --- things to pick up ---
     const spots = new Set<string>();
-    for (const s of st.spots) { spots.add(s.id); if (this.items.has(s.id)) continue; const m = kitModel(`spot-${s.look as SpotLook}`); if (!m) continue; const o = new THREE.Mesh(m.solid, this.gateMat); o.castShadow = o.receiveShadow = true; const big = s.look === 'page' ? 1.35 : 1.25; o.scale.setScalar(big); o.position.set(s.x, t.heightAt(s.x, s.z) + 0.02, s.z); o.rotation.y = s.look === 'page' ? Math.atan2(hero.x - s.x, hero.z - s.z) : s.x * 1.7; const g = new THREE.Sprite(this.glint); g.name = 'glint'; g.position.y = (s.look === 'page' ? 1.2 : 0.62) / big; o.add(g); this.scene.add(o); this.items.set(s.id, o); }
+    for (const s of [...st.spots, ...st.side.spots]) { spots.add(s.id); if (this.items.has(s.id)) continue; const m = kitModel(`spot-${s.look as SpotLook}`); if (!m) continue; const o = new THREE.Mesh(m.solid, this.gateMat); o.castShadow = o.receiveShadow = true; const big = s.look === 'page' ? 1.35 : 1.25; o.scale.setScalar(big); o.position.set(s.x, t.heightAt(s.x, s.z) + 0.02, s.z); o.rotation.y = s.look === 'page' ? Math.atan2(hero.x - s.x, hero.z - s.z) : s.x * 1.7; const g = new THREE.Sprite(this.glint); g.name = 'glint'; g.position.y = (s.look === 'page' ? 1.2 : 0.62) / big; o.add(g); this.scene.add(o); this.items.set(s.id, o); }
     // A catch of light on each, so they are not lost against the ground. It stops while anyone is looking at them. Paper lifts in the wind.
     for (const [k, o] of this.items) { const g = o.children[0]!, ph = k.length * 1.7 + o.position.x, on = Math.max(0, Math.sin(time * 1.5 + ph)) ** 6; g.visible = !talk && !st.staging; g.scale.setScalar(0.1 + 0.42 * on); if (k.startsWith('page')) { o.rotation.z = 0.05 * Math.sin(time * 2.3 + ph) * (0.4 + wind); o.rotation.x = 0.07 * (vn(time * 1.4, ph) - 0.5) * (0.5 + wind); o.visible = this.wick.emote !== 'read'; } }
     { const held = !!talk && (this.wick.emote === 'read' || this.wick.emote === 'give'), p = this.sim.player, n = Math.sin(p.yaw), c = Math.cos(p.yaw), reach = this.wick.emote === 'give' ? 0.56 : 0.43; this.letter.visible = held; if (held) { this.letter.position.set(hero.x + n * reach, hero.y + 0.72 + 0.008 * Math.sin(time * 2.1), hero.z + c * reach); this.letter.rotation.set(0, p.yaw + Math.PI, 0.03 * Math.sin(time * 1.3)); } }
@@ -307,6 +315,7 @@ export class Actors {
     const st = this.story, s = this.sim, thief = st.thief, on = !this.aboard && (st.has('joined') || !!thief), m = this.flicker, t = s.terrain, p = s.player; m.root.visible = this.fBlob.visible = on; if (!on) { this.shown = false; return; }
     const talk = st.talk, mine = talk?.who === 'flicker', yaw = p.yaw; let face = yaw, quick = 5;
     if (thief) { const roof = thief.stop === 0 && !thief.moving; this.to.set(thief.x, t.heightAt(thief.x, thief.z) + (roof ? 2.3 : thief.moving ? 1.5 : 0.35), thief.z); if (thief.stop === 0) this.to.y = t.heightAt(thief.x, thief.z) + 1.9; face = Math.atan2(hero.x - thief.x, hero.z - thief.z); quick = 14; m.effort = thief.moving ? 0.5 : 0; m.flying += ((thief.stop === RAFTER_END && !thief.moving ? 0 : 1) - m.flying) * damp(8, dt); }
+    else if (st.mission instanceof Race && st.mission.d.rival === 'flicker') { const q = st.mission.run; this.to.set(q.x, t.heightAt(q.x, q.z) + 1.1, q.z); face = q.yaw; quick = 14; m.effort = 0.6; m.flying += (1 - m.flying) * damp(8, dt); }
     else {
       // She keeps to one shoulder until she is bored of it.
       this.perchT -= dt; if (this.perchT < 0) { this.perch = (this.perch + 1 + (Math.random() < 0.5 ? 1 : 0)) % 3; this.perchT = 5 + Math.random() * 8; }

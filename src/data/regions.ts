@@ -4,14 +4,16 @@ import { ENEMIES } from './enemies';
 import { Rng, TAU } from '../core/math';
 import type { CampDef, MapDef, RegionId, Spawn } from './world';
 import type { StoryState } from '../story/state';
+import type { FolkId } from './folk';
+import type { Emote } from '../story/acting';
 
 /** Hand-made scenery. Solids are circles in the piece's own space: x, z, radius, height. */
 export type KitModel = 'cottage' | 'cottageB' | 'forge' | 'barn' | 'stall' | 'sign' | 'hollow' | 'amber' | 'amberB' | 'sapling' | 'stump' | 'crate' | 'barrel' | 'net' | 'boat' | 'wreck' | 'mothship' | 'pier' | 'winch' | 'kiln' | 'jars' | 'reeds' | 'mothdoor' | 'mast'
   | 'table' | 'bench' | 'fallen' | 'barricade' | 'post' | 'wool' | 'rockA' | 'rockB' | 'rockC' | 'thornA' | 'thornB' | 'thornC' | 'hearth' | 'tripod';
 export interface Dressing { model: KitModel; x: number; z: number; yaw: number; scale?: number; sink?: number; lean?: number; tint?: number; solids?: readonly (readonly [number, number, number, number])[] }
 
-export type NpcId = 'tansy' | 'marrow' | 'quince' | 'bristle' | 'pip' | 'dov' | 'ros' | 'moss' | 'sable' | 'flicker';
-export interface NpcSpot { id: NpcId; x: number; z: number; yaw: number; when?: (s: StoryState) => boolean }
+export type NpcId = 'tansy' | 'marrow' | 'quince' | 'bristle' | 'pip' | 'dov' | 'ros' | 'moss' | 'sable' | 'flicker' | FolkId;
+export interface NpcSpot { id: NpcId; x: number; z: number; yaw: number; when?: (s: StoryState) => boolean; /** Told apart by this, not by where they stand, because they move. */ key?: string; /** How fast they are walking now. */ pace?: number; work?: Emote }
 export type SpotLook = 'jam' | 'page' | 'wax' | 'ear' | 'door' | 'herb' | 'cache' | 'parcel' | 'rope' | 'wick';
 export interface SpotDef { id: string; x: number; z: number; look: SpotLook; label: string }
 export interface GateDef { to: RegionId; x: number; z: number; name: string; back?: boolean }
@@ -235,7 +237,7 @@ const SOLID: Partial<Record<KitModel, Solids>> = {
 const put = (model: KitModel, x: number, z: number, yaw: number, o: Partial<Dressing> = {}): Dressing => ({ model, x, z, yaw, solids: SOLID[model], ...o });
 
 /** Placed by hand, a cluster at a time. */
-const FIXED: Record<Exclude<RegionId, 'meadow'>, readonly Dressing[]> = {
+export const FIXED: Record<Exclude<RegionId, 'meadow'>, readonly Dressing[]> = {
   amberwood: [
     // The square: forge on one side, jam on the other, barn at the end.
     put('forge', -13.5, -31.5, 1.35), put('cottage', 12.5, -41, -1), put('cottageB', -9.5, -45.5, 0.55), put('cottage', -18.5, -20.5, 2.2, { scale: 0.95 }), put('barn', 15.5, -16.5, -2.35, { scale: 1.15 }),
