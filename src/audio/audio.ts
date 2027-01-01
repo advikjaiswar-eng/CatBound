@@ -36,6 +36,7 @@ export class Audio {
   /** The game moved to another region. */
   follow(sim: Sim) { this.sim = sim; }
   /** How high up the mountain, 0 to 1, or -1 when nowhere near it. */ height = -1; /** Wind across Wick, 0 to 1. */ squall = 0;
+  /** A picture that is somewhere else entirely, and what can be heard there. */ trip: { sea: number; wind: number; hull: number } | null = null; private tripped = false;
   /** Water, for as long as there is a boat under Wick: how loud, and how far from land. */ afloat = 0;
   private oar = 0; oars() { for (let i = 1; i <= 6; i++) void this.score?.load(`oar${i}`); }
   /** One stroke. */
@@ -186,6 +187,8 @@ export class Audio {
   /** Wind that follows the same gusts as the grass, and under it whatever lives in this region. */
   private ambience(dt: number, time: number, mood: Mood) {
     const r = this.rec, m = this.score!; if (!r?.ready) return;
+    if (this.trip) { this.tripped = true; const q = this.trip; r.bed('wind', q.wind); r.bed('boil', 0); m.ambience('amb-sea', q.sea); m.ambience('amb-hull', q.hull); for (const n of ['amb-meadow', 'amb-leaves', 'amb-crickets'] as const) m.ambience(n, 0); return; }
+    if (this.tripped) { this.tripped = false; m.ambience('amb-hull', 0); }
     this.hush = Math.max(0, this.hush - dt); const place = mood.region, meadow = place === 'meadow', night = mood.flame === 'ember', calm = (this.hush > 0 ? 0.1 : 1) * (mood.talk ? 0.6 : 1) * (mood.over === 'film' || mood.over === 'menu' ? 0.35 : 1), p = this.sim.player.pos; r.space(meadow ? this.room : place === 'hollows' ? 1 : 0.6);
     const out = place === 'harbour' ? clamp((p.z - 40) / 70, 0, 1) : 0;
     const shore = place === 'lowtide' ? clamp((p.z + 30) / 60, 0.2, 1) : place === 'harbour' ? clamp((p.z + 20) / 40, 0.15, 0.8) : 0, hearth = { x: HEARTH.x, y: this.sim.terrain.heightAt(HEARTH.x, HEARTH.z) + 1, z: HEARTH.z };

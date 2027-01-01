@@ -11,7 +11,7 @@ import { idleIntent, type Intent } from '../player/player';
 import { Crossing, MOOR, STEP_OFF } from './crossing';
 import { Climb, LEDGES } from './climb';
 import { begin, type Mission } from './missions';
-import { BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
+import { AFTER, BARKS, CHOOSE, CHOSEN, IDLE, JOBS, LANTERN_NAMES, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
 import { hasteOf, powerOf, priceOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState, type UpgradeId } from './state';
 
 export interface Talk { who: Who; text: string; options: Option[] | null; cursor: number; age: number; cue: Cue; /** How long it holds before the scene moves on by itself. */ secs: number; /** Which moment of the scene this is. */ n: number }
@@ -312,6 +312,13 @@ export class Story {
     this.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.summit = true; if (light) this.s.flags[`mount-${light}`] = true; this.advanceStep();
   }
 
+  /** The mountain is lit, and the journey that follows it has not been seen. */
+  get bound() { return this.has('summit') && !this.has('journey'); }
+  /** Everything after that. */
+  get after() { return this.has('journey'); }
+  /** Seen, or skipped. Either way it only happens once. */
+  sailed() { this.s.flags.journey = true; this.hooks.save(); }
+
   private advanceStep() {
     this.s.step[this.region] = Math.min(this.s.step[this.region] + 1, this.steps.length - 1);
     this.wait = 0; this.listening = 0; this.hooks.save();
@@ -502,7 +509,7 @@ export class Story {
     }
     const l = s.lanterns[this.region], turned: Beat[] = l && l.now !== l.first && (n.id === 'tansy' || n.id === 'marrow')
       ? [[n.id, n.id === 'marrow' ? (l.first === 'blaze' ? 'You had it bright, first. I remember that.' : 'Came round in the end, did you.') : `You changed the light. I noticed. I notice more than people think.`]] : [];
-    this.open([...IDLE[n.id](s), ...turned, ...this.wares(n)]);
+    const grey = this.after ? AFTER[n.id] : undefined; this.open([...(grey ? [[n.id, grey, { do: 'down' }] as Beat] : IDLE[n.id](s)), ...(grey ? [] : turned), ...this.wares(n)]);
   }
   private wares(n: NpcSpot): Beat[] { return n.id === 'marrow' || n.id === 'moss' ? [{ ask: [{ label: 'See what they have', act: `shop:${n.id}` }, { label: 'Goodbye', act: 'none' }] }] : []; }
 }

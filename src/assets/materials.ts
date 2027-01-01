@@ -10,6 +10,8 @@ export const shared = {
   uRim: { value: new THREE.Color(1, 0.93, 0.8) },
   /** The old areas are lit for flat colour, far too dim for real materials. Goes back to 1 as each area is redone. */
   uLift: { value: 1 },
+  /** How much of what fell is lying on the ground, 0 to 1. */
+  uAsh: { value: 0 },
 };
 
 const ramp = (() => {
@@ -26,6 +28,8 @@ export interface ToonOptions {
   rim?: number; emissive?: number; doubleSide?: boolean;
   /** Tree-canopy sway, in metres per metre of height. */
   sway?: number;
+  /** What falls out of the sky can lie on this. */
+  ash?: boolean;
 }
 export type ToonMaterial = THREE.MeshToonMaterial & { userData: { opts: ToonOptions; uFlash: { value: number }; uFade: { value: number }; uTint: { value: THREE.Vector4 } } };
 
@@ -38,7 +42,7 @@ export function toon(opts: ToonOptions = {}): ToonMaterial {
   const uFlash = { value: 0 }, uFade = { value: 1 }, uTint = { value: new THREE.Vector4(1, 1, 1, 0) };
   m.userData = { opts, uFlash, uFade, uTint };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uFlash, uFade, uTint, uHero: shared.uHero, uRim: shared.uRim, uTime: shared.uTime });
+    Object.assign(s.uniforms, { uFlash, uFade, uTint, uHero: shared.uHero, uRim: shared.uRim, uTime: shared.uTime, uAsh: shared.uAsh });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -56,7 +60,8 @@ export function toon(opts: ToonOptions = {}): ToonMaterial {
           vWPos = (modelMatrix * wp).xyz; }`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWPos; uniform float uFlash; uniform float uFade; uniform vec4 uTint; uniform vec3 uHero; uniform vec3 uRim;
+        varying vec3 vWPos; uniform float uFlash; uniform float uFade; uniform vec4 uTint; uniform vec3 uHero; uniform vec3 uRim; uniform float uAsh;
+        float drift(vec2 p){ return 0.5 + 0.22 * sin(p.x * 0.43 + 1.7 * sin(p.y * 0.31)) + 0.18 * sin(p.y * 0.77 + 1.3 * sin(p.x * 0.59)) + 0.1 * sin(p.x * 2.1 + p.y * 1.7); }
         float bayer(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))) * 0.94 + 0.03; }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         { float keep = uFade;
@@ -66,13 +71,15 @@ export function toon(opts: ToonOptions = {}): ToonMaterial {
           keep = min(keep, t > 0.93 ? 1.0 : smoothstep(0.7, 1.9, gap));
           keep = min(keep, smoothstep(0.8, 2.6, length(ap)));` : ''}
           if (keep < 0.995 && keep < bayer(gl_FragCoord.xy)) discard; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${opts.ash ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.435, 0.45), uAsh * (0.42 + 0.46 * smoothstep(0.3, 0.7, drift(vWPos.xz))));' : ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         { float rim = 1.0 - max(0.0, dot(normalize(normal), normalize(vViewPosition)));
           gl_FragColor.rgb += uRim * smoothstep(0.62, 0.8, rim) * ${(opts.rim ?? 0.12).toFixed(3)};
           gl_FragColor.rgb = mix(gl_FragColor.rgb, uTint.rgb * (0.45 + 0.75 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))), uTint.a);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.5), uFlash); }`);
   };
-  m.customProgramCacheKey = () => `toon|${opts.dissolve ? 1 : 0}|${opts.rim ?? 0.12}|${opts.sway ?? 0}`;
+  m.customProgramCacheKey = () => `toon|${opts.dissolve ? 1 : 0}|${opts.rim ?? 0.12}|${opts.sway ?? 0}|${opts.ash ? 1 : 0}`;
   return m;
 }
 

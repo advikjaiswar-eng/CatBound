@@ -7,6 +7,8 @@ export type Piece = keyof typeof lengths;
 const ROUNDS: Record<'blaze' | 'ember' | 'dark', readonly [bed: number, lead: number][]> = {
   dark: [[1, 0.9], [1, 0], [0, 0], [1, 0.9]], blaze: [[1, 1], [1, 0], [1, 1], [0, 0]], ember: [[0.85, 0], [0.7, 0.8], [0, 0], [0.8, 0]],
 };
+/** After the ash: the ground under the tune, half as loud, and the tune itself one time in four. */
+const HUSHED: readonly [bed: number, lead: number][] = [[0.5, 0], [0, 0], [0.45, 0.3], [0, 0]];
 const FIGHT: Record<RegionId, number> = { meadow: 1, amberwood: 1, hollows: 1, lowtide: 1, harbour: 1 };
 /** Scenes that have music of their own. Everything else is spoken over the place it happens in. */
 const SCENES: Record<string, Piece> = {
@@ -21,7 +23,7 @@ export interface Mood {
   region: RegionId; flame: 'blaze' | 'ember' | null; combat: boolean;
   /** The one piece that should be playing instead of the region, if any. */
   over: Piece | null; /** Where in it to start, for pictures that keep their own time. */ from?: number;
-  /** People are speaking. */ talk: boolean; /** Nobody is playing: the pause screen. */ still: boolean; /** Close to falling over. */ faint: boolean; /** 0 where a place is better without music. */ room: number;
+  /** People are speaking. */ talk: boolean; /** Nobody is playing: the pause screen. */ still: boolean; /** Close to falling over. */ faint: boolean; /** 0 where a place is better without music. */ room: number; /** The sky is still coming down, and nobody feels like a tune. */ hushed?: boolean;
 }
 const LOOPS = new Set<Piece>(['menu', 'rest', 'tender', 'sorrow', 'unease', 'wonder', 'boss']);
 /** Where a piece of music or a long recording is. */ export const recording = (n: string) => new URL(`sound/${n}.mp3`, document.baseURI).href;
@@ -87,7 +89,7 @@ export class Score {
     const l = this.layers; this.blood = m.combat ? 1 : Math.max(0, this.blood - 1 / 60 / 3.2);
     if (!l) return;
     if (t > l.next - 0.4) { const L = lengths[`${l.region}-bed`]; for (const k of ['bed', 'lead', 'fight'] as const) { const b = this.got.get(`${l.region}-${k}`); if (b) l.live.push(this.start(b, l.next, l.g[k], `${l.region}-${k}`)); } while (l.live.length > 9) l.live.shift(); l.round++; l.next += L; }
-    const on = m.over || t < this.quietUntil ? 0 : 1, [bed, lead] = ROUNDS[m.flame ?? 'dark'][Math.max(0, l.round) % 4]!, hot = this.blood > 0.02 ? 1 : 0;
+    const on = m.over || t < this.quietUntil ? 0 : 1, [bed, lead] = (m.hushed ? HUSHED : ROUNDS[m.flame ?? 'dark'])[Math.max(0, l.round) % 4]!, hot = this.blood > 0.02 ? 1 : 0;
     this.fade(this.land, on * m.room * (m.talk ? 0.6 : 1), on ? 2.4 : 1.4); this.fade(l.g.bed, hot ? 0.9 : bed, hot ? 0.8 : 3); this.fade(l.g.lead, hot ? 0.35 : lead, hot ? 0.8 : 3); this.fade(l.g.fight, hot * FIGHT[m.region], m.combat ? 0.7 : 3.4);
   }
 

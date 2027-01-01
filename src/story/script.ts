@@ -574,6 +574,12 @@ export const IDLE: Record<NpcId, Scene> = {
   sable: () => [], flicker: () => [],
 };
 
+/** What they say once it has started to come down grey. None of them will look at it. */
+export const AFTER: Partial<Record<NpcId, string>> = {
+  tansy: 'It gets in the tea. I put a saucer over mine.', marrow: 'Swept that step twice. It comes back.', quince: 'Keep the lids on, dear. That\'s all. Keep the lids on.', bristle: 'Mind your feet. I\'m minding mine.',
+  pip: 'Mrs Quince says we\'re not to catch it any more.', dov: 'I left the page empty. I didn\'t know the word.', ros: 'He asked me what it was. I said, eat your supper.',
+};
+
 /** Said on the move, without stopping the game. */
 export const BARKS: Record<string, [Who, string]> = {
   shield: ['*', 'The lid stops light swings. Hold {attack} until the blade glints, then let go.'],

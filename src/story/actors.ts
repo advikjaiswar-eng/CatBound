@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { craft, fur, furMesh, LAYER } from '../assets/craft';
-import { personalise } from '../assets/materials';
+import { personalise, shared } from '../assets/materials';
 import { assets, node } from '../assets/registry';
 import { softDisc } from '../assets/soft';
 import { clamp, damp, lerp, lerpAngle, Rng, smooth, TAU } from '../core/math';
@@ -113,6 +113,7 @@ export class Villager implements Body {
     this.root.add(m); if (shade) { this.dust = personalise(this.root, false); this.dust.tint(0.82, 0.98, 0.86, 0.45); this.mouth.visible = false; }
     this.root.scale.set(o.scale * (o.wide ?? 1), o.scale, o.scale * (o.wide ?? 1));
   }
+  /** Keeps its eyes on the ground, and off the sky. */ low = false;
   nod() { this.nodV = 2.6 + this.rng.next(); this.lift = this.acting.idle ? 1 : 0; }
   fade(k: number) { this.dust?.fade(k); }
 
@@ -123,7 +124,7 @@ export class Villager implements Body {
     const want = this.pace < 0.2 && (speaking || near < 2.6) ? yaw + clamp(turn, -2.4, 2.4) : yaw; this.yaw = lerpAngle(this.yaw, want, damp(this.pace > 0.2 ? 9 : speaking ? 6 : 3.4, dt)); this.root.rotation.y = this.yaw;
     this.lookT -= dt; if (this.lookT < 0) { this.lookT = 2.2 + r.next() * 5; this.wantLook.set(-0.05 + r.next() * 0.2, (r.next() - 0.5) * 1.2, (r.next() - 0.5) * 0.14); this.wantHip = (r.next() < 0.5 ? -1 : 1) * (0.022 + r.next() * 0.025); }
     if (aware) { this.wantLook.y = clamp(lerpAngle(0, face - this.yaw, 1), -1.1, 1.1); this.wantLook.x = clamp((o.scale - 0.95) * 0.5 * smooth(5, 1.4, near), -0.35, 0.3); }
-    this.look.lerp(this.wantLook, damp(4.5, dt)); this.hip += (this.wantHip - this.hip) * damp(3, dt);
+    if (this.low) this.wantLook.x = Math.max(this.wantLook.x, aware ? 0.12 : 0.34); this.look.lerp(this.wantLook, damp(4.5, dt)); this.hip += (this.wantHip - this.hip) * damp(3, dt);
     this.nodV += (-70 * this.nodX - 9 * this.nodV) * Math.min(dt, 0.033); this.nodX += this.nodV * Math.min(dt, 0.033); this.lift = Math.max(0, this.lift - dt * 0.8);
     const stoop = o.stoop ?? 0, air = breath(time + this.period, this.period), wave = Math.sin(this.lift * Math.PI) ** 0.7;
     n.body.position.set(this.hip, -Math.abs(this.hip) * 0.4, 0); n.body.rotation.set(stoop + this.nodX * 0.12, this.hip * 2, -this.hip * 1.2); n.torso.scale.set(1 + 0.01 * air, 1 + 0.005 * air, 1 + 0.024 * air);
@@ -220,12 +221,12 @@ export class Actors {
     this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
     this.decoy = assets.create('hero'); this.decoyFx = personalise(this.decoy, false); this.decoyFx.tint(0.82, 0.98, 0.86, 0.9); this.decoy.visible = false; scene.add(this.decoy);
     // Ash. It falls slower than snow and does not melt.
-    const N = 520, g = new THREE.PlaneGeometry(1, 1), rng = new Rng(77); this.snowMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: V() }, uA: { value: 0 } },
+    const N = 520, g = new THREE.PlaneGeometry(1, 1), rng = new Rng(77); this.snowMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: V() }, uA: { value: 0 }, uAsh: shared.uAsh },
       vertexShader: `attribute vec4 aS; uniform float uT; uniform vec3 uC; varying float vA; varying float vS; varying vec2 vQ; void main(){ vQ = position.xy * 2.0;
         vec3 box = vec3(34.0, 13.0, 34.0); vec3 p = aS.xyz * box; p.y -= uT * (0.42 + 0.3 * aS.w); p.x += sin(uT * 0.5 + aS.w * 40.0) * 0.7 + uT * 0.22; p.z += cos(uT * 0.37 + aS.w * 70.0) * 0.6;
         p = mod(p - uC, box) - box * 0.5; vec4 v = viewMatrix * vec4(p + uC, 1.0); float d = length(v.xyz), a = uT * (0.5 + aS.w) + aS.w * 60.0, s = 0.02 + 0.026 * aS.w; vec2 q = position.xy * vec2(1.0, 0.35 + 0.65 * abs(sin(a * 0.9)));
         v.xy += mat2(cos(a), -sin(a), sin(a), cos(a)) * q * s * 2.0; vS = aS.w; vA = smoothstep(17.0, 9.0, d) * smoothstep(1.4, 3.2, d); gl_Position = projectionMatrix * v; }`,
-      fragmentShader: 'uniform float uA; varying float vA; varying float vS; varying vec2 vQ; void main(){ float r = length(vQ) + 0.16 * sin(atan(vQ.y, vQ.x) * 5.0 + vS * 40.0); if (vA * uA < 0.02 || r > 0.86) discard; gl_FragColor = vec4(mix(vec3(0.40, 0.38, 0.45), vec3(0.72, 0.71, 0.74), vS), vA * uA); }' });
+      fragmentShader: 'uniform float uA, uAsh; varying float vA; varying float vS; varying vec2 vQ; void main(){ float r = length(vQ) + 0.16 * sin(atan(vQ.y, vQ.x) * 5.0 + vS * 40.0); if (vA * uA < 0.02 || r > 0.86) discard; gl_FragColor = vec4(mix(mix(vec3(0.40, 0.38, 0.45), vec3(0.72, 0.71, 0.74), vS), mix(vec3(0.20), vec3(0.36, 0.355, 0.36), vS), uAsh), vA * uA); }' });
     const a = new Float32Array(N * 4); for (let i = 0; i < a.length; i++) a[i] = rng.next(); g.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); this.snow = new THREE.InstancedMesh(g, this.snowMat, N); this.snow.frustumCulled = false; this.snow.visible = false; this.snow.renderOrder = 7; const id = new THREE.Matrix4(); for (let i = 0; i < N; i++) this.snow.setMatrixAt(i, id); scene.add(this.snow);
   }
   private blob(r: number) { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDisc(), color: 0x14110e, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); return m; }
@@ -281,6 +282,7 @@ export class Actors {
       const near = Math.hypot(c.x - hero.x, c.z - hero.z); c.body.root.visible = c.blob.visible = near < 70; if (near > 45) continue; (c.blob.material as THREE.MeshBasicMaterial).opacity = 0.55 * c.k;
       const mine = talk?.who === c.id, on = !!talk && (st.facing === c.home || !!spot) || !!st.staging && st.facing === c.home; if (fresh && mine && talk?.text) c.body.nod();
       const a = c.body.acting; if (a) { a.talking = mine && saying; if (!talk && c.home) { const w = near > 4.2 && !on && c.body.pace === 0 ? WORK[c.id as NpcId] : undefined; if (w ? a.emote !== w : WORK[c.id as NpcId] === a.emote) a.play(w ?? 'none'); } }
+      if (c.body instanceof Villager) c.body.low = st.after;
       c.body.update(dt, time + c.x, on && speaker && !mine ? speaker : hero, yaw, on, near);
     }
     this.flicker.acting.talking = talk?.who === 'flicker' && saying; this.wick.update(dt); this.missions.update(dt, time, hero);
@@ -293,7 +295,7 @@ export class Actors {
     // --- the cat made of dust ---
     const d = this.sim.flicker.decoy; this.decoy.visible = !!d; if (d) { const k = this.sim.flicker.decoyT; this.decoy.position.set(d.pos.x, t.heightAt(d.pos.x, d.pos.z), d.pos.z); this.decoy.rotation.y = this.sim.flicker.decoyYaw; this.decoy.scale.set(1, 0.94 + 0.06 * smooth(0, 0.3, k), 1); this.decoyFx.fade(0.82 * smooth(0, 0.7, k)); }
     // --- warm snow: thicker where the light is stronger ---
-    const f = st.flame; if (this.snowNow !== null) this.snowW = this.snowNow; else this.snowW += ((this.sim.objective === 'lit' ? (f === 'ember' ? 0.42 : 1) : 0) - this.snowW) * damp(0.35, dt); this.snow.visible = this.snowW > 0.02; this.snow.count = Math.ceil(520 * this.snowW); this.snowMat.uniforms.uT!.value = time; this.snowMat.uniforms.uA!.value = 0.85 * smooth(0, 0.3, this.snowW); (this.snowMat.uniforms.uC!.value as THREE.Vector3).set(hero.x, hero.y + 3.4, hero.z);
+    const f = st.flame; if (this.snowNow !== null) this.snowW = this.snowNow; else this.snowW += ((st.after ? 0.34 : this.sim.objective === 'lit' ? (f === 'ember' ? 0.42 : 1) : 0) - this.snowW) * damp(0.35, dt); this.snow.visible = this.snowW > 0.02; this.snow.count = Math.ceil(520 * this.snowW); this.snowMat.uniforms.uT!.value = time; this.snowMat.uniforms.uA!.value = 0.85 * smooth(0, 0.3, this.snowW); (this.snowMat.uniforms.uC!.value as THREE.Vector3).set(hero.x, hero.y + 3.4, hero.z);
   }
 
   private moth(dt: number, time: number, hero: THREE.Vector3, wind: number, fresh: boolean) {

@@ -30,6 +30,8 @@ import { ClimbView } from './story/climbView';
 import type { ClimbSign } from './story/climb';
 import { CrossingView } from './story/crossingView';
 import { Story, type Arrive } from './story/story';
+import { Journey } from './road/journey';
+import { JourneyView } from './road/journeyView';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 import { TalkBox } from './ui/talk';
@@ -152,7 +154,9 @@ async function boot() {
   };
   const play = () => {
     wide();
-    playing = input.playing = true; menu.close(); L.hud.setVisible(!intro && !arrival.on); input.clear(); audio.unlock(); input.grab(); canvas.focus({ preventScroll: true });
+    playing = input.playing = true; menu.close(); L.hud.setVisible(!intro && !arrival.on && !trip); input.clear(); audio.unlock(); input.grab(); canvas.focus({ preventScroll: true });
+    // The game was closed somewhere on the way to Act 2, or the save is from before there was one.
+    if (intro && L.story?.bound && !trip) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); playing = input.playing = false; void embark().catch((e: unknown) => { console.error(e); }).then(play); return; }
     if (intro) { if (L.story) arrival.begin(L.story.s, { short: false, lead: 1.1, walk: false, film: L.story.step.do === 'film' }); else { intro = false; L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); arriveBanner(); } }
   };
   const pause = () => { if (!playing || travelling || leaving) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
@@ -187,11 +191,30 @@ async function boot() {
   };
   /** The lamp at the top, and who is standing beside it. He is met once: after that the player goes straight to the fight. */
   const top = async () => {
-    const s = L.story!; try { const r = await fight(!s.has('faced') && !s.has('felled'), () => { s.s.flags.faced = true; writeSave(save); }, s.has('felled'), () => { s.s.flags.faced = s.s.flags.felled = true; writeSave(save); }, false, (l) => { delete s.s.flags['mount-blaze']; delete s.s.flags['mount-ember']; s.s.flags[`mount-${l}`] = true; writeSave(save); }, s.has('mount-blaze') ? 'blaze' : s.has('mount-ember') ? 'ember' : null), won = r?.how === 'won'; s.fought(won, r?.light ?? null); if (won) { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.hud.say('That is as far as the road goes', 'What comes after the ash is not built yet. The islands are open.', 8); titled = 8; } } catch (e) { console.error(e); s.fought(false); } play();
+    const s = L.story!; try { const r = await fight(!s.has('faced') && !s.has('felled'), () => { s.s.flags.faced = true; writeSave(save); }, s.has('felled'), () => { s.s.flags.faced = s.s.flags.felled = true; writeSave(save); }, false, (l) => { delete s.s.flags['mount-blaze']; delete s.s.flags['mount-ember']; s.s.flags[`mount-${l}`] = true; writeSave(save); }, s.has('mount-blaze') ? 'blaze' : s.has('mount-ember') ? 'ember' : null), won = r?.how === 'won'; s.fought(won, r?.light ?? null); if (won) { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); await embark(); } } catch (e) { console.error(e); s.fought(false); } play();
   };
-  menu.canSkip = () => L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
+  /** The road to Act 2, over whatever is standing behind it. It starts in the dark, so the curtain can go up on nothing. */
+  let trip: { J: Journey; view: JourneyView; /** From the test button: nothing is kept. */ test: boolean } | null = null;
+  const embark = async (test = false) => {
+    if (trip || !L.story) return; leaving = true; curtain.classList.add('on'); await wait(400);
+    try { const view = new JourneyView(); view.calm = save.settings.shake === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches; view.onStep = () => audio.foley('soil', 0.16, 0.9 + Math.random() * 0.2); void audio.score?.load('journey'); view.scene.traverse((o) => { o.userData.was = o.visible; o.visible = true; }); await renderer.compileAsync(view.scene, view.camera).catch(() => {}); view.scene.traverse((o) => { o.visible = o.userData.was as boolean; }); L.hud.setVisible(false); trip = { J: new Journey(), view, test }; pass.scene = view.scene; pass.camera = view.camera; }
+    finally { leaving = false; last = performance.now(); curtain.classList.add('cut'); curtain.classList.remove('on'); void curtain.offsetWidth; curtain.classList.remove('cut'); }
+  };
+  /** Home again, and it is still coming down. */
+  const ashore = () => {
+    const t = trip; if (!t) return; trip = null; audio.trip = null; if (!t.test) { L.story!.sailed(); if (L.story!.region === 'harbour') L.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); } pass.scene = L.scene; pass.camera = L.rig.camera; t.view.dispose(); input.clear(); L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.rig.update(0, pos.set(L.sim.player.pos.x, L.sim.player.pos.y, L.sim.player.pos.z), null, 0, 0); arrival.corner(L.story!.place.name); audio.score?.sting('s_place', 0.5, 5);
+  };
+  /** One frame of it. The islands stand still underneath. */
+  const passage = (dt: number) => {
+    const { J, view, test } = trip!; input.talking = playing; input.asking = false; input.poll(dt, 0, false); menu.pad(input.menuPressed.any); const held = input.talk.held;
+    if (playing) { if (J.card) { if (!test && !L.story!.after) L.story!.sailed(); if (input.talk.go) J.go(); } else if (held > 0.75) J.skip(); J.update(dt); for (const c of J.cues) audio.foley(c.cut, c.gain, c.rate); if (J.done) { ashore(); return; } }
+    view.update(J, playing ? dt : 0); view.camera.aspect = VIEW.w / VIEW.h; view.camera.updateProjectionMatrix(); fit(view.camera, dt, false); bloom.strength = 0.3; audio.trip = J.heard; view.camera.getWorldDirection(face); audio.listen(view.camera.position, face); audio.update({ ...mood(0), over: playing && J.t < 94 && !J.card ? 'journey' : null, from: J.t, combat: false, talk: false, room: 0 }, dt, J.t, playing);
+    talkBox.update(null, input.device, playing, J.card ? 0 : clamp(held / 0.75, 0, 1), { line: '', dark: J.dark, alone: true, card: J.card, title: J.card ? { big: 'Act 2 is coming', small: 'The islands are still there.' } : J.title ? { big: 'ACT TWO: ASH', small: '' } : false }); hudRoot.classList.add('talking'); document.body.classList.remove('rowing', 'climbing'); thumbs.update(false, input.touch.held, false); composer.render(dt);
+  };
+  menu.canSkip = () => !!trip && !trip.J.card || L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (trip ? 'Skip the journey' : L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { trip?.J.skip(); L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
   // Neither test button touches the story: no flag is set, and the choice made there is thrown away.
   menu.onEnding = () => { fight(false, undefined, false, undefined, true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
+  menu.onJourney = () => { void embark(true).catch((e: unknown) => { console.error(e); }).then(play); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
@@ -252,7 +275,7 @@ async function boot() {
     // The last piece of the act is allowed to finish after people stop talking.
     if (scene === 'end') coda = 40; else if (sim.inCombat || arrival.on || story?.cross || story?.climb) coda = 0; else coda = Math.max(0, coda - dt);
     const over = intro && !arrival.on ? 'menu' : L.film?.on && playing ? 'film' : arrival.on ? null : story?.resting && story.talk ? 'rest' : fight && sim.inCombat ? 'boss' : scene ?? (coda > 0 ? 'end' : null);
-    return { region, flame, combat: sim.inCombat && playing, over, from: over === 'film' ? story!.film?.t ?? 0 : 0, talk, still: !playing && !intro, faint: sim.player.hp < sim.player.maxHp * 0.3 && sim.player.alive, room: story?.cross ? 1 - smooth(0.02, 0.3, story.cross.along) : story?.climb || story?.summit ? 0 : 1 };
+    return { region, flame, combat: sim.inCombat && playing, over, from: over === 'film' ? story!.film?.t ?? 0 : 0, talk, still: !playing && !intro, faint: sim.player.hp < sim.player.maxHp * 0.3 && sim.player.alive, hushed: !!story?.after, room: story?.cross ? 1 - smooth(0.02, 0.3, story.cross.along) : story?.climb || story?.summit ? 0 : 1 };
   };
 
   // Debug builds can step frames by hand and place the camera; see README.
@@ -305,6 +328,8 @@ async function boot() {
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
+    if (trip) { renderer.info.reset(); if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06); passage(dt); pace(real, dt); if (!manual) requestAnimationFrame(frame); return; }
+    shared.uAsh.value = L.story?.after ? 1 : 0;
     const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L; const apart = !!(story?.cross || story?.climb || story?.summit);
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
@@ -399,19 +424,22 @@ async function boot() {
     composer.render(dt);
 
     // Step resolution down after a sustained slow spell; creep back up only when there is headroom.
+    pace(real, dt);
+    if (!manual) requestAnimationFrame(frame);
+  };
+  const pace = (real: number, dt: number) => {
     if (playing) {
       slow = real > 1 / 50 && real < 0.2 ? slow + dt : Math.max(0, slow - dt * 2); quick = real < 1 / 58 ? quick + dt : 0;
       if (slow > 1.2 && scale > (PHONE ? 0.65 : 0.55)) { scale = Math.max(PHONE ? 0.65 : 0.55, scale - 0.12); slow = 0; quick = 0; resize(); }
       else if (quick > 12 && scale < 1) { scale = Math.min(1, scale + 0.06); quick = 0; resize(); }
     }
-    if (!manual) requestAnimationFrame(frame);
   };
 
   applySettings(); L.hud.setVisible(false); menu.title();
   // Compile shaders before the first frame, including hidden pooled models.
   await renderer.compileAsync(L.scene, L.rig.camera).catch(() => {});
   if (import.meta.env.DEV || FLAGS.includes('debug')) {
-    const wb = { renderer, input, arrival, enter: play, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
+    const wb = { renderer, input, arrival, enter: play, embark, get trip() { return trip; }, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
     for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film', 'water', 'wall'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });

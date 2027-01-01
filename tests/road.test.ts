@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { BOLTS, CREST, dune, Journey, LAMPS, ridge, sea, T, type Cue } from '../src/road/journey';
+import { AFTER } from '../src/story/script';
+
+const play = (dt: number, each: (J: Journey, was: { x: number; y: number; z: number; place: string; dark: number }) => void = () => {}) => { const J = new Journey(), cues: Cue[] = []; while (!J.card) { const was = { x: J.shot.x, y: J.shot.y, z: J.shot.z, place: J.place, dark: J.dark }; J.update(dt); cues.push(...J.cues); each(J, was); } return { J, cues }; };
+describe('the journey to Act 2', () => {
+  it('lasts about ninety seconds, at any frame rate, and plays every sound once', () => { const a = play(1 / 60), b = play(0.1), c = play(1 / 144); for (const r of [a, b, c]) expect(r.J.t).toBe(T.end); expect(T.end).toBeGreaterThan(85); expect(T.end).toBeLessThan(100); expect(a.cues.length).toBe(b.cues.length); expect(a.cues.length).toBe(c.cues.length); expect(a.cues.filter((q) => q.cut === 'ember')).toHaveLength(LAMPS); });
+  it('is black and nothing but waves for five seconds', () => { play(0.05, (J) => { if (J.t < T.dawn) { expect(J.dark).toBe(1); expect(J.cues).toHaveLength(0); expect(J.heard.sea).toBeGreaterThan(0.2); } }); });
+  it('never cuts where it can be seen, and never jerks the camera', () => { play(1 / 60, (J, was) => { if (J.place !== was.place) { expect(was.dark).toBeGreaterThan(0.95); expect(J.dark).toBeGreaterThan(0.95); return; } if (J.dark > 0.98 || was.dark > 0.98) return; const d = Math.hypot(J.shot.x - was.x, J.shot.y - was.y, J.shot.z - was.z) * 60; expect(d, `at ${J.t.toFixed(2)}`).toBeLessThan(J.t > T.away ? 90 : 8); }); });
+  it('keeps the camera out of the sand', () => { play(0.05, (J) => { if (J.place === 'sand') expect(J.shot.y).toBeGreaterThan(dune(J.shot.x, J.shot.z) + 0.15); }); });
+  it('opens the sky gently: never twice in a second, never the whole picture', () => { BOLTS.forEach((b, i) => { if (i) expect(b - BOLTS[i - 1]!).toBeGreaterThan(1); }); let top = 0; play(1 / 120, (J) => { top = Math.max(top, J.flash); }); expect(top).toBeLessThanOrEqual(1); });
+  it('lights the lamps one at a time, and then his head goes down', () => { const J = new Journey(); J.t = T.lamps + 0.6; expect(J.lamp(0)).toBeGreaterThan(0.9); expect(J.lamp(1)).toBe(0); J.t = T.bow; for (let i = 0; i < LAMPS; i++) expect(J.lamp(i)).toBeGreaterThan(0.9); expect(J.bow).toBe(0); J.t = T.wave - 0.3; expect(J.bow).toBe(1); });
+  it('two paws hold for a second, then do not', () => { const J = new Journey(); J.t = T.drown + 1.1; expect(J.place).toBe('deep'); expect(J.apart).toBe(0); J.t = T.still - 0.2; expect(J.apart).toBeGreaterThan(0.9); });
+  it('the wave is over the camera before it goes dark', () => { const J = new Journey(); J.t = T.drown; expect(J.wall.high).toBeGreaterThan(10); expect(Math.abs(J.wall.far)).toBeLessThan(8); });
+  it('he climbs, and only forwards', () => { let z = 0; play(0.05, (J) => { expect(J.walked).toBeGreaterThanOrEqual(z); z = J.walked; }); expect(z).toBeCloseTo(CREST.z, 1); expect(dune(0, CREST.z)).toBeGreaterThan(dune(0, 0) + 4); });
+  it('the wind has stopped when the name comes up', () => { play(0.05, (J) => { if (J.title) expect(J.wind).toBe(0); }); });
+  it('can be skipped at any moment, and always ends on the card', () => { for (let t = 0; t < T.end; t += 2.7) { const J = new Journey(); J.t = t; J.skip(); let n = 0; while (!J.card && n++ < 200) { J.update(1 / 60); expect(J.cues).toHaveLength(0); } expect(J.card).toBe(true); expect(J.dark).toBe(1); J.skip(); for (let i = 0; i < 600; i++) J.update(0.1); expect(J.done).toBe(false); J.go(); for (let i = 0; i < 40; i++) J.update(1 / 60); expect(J.done).toBe(true); } });
+  it('a press before the card does nothing', () => { const J = new Journey(); J.go(); J.update(1); expect(J.done).toBe(false); });
+  it('the sea is the same height for the shader and for what floats', () => { expect(sea(1, 2, 3, 0, { far: 500, high: 0 }, 0)).toBeCloseTo(sea(1, 2, 3, 0, { far: 500, high: 15 }, 0), 3); expect(ridge(10, { far: 10, high: 15 })).toBe(15); });
+  it('what they say afterwards is short, and names nothing', () => { for (const l of Object.values(AFTER)) { expect(l.split(' ').length).toBeLessThan(13); expect(l).not.toMatch(/Wick|dead|died|moth|snow|ash|Queen|Snuffer/i); } });
+});

@@ -90,7 +90,7 @@ export class WorldView {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, toon({ vertexColors: true, rim: 0 }));
+    const m = new THREE.Mesh(g, toon({ vertexColors: true, rim: 0, ash: true }));
     m.receiveShadow = true;
     return m;
   }

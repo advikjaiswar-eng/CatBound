@@ -1,7 +1,7 @@
 import { damp, smooth } from '../core/math';
 
 /** Everything a cat or a moth can do in a scene. Named for what it looks like, not what it means. */
-export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'climb', 'brace', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
+export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'prone', 'clutch', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'climb', 'brace', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
 export type Emote = (typeof EMOTES)[number];
 
 /** These stay until something else happens. The rest finish by themselves after so many seconds. */
@@ -57,6 +57,10 @@ function strike(e: Emote, t: number, q: Pose) {
     case 'shiver': q.x = 0.012 * Math.sin(t * 61); q.pitch = 0.12; both(0.05, 0.58, 0.25); q.ear = -0.35; q.tail = -0.8; break;
     case 'curl': q.sit = 1; q.crouch = 0.27; q.pitch = 0.62; q.hx = 0.35; q.eye = 0.08; both(0.1, 0.34, 0.34); q.ear = -0.3; q.y = 0.008 * Math.sin(t * 1.9); break;
     case 'sprawl': q.lie = 1; q.eye = 0.12; q.ear = -0.4; break;
+    // On his face, one arm out in front of him.
+    case 'prone': q.lie = -1; q.eye = 0.06; q.ear = -0.5; q.hz = 0.5; q.hx = -0.1; break;
+    // Holding something shut at the neck.
+    case 'clutch': L(0.07, 0.6, 0.27); R(0.09, 0.55, 0.26); q.ear = -0.15; break;
     case 'hide': q.crouch = 0.2; q.sit = 0.5; q.pitch = 0.3; both(0.09, 0.86, 0.3); q.eye = 0.1; break;
     // --- things they do when nobody is looking ---
     case 'sweep': { const b = Math.sin(t * 3.1) * (t % 7 < 5 ? 1 : 0.1); R(0.24 - 0.2 * b, 0.62 + 0.05 * Math.abs(b), 0.36); q.twist = 0.2 * b; q.hx = 0.1; q.hy = -0.15 * b; break; }

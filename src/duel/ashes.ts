@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mantle } from '../story/coat';
 import type { WickView, Moth } from './bodies';
 import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 import { valueNoise as vn } from '../world/terrain';
@@ -32,20 +33,6 @@ function lying() {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(SCRAP.map((v, i) => (i % 3 === 2 ? v * 0.4 : v)), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4]); g.instanceCount = 0;
   const r = new Rng(9), at = new Float32Array(DOWN * 4); for (let i = 0; i < DOWN; i++) { let x = 0, z = 0; do { const q = r.next() * TAU, d = 5.5 * Math.sqrt(r.next()); x = RIM.x - 0.4 + Math.sin(q) * d; z = RIM.z + Math.cos(q) * d; } while (Math.hypot(x, z) > 9.3); at.set([x, z, r.next() * 6.28, 0.012 + r.next() ** 2 * 0.016], i * 4); } g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...air }, vertexShader: 'attribute vec4 at; varying vec3 vAir; varying float vS; void main() { float c = cos(at.z), s = sin(at.z); vec2 q = position.xy * at.w * vec2(1.0, 0.7); vec3 w = vec3(at.x + q.x * c - q.y * s, 0.014 + abs(position.z) * at.w, at.y + q.x * s + q.y * c); vS = 0.8 + 0.4 * fract(at.z * 7.0); vAir = w - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }', fragmentShader: `${AIR_GLSL} varying float vS; void main() { gl_FragColor = vec4(vec3(0.24, 0.235, 0.24) * vS + vec3(0.05, 0.024, 0.008), 1.0); }` })); m.frustumCulled = false; return m;
-}
-
-/** His coat, on somebody a third of his size: the collar stands up past Wick's ears, the front is drawn together, and the rest lies on the stone behind. */
-function mantle() {
-  const A = 56, H = 26, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), dark = new THREE.Color(0x141b1c), lit = new THREE.Color(0x3b483d), edge = new THREE.Color(0x57593f);
-  for (let j = 0; j <= H; j++) for (let i = 0; i <= A; i++) {
-    const u = (i / A) * 2 - 1, v = j / H, th = u * lerp(2.62, 2.86, smooth(0.05, 0.4, v)), back = 0.5 + 0.5 * Math.cos(th), collar = 1 - smooth(0.0, 0.16, v), fold = Math.sin(th * 7 + Math.sin(th * 3) * 0.8) * 0.6 + Math.sin(th * 13 + 1) * 0.4;
-    // Down from the collar over the shoulders, straight, and out over the floor at the back.
-    let y = lerp(lerp(0.74, 0.9, back), 0.02, smooth(0, 1, v * 0.62 + 0.38 * v * v)), r = lerp(0.25, 0.40, smooth(0.04, 0.2, v)) + 0.06 * smooth(0.3, 1, v) + 0.03 * collar + 0.36 * back ** 2 * smooth(0.72, 1, v); if (v > 0.9) y = lerp(y, 0.016, smooth(0.9, 0.97, v)); r += fold * 0.045 * smooth(0.12, 0.7, v) * (1 + back * smooth(0.7, 1, v));
-    const x = Math.sin(th) * r * 1.05, z = -Math.cos(th) * r * 0.96 - 0.02; pos.push(x, y + 0.012 * fold * smooth(0.85, 1, v), z); c.copy(dark).lerp(lit, clamp(0.45 + 0.42 * fold + 0.25 * collar, 0, 1)); if (Math.abs(u) > 0.965 || v > 0.975 || v < 0.03) c.lerp(edge, 0.55); if (Math.abs(u - 0.32) < 0.1 && Math.abs(v - 0.52) < 0.09) c.copy(edge); c.toArray(col, col.length);
-  }
-  for (let j = 0; j < H; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); g.userData.rest = Float32Array.from(pos);
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; m.name = 'mantle'; return m;
 }
 
 /** One wet boot, heel and sole, and forty of them in a line. */

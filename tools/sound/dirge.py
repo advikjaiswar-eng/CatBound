@@ -69,13 +69,38 @@ def grey():
     s = Song(54, 3, 'Em', 8, 26); N = pen(s); N('violin', 'D6', 0, 5.4, .3); N('violin', 'B5', 5.2, 6, .22); N('glass', 'B5', 5, 6, .16); N('celli', 'E2', 2.4, 9, .26); N('bass', 'E1', 2.4, 9, .26); N('violas', 'B3', 4, 7, .14)
     for t, n, d, v in ((12.6, 'D4', 1.6, .32), (14.4, 'G4', 1.2, .3), (15.8, 'E4', 5, .32), (15.8, 'C3', 5, .22), (20.4, 'B3', 5, .2)): N('piano', n, t, d, v)
     N('celli', 'C3', 15.6, 6, .14); return s
-P = {f.__name__: f for f in (lament, bed, warm, song, high, flight, goodnight, last, gold, grey)}; ROUND = ('bed', 'warm', 'song', 'high')
-LEVEL = {'lament': -21, 'bed': -26, 'warm': -26, 'song': -24, 'high': -24, 'flight': -19, 'goodnight': -25, 'last': -25, 'gold': -18, 'grey': -27}
+def journey():
+    """The road to Act 2, on the film's own clock (src/road/journey.ts). Nothing at all, then a piano on grey water, the lamp, what swims, the storm, nine lamps. The wave cuts it off in the middle of a note. One low breath for the Queen, and three notes for the name."""
+    s = Song(60, 4, 'Em', 1, 94.5); N = pen(s)
+    for t, n, d, v in ((7.2, 'E2 B2', 6, .24), (8.4, 'D4', 2, .28), (10.3, 'G4', 1.4, .26), (11.6, 'E4', 4, .28), (14.2, 'C3', 4, .2), (14.6, 'B3', 3, .22)): N('piano', n, t, d, v)
+    N('violas', 'G3 B3', 9, 8, .1)
+    # The lamp behind them.
+    N('celli', 'G2 D3', 16.6, 5, .36); N('violas', 'B3 D4', 16.9, 4.6, .3); N('violin', 'D5', 17.4, 2, .4); N('violin', 'G5', 19.3, 1.2, .42); N('violin', 'E5', 20.5, 2.6, .44); N('celli', 'C3 G3', 20.5, 4.6, .36); N('horn', 'E3 G3', 20.7, 4, .3); N('violins', 'C5 E5', 20.6, 4, .28); N('bells', 'G4', 20.5, 6, .22); N('violin', 'B4', 23, 3.4, .26)
+    # Under the boat.
+    N('bass', 'E1', 25.2, 8, .5); N('ctrem', 'E2 B2', 26.4, 6, .26); s.hit(L, 'bowed', 27, .26); N('glass', 'F#5', 28.2, 4, .14); N('bass', 'F1', 29.6, 4, .4)
+    # The storm.
+    s.hit(L, 'swell', 30.2, .5, 1, 4.6)
+    for i in range(32):
+        t = 32+i*.62; N('timp', 'E2' if i % 8 < 5 else 'C2', t, 1, .2+.009*i) if i % 2 == 0 else None
+    for t, c, b, v in ((32, 'E3 B3', 'E1', .34), (35, 'C3 G3', 'C2', .38), (38, 'A2 E3', 'A1', .42)): N('ctrem', c, t, 3.2, v); N('bass', b, t, 3.1, v+.1)
+    N('vtrem', 'B4 E5', 34.2, 4, .26); N('vtrem', 'C5 F#5', 37.8, 3.4, .32); N('trombone', 'E2 B2', 36.9, 2, .44); N('trombone', 'A2 E3', 39.2, 2, .5); s.hit(L, 'boom', 39.2, .5)
+    # Him, and the lamps. Everything stops shaking.
+    N('celli', 'E3', 41.2, 2, .3); CH = ('C3 G3', 'G2 D3', 'A2 E3', 'E3 B3', 'C3 G3', 'D3 A3', 'E3 B3', 'C3 G3', 'D3 A3'); TOP = ('E5', 'D5', 'C5', 'B4', 'E5', 'F#5', 'G5', 'G5', 'A5')
+    for i in range(9): t = 42.6+i*.84; N('bells', TOP[i], t, 5, .22+.014*i); N('harp', CH[i], t, 2.4, .34); N('celli', CH[i], t, 1.1, .26+.022*i); N('violins', TOP[i], t, 1, .2+.03*i) if i > 2 else None
+    N('horn', 'D4 A4', 49.4, 1.4, .4); N('violin', 'B4', 50.4, 3.2, .42); N('celli', 'E2 B2', 50.4, 5, .46); N('violas', 'G3', 50.6, 4, .32); s.hit(L, 'swell', 51.9, .74, 1, 4.3); N('timp', 'E2', 52.9, 2, .7); N('ctrem', 'E2 F2', 52.6, 4, .5); N('vtrem', 'B4 C5', 53.4, 4, .46); [N('timp', 'E2', 54.2+j*.13, .5, .24+.03*j) for j in range(15)]
+    # Sand.
+    N('bass', 'D1', 76.5, 11, .34); N('celli', 'D2 A2', 78, 9, .24); N('violas', 'F3 A3', 80, 6.4, .18); N('glass', 'A5', 81, 6, .14); N('horn', 'D3 A3', 82.6, 3.6, .22); s.hit(L, 'gong', 83.6, .3, .7)
+    for t, n, d, v in ((88.2, 'D4', 1.6, .36), (89.8, 'G4', 1.2, .34), (91.1, 'E4', 6, .38), (91.1, 'A2', 6, .26)): N('piano', n, t, d, v)
+    return s
+P = {f.__name__: f for f in (lament, bed, warm, song, high, flight, goodnight, last, gold, grey, journey)}; ROUND = ('bed', 'warm', 'song', 'high')
+LEVEL = {'lament': -21, 'bed': -26, 'warm': -26, 'song': -24, 'high': -24, 'flight': -19, 'goodnight': -25, 'last': -25, 'gold': -18, 'grey': -27, 'journey': -23}
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for name in sys.argv[2:] or list(P):
         band.rng = np.random.default_rng(zlib.crc32(name.encode())); s = P[name](); x = s.mix(L)
         if name in ROUND:  # What is still ringing at the end rings over the beginning, and a little more than once round is kept to cut in.
             n = int(round(s.len*SR)); y = x[:n].copy(); y[:len(x)-n] += x[n:]; x = np.concatenate([y, y[:SR//2]])
+        if name == 'journey':  # Under water, all of it, at once: a tenth of a second and no echo.
+            a, b, c = int(56.1*SR), int(56.25*SR), int(74*SR); x[a:b] *= np.linspace(1, 0, b-a)[:, None]; x[b:c] = 0
         x = master(x, LEVEL[name]); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '96k', f'{out}/{name}.mp3'], input=x.astype(np.float32).tobytes(), check=True)
         print(f'{name:10s} {s.len:.4f}s peak {np.abs(x).max():.2f}', [round(float(20*np.log10(np.sqrt((x[i:i+SR*2]**2).mean())+1e-9))) for i in range(0, len(x), SR*2)], flush=True)

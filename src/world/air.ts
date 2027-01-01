@@ -7,7 +7,7 @@ const C = (h: number) => new THREE.Color(h);
 export function grassMaterial(): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.uTime, uHero: shared.uHero, uPress: shared.uPress });
+    Object.assign(s.uniforms, { uTime: shared.uTime, uHero: shared.uHero, uPress: shared.uPress, uAsh: shared.uAsh });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aTip; varying float vTip; uniform float uTime; uniform vec3 uHero; uniform vec4 uPress[6];')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
@@ -23,10 +23,10 @@ export function grassMaterial(): THREE.MeshLambertMaterial {
         transformed *= 1.0 - smoothstep(46.0, 60.0, distance(o, cameraPosition));
         transformed *= smoothstep(1.0, 3.2, distance(o, cameraPosition));`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTip;')
+      .replace('#include <common>', '#include <common>\nvarying float vTip; uniform float uAsh;')
       // Light both faces the same, so blades never flicker dark.
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.12, 1.75, vTip);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.12, 1.75, vTip); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.335, 0.345) * mix(0.7, 1.25, vTip), uAsh * 0.62);');
   };
   return mat;
 }

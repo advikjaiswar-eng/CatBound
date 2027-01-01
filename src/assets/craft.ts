@@ -88,7 +88,7 @@ export function craft(o: CraftOptions = {}): CraftMaterial {
   const uFlash = { value: 0 }, uFade = { value: 1 }, uTint = { value: new THREE.Vector4(1, 1, 1, 0) };
   m.userData = { craft: o, uFlash, uFade, uTint };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uFlash, uFade, uTint, uDetail, uHero: shared.uHero, uTime: shared.uTime, uLift: shared.uLift }, o.uniforms);
+    Object.assign(s.uniforms, { uFlash, uFade, uTint, uDetail, uHero: shared.uHero, uTime: shared.uTime, uLift: shared.uLift, uAsh: shared.uAsh }, o.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vCP; varying vec3 vCN; varying vec3 vWPos; uniform float uTime; uniform vec3 uHero;
@@ -106,7 +106,7 @@ export function craft(o: CraftOptions = {}): CraftMaterial {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vCP; varying vec3 vCN; varying vec3 vWPos; ${o.surf ? surf : 'varying vec4 vSurf;\n#define SURF vSurf'}
-        uniform float uFlash, uFade, uTime, uLift; uniform vec4 uTint; uniform vec3 uHero;
+        uniform float uFlash, uFade, uTime, uLift, uAsh; uniform vec4 uTint; uniform vec3 uHero;
         ${DETAIL_GLSL} ${o.fragmentHead ?? ''}
         float bayer(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))) * 0.94 + 0.03; }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -120,7 +120,9 @@ export function craft(o: CraftOptions = {}): CraftMaterial {
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${o.fragment ?? ''}
         float gr = grain(vCP, normalize(vCN), cLayer) - 0.5;
-        diffuseColor.rgb *= 1.0 + gr * 1.15 * sf.w;`)
+        diffuseColor.rgb *= 1.0 + gr * 1.15 * sf.w;
+${o.world || o.dissolve ? `        // Ash. It lies where snow would, and it goes into the low places first.
+        if (uAsh > 0.01) { float lies = ${o.world ? 'normalize(vCN).y' : 'abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y)'}, ag = grain(vWPos * 0.3 + 2.0, vec3(0.0, 1.0, 0.0), 6.0), af = grain(vWPos * 1.9, vec3(0.0, 1.0, 0.0), 6.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.365, 0.375) * (0.72 + 0.56 * af), uAsh * smoothstep(0.55, 0.85, lies) * (0.34 + 0.6 * smoothstep(0.34, 0.66, ag))); }` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(sf.y + gr * 0.45 * (1.0 - sf.y * 0.6), 0.06, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sf.z;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
