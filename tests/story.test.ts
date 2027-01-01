@@ -200,15 +200,19 @@ describe('the crossing', () => {
 
 describe('how they meet', () => {
   const at = (id: string, r: RegionId = 'meadow') => STEPS[r].findIndex((q) => q.id === id);
-  const night = () => { const s = freshStory(); s.step.meadow = at('kindle'); const g = open('meadow', s, { empty: true }); let asked = 0; g.hooks.meet = () => { asked++; }; g.sim.player.spawn(LANTERN.x, LANTERN.z - 4.5, 0); g.run(2); g.read(); return { ...g, asked: () => asked }; };
-  it('somebody is standing in front of the First Lantern, and thinking better of it is allowed', () => {
-    const g = night(); expect(g.asked()).toBe(1); expect(g.story.duel).toBe(true); expect(g.story.friend).toBe(false); g.run(3); expect(g.asked()).toBe(1);
-    g.story.met(false); expect(g.story.step.id).toBe('kindle'); g.run(3); expect(g.asked()).toBe(1); g.sim.player.spawn(LANTERN.x, LANTERN.z - 4.5, 0); g.run(2); g.read(); expect(g.asked()).toBe(2);
-  });
-  it('she saves him, the lantern burns with no second fight, they shake on it, and only then the shutters', () => {
-    const g = night(); g.story.met(true); expect(g.story.step.id).toBe('choose'); expect(g.story.friend).toBe(true); g.run(0.1); expect(g.barks).toEqual([]); expect(g.sim.objective).toBe('lit'); expect(g.sim.enemies.some((e) => e.active)).toBe(false); expect(g.sim.flicker.known).toBe(1);
-    g.run(5, {}, () => !!g.story.talk); expect(g.s.flags.friends).toBeUndefined(); g.read(); expect(g.s.flags.friends).toBe(true); g.run(5, {}, () => !!g.story.talk || g.story.step.id !== 'choose'); g.read(); expect(g.s.lanterns.meadow).toBeDefined(); expect(g.story.step.id).toBe('snow'); g.run(0.1); expect(g.story.friend).toBe(false); expect(g.barks.some((b) => b.includes('never here'))).toBe(true);
-  });
+  /** Up to the lantern, hand on it, and everything comes out of the dark. */
+  const night = () => { const s = freshStory(); s.step.meadow = at('kindle'); const g = open('meadow', s, { empty: true }); g.sim.player.spawn(LANTERN.x, LANTERN.z - 2.4, 0); g.run(0.5); g.run(0.05, { interactPressed: true }); expect(g.sim.objective).toBe('ambush'); return g; };
+  const strays = (g: ReturnType<typeof night>) => g.sim.enemies.filter((e) => e.targetable && e.camp < 0);
+  const after = (g: ReturnType<typeof night>) => {
+    expect(g.story.talk).toBeTruthy(); expect(g.s.flags.saved).toBeUndefined(); expect(strays(g).length).toBe(3); g.read(); expect(g.s.flags.saved).toBe(true); expect(g.story.friend).toBe(true); expect(g.sim.flicker.known).toBe(1); expect(g.sim.player.hp).toBeGreaterThan(g.sim.player.maxHp * 0.6);
+    // They cannot see, and finishing them is the player's.
+    const hp = g.sim.player.hp; g.run(2); expect(g.sim.player.hp).toBeGreaterThanOrEqual(hp); expect(g.sim.objective).toBe('ambush'); for (const e of strays(g)) e.active = false; g.run(0.2); expect(g.sim.objective).toBe('lit');
+    g.run(6, {}, () => !!g.story.talk); expect(g.s.flags.friends).toBeUndefined(); g.read(); expect(g.s.flags.friends).toBe(true); g.run(6, {}, () => !!g.story.talk || g.story.step.id !== 'choose'); g.read(); expect(g.story.step.id).toBe('snow'); g.run(0.1); expect(g.story.friend).toBe(false);
+  };
+  it('he is nearly finished off, and she saves him', () => { const g = night(), p = g.sim.player; g.run(0.5); p.hp = 2; p.takeHit(40, { x: p.pos.x + 1, y: p.pos.y, z: p.pos.z }); expect(p.alive).toBe(true); g.run(2, {}, () => !!g.story.talk); after(g); });
+  it('a player who is winning sees it too, even if everything falls at once', () => { const g = night(); g.run(0.3); for (const e of strays(g)) e.active = false; g.run(1, {}, () => !!g.story.talk); after(g); });
+  it('once saved, losing is only losing, and it does not happen twice', () => { const g = night(); for (const e of strays(g)) e.active = false; g.run(1, {}, () => !!g.story.talk); g.read(); expect(g.sim.fated).toBe(false); g.sim.player.hp = 1; for (const e of strays(g).slice(1)) e.active = false; g.run(0.2); expect(g.story.talk).toBeFalsy(); });
+  it('the Snuffer is nowhere before the top of the mountain', () => { for (const r of REGION_IDS) for (const q of STEPS[r]) expect('guarded' in q, `${r} ${q.id}`).toBe(false); });
   it('she keeps out of sight of the villages until the jam catches up with her', () => {
     for (const [r, id, here] of [['meadow', 'marrow', false], ['meadow', 'free', true], ['amberwood', 'jam', false], ['amberwood', 'trail', false], ['amberwood', 'chase', false], ['amberwood', 'camps', true], ['hollows', 'arrive', true]] as [RegionId, string, boolean][]) { const s = freshStory(); if (r !== 'meadow') s.step.meadow = 99; if (r === 'hollows') s.step.amberwood = 99; s.flags.joined = true; s.step[r] = at(id, r); expect(open(r, s, { empty: true }).story.friend, `${r} ${id}`).toBe(here); setMap(null); }
   });

@@ -32,7 +32,7 @@ export class Sim {
   private readonly campTimer = CAMPS.map(() => 0);
 
   time = 0;
-  objective: Objective = 'camps';
+  objective: Objective = 'camps'; /** Somebody is on her way. Until she arrives Wick cannot die, and the fight cannot end without her. */ fated = false;
   enemyScale = 1;
   inCombat = false;
   lockTarget = -1;
@@ -232,7 +232,7 @@ export class Sim {
         const e = this.spawn(s, LANTERN.x, LANTERN.z, -1, true);
         if (e) this.emit({ type: 'enemySpawn', pos: { ...e.pos } });
       }
-    } else if (this.objective === 'ambush' && this.player.alive && !this.enemies.some((e) => e.targetable && e.camp < 0)) {
+    } else if (this.objective === 'ambush' && !this.fated && this.player.alive && !this.enemies.some((e) => e.targetable && e.camp < 0)) {
       this.objective = 'lit';
       this.emit({ type: 'lanternLit', pos: { x: LANTERN.x, y: this.terrain.heightAt(LANTERN.x, LANTERN.z) + 4, z: LANTERN.z } });
     }

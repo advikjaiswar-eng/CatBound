@@ -66,7 +66,7 @@ export class EnemyViews {
       if (!v) {
         v = this.pool.find((q) => !q.owner && q.type === e.def.id) ?? null;
         if (!v) { v = new View(e.def.id, this.scene); this.pool.push(v); }
-        v.owner = e; v.generation = e.generation; v.root.visible = true; v.flash = v.sq = v.sqV = v.tilt = v.spawnT = 0;
+        v.owner = e; v.generation = e.generation; v.root.visible = true; v.flash = v.sq = v.sqV = v.tilt = 0; v.spawnT = e.there ? 1 : 0;
         this.byIndex[e.index] = v;
       }
       this.pose(v, e, dt, realDt, time, alpha, frozen);

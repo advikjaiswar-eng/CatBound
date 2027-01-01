@@ -179,18 +179,18 @@ Rules every area must follow: see "RULES FOR AREAS" in [BIBLE.md](BIBLE.md).
 Ideas from Claude. Not canon. Nothing here may be built without the author's yes.
 
 1. **The coat gives a lot away early.** The retry (waking under the Snuffer's coat) can happen ten minutes in, and it tells an attentive player that he is kind before Flicker has been introduced. If that is too soon, show only that something warm was laid over Wick in chapter 1, and let the coat be recognised in Frostpaw.
-2. **Chapter 1's fight has its own balance now.** No spells, no wax mark, four of his moves, softer blows, and Flicker only at the end. Wick still has all four weapons and five cups there.
+2. **The Snuffer is not fought in chapter 1.** The author's decision, after seeing it built: he is met after the climb. The rescue happens in the lantern's ambush instead.
 3. **Chapter 10 is carrying a great deal:** Form 3, his death, the moth, Orrin, the dark breaking out and Flicker's silence. Give the player a long quiet walk after the Snuffer dies, or Orrin's fall will blunt it.
 4. **Side missions by area.** Hide and seek: Amberwood. Set the table: Clover Vale. Walk an old woman home: Saltwhisker. Music box: Amberwood. Carry a flame: Dunes, then Frostpaw in reverse. Race Flicker: Clover Vale, then Frostpaw.
 
 ### Built on request: how they meet
 
-The rescue is the blueprint's own chapter 1. These parts around it are Claude's, to keep or throw away:
+Flicker saves Wick from the dark's creatures, not from the Snuffer: the author took his fight out of chapter 1. These parts are Claude's, to keep or throw away:
 
 - **Chapter 2 keeps the jam.** Flicker hides in Amberwood because villagers do not like moths, and the jam trail leads back to her. She was already Wick's friend, so stepping aside for Marrow now costs more: "I didn't step aside. In the meadow. I'm only saying."
 - **What they say at the lantern** (`FRIENDS` in `script.ts`): a paw, a bow or falling over, and "So that's us, then. Best friends. I've decided."
-- **Pip asks "Was he TALL? Did he KNOCK?"** and Old Tansy says "Pip. Eat your snow." It holds the place of the children's rhyme.
-- **Each time he wins in chapter 1 he comes back weaker.** It means nobody can be stuck there, and it fits somebody who does not want to win.
+- **Pip saw a moth** ("A real one! Did it BITE?") and Old Tansy says "Pip. Eat your snow." It sets up why Flicker hides.
+- **Nobody can lose before she arrives.** Wick goes down at the last moment, or when three creatures are left, so every player sees her come.
 
 ### Built on request: people, favours, upgrades, the cart
 

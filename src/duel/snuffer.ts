@@ -4,7 +4,7 @@ import { Body } from './body';
 import { Director, type Mood } from './director';
 import type { Duel, Held, Ruling, Wick } from './duel';
 import { Feet } from './feet';
-import { DOWN, FEINT, KEEPER, MILD, MOVES, paced, QUIET, REEL, STAND, type Blow, type Move, type Name } from './keeper';
+import { DOWN, FEINT, KEEPER, MOVES, paced, QUIET, REEL, STAND, type Blow, type Move, type Name } from './keeper';
 import type { SpellId } from '../data/spells';
 import { CHANNELS, mix, onBlade, REST, sample, set, type Pose, type Track } from './pose';
 import { EFFECT } from './powers';
@@ -29,12 +29,11 @@ export class Keeper extends Body {
   private caught: Partial<Pose> = {}; private catchK = 0; private slid = false; /** Burnt but not yet harmed. It heals if he is left alone. */ scorch = 0; scorchT = 0;
   /** Wax on his coat, in frames left, and the Sparks that went into it. */ marked = 0; wax = 0; /** Frames he goes on burning. */ burn = 0; /** Frames he is slow with cold. */ chill = 0; /** He will freeze as soon as he stops. */ cold = false; why: Held = 'ice'; private heldFor = 0; /** Extra frames this time he is thrown off. */ private linger = 0;
   /** Set to loop one attack. */ only: Name | null = null; still = false;
-  /** The first meeting, in the story. */ mild = false; /** Times he has won tonight. */ won = 0; get soft() { return this.mild ? MILD.soft : 1; } /** What his bar is measured against. */ get full() { return this.mild ? MILD.hp : KEEPER.hp; }
   constructor() { super(STAND); this.hp = KEEPER.hp; this.slow = KEEPER.slow; this.mind.reset(); }
   get standing() { return this.state !== 'down'; }
   /** Nothing of his is coming, and he cannot stop you. */
   get open() { return this.state === 'reel' || this.state === 'held' || this.state === 'scene' || (this.state === 'attack' && this.final && this.landed >= this.attack.blows.length); }
-  reset(x: number, z: number, yaw: number) { this.place(x, z, yaw); this.marked = this.wax = this.burn = this.chill = this.heldFor = this.linger = 0; this.cold = false; this.state = 'stalk'; this.f = 0; this.hp = this.mild ? Math.max(TALE.at + 1, MILD.hp - MILD.tires * this.won) : this.full; this.slow = this.mild ? MILD.slow : KEEPER.slow; this.mind.few = this.mild ? MILD.moves : null; this.mind.long = this.mild ? MILD.string : 4; this.mind.reset(); this.wait = 50; this.mood = 'still'; this.moodF = 0; this.moodFor = 50; this.catchK = this.scorch = this.scorchT = this.greed = this.greedT = this.wary = this.left = 0; this.final = false; this.leave = this.hung = -1; this.lag = this.joltL = this.joltT = this.kick = 0; }
+  reset(x: number, z: number, yaw: number) { this.place(x, z, yaw); this.marked = this.wax = this.burn = this.chill = this.heldFor = this.linger = 0; this.cold = false; this.state = 'stalk'; this.f = 0; this.hp = KEEPER.hp; this.slow = KEEPER.slow; this.mind.reset(); this.wait = 50; this.mood = 'still'; this.moodF = 0; this.moodFor = 50; this.catchK = this.scorch = this.scorchT = this.greed = this.greedT = this.wary = this.left = 0; this.final = false; this.leave = this.hung = -1; this.lag = this.joltL = this.joltT = this.kick = 0; }
 
   /** Frames of this opening still to come. */
   get remains() { return this.state === 'reel' ? REEL.total + this.linger - this.f : this.state === 'held' ? this.heldFor - this.f : this.open ? this.attack.total - this.f : 0; }

@@ -1,4 +1,3 @@
-import { MILD } from '../src/duel/keeper';
 import { describe, expect, it } from 'vitest';
 import { Duel, type Act, type DuelEvent } from '../src/duel/duel';
 import { SPOT, TALE } from '../src/duel/tale';
@@ -41,16 +40,4 @@ describe('the entrance', () => {
   it('he never goes through the floor, or anywhere all at once', () => { const d = film(true); let far = 0, low = 9; all(d, () => { if (!d.entrance) return; far = Math.max(far, Math.hypot(d.keeper.x - d.keeper.px, d.keeper.y - d.keeper.oy, d.keeper.z - d.keeper.pz)); low = Math.min(low, d.keeper.y); }); expect(far).toBeGreaterThan(0.3); expect(far).toBeLessThan(1.2); expect(low).toBe(0); });
   it('the camera is always above the stone and inside the cliffs', () => { const d = film(true), o = {} as Shot; all(d, () => { if (!d.entrance) return; for (const k of [0, 0.5, 1]) { d.entrance.shot(o, k, d); for (const v of Object.values(o)) expect(Number.isFinite(v)).toBe(true); expect(o.y).toBeGreaterThan(0.2); expect(Math.hypot(o.x, o.z)).toBeLessThan(13); } }); });
   it('puts out all twenty-four, two at a time, and knocks three times and once more', () => { const d = film(true); all(d); expect(d.events.filter((e) => e.type === 'puff')).toHaveLength(12); expect(d.events.filter((e) => e.type === 'knock')).toHaveLength(4); });
-});
-
-describe('the same night, in the story', () => {
-  const first = (seed = 3) => { const d = new Duel(seed); d.story = true; d.keeper.mild = true; d.begin(); return d; };
-  it('uses only the blows that teach something, and no magic', () => {
-    const d = first(); until(d, 'fight'); expect(d.keeper.hp).toBe(MILD.hp); d.wick.mana = 100; d.events.length = 0; for (const a of ['purr', 'flame', 'star', 'mark'] as Act[]) tick(d, [a]); expect(d.events.some((e) => e.type === 'cast')).toBe(false);
-    const seen = new Set<string>(); for (let i = 0; i < 6000; i++) { d.wick.hp = 125; tick(d); for (const n of d.keeper.mind.past) seen.add(n); } expect([...seen].sort()).toEqual([...MILD.moves].sort());
-  });
-  it('lets anybody through: even somebody who only ever presses attack', () => {
-    for (let seed = 1; seed <= 4; seed++) { const d = first(seed); let lost = 0, i = 0; for (; i < 60 * 90 && d.tale!.phase !== 'pin'; i++) { const w = d.wick, k = d.keeper, h = Math.hypot(k.x - w.x, k.z - w.z) || 1; tick(d, i % 14 === 0 ? ['attack'] : [], h > 1.5 ? (k.x - w.x) / h : 0, h > 1.5 ? (k.z - w.z) / h : 0); if (d.result === 'dead' && d.ended > 60) { lost++; d.begin(); } } expect(d.tale!.phase).toBe('pin'); expect(lost).toBeLessThan(6); }
-  });
-  it('changes nothing about the fight anywhere else', () => { const d = new Duel(3); d.begin(); expect(d.keeper.hp).toBe(900); expect(d.keeper.slow).toBe(1.6); expect(d.keeper.soft).toBe(1); expect(d.keeper.mind.few).toBeNull(); });
 });

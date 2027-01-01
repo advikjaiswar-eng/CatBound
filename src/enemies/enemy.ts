@@ -69,8 +69,9 @@ export class Enemy {
   /** 0-1 progress of the current windup, for posing. */
   get windup() { return this.state === 'telegraph' ? clamp(this.stateT / this.atk.telegraph, 0, 1) : 0; }
 
+  /** Was standing here all along, so it does not grow out of the ground. */ there = false;
   spawn(type: EnemyId, x: number, z: number, camp: number, angry: boolean) {
-    this.active = true;
+    this.active = true; this.there = false;
     this.generation++;
     this.def = ENEMIES[type];
     this.pos.x = x; this.pos.z = z; this.pos.y = this.sim.terrain.heightAt(x, z);

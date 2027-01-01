@@ -129,7 +129,7 @@ The lamp-keeper's body, the court and its textures are made in code, written by 
 
 ## How they meet
 
-In chapter 1 the First Lantern is guarded. `Story.meet` opens the Snuffer's fight (`first` in `src/duel/room.ts`) with the meeting from `tale.ts`: he pins Wick, Flicker blinds him, the player lands the last blow and lights the lantern. `tools/audit/meeting.cjs` plays the whole of it. `beside()` in `script.ts` says whether Flicker is with Wick or hiding from the villagers.
+In the ambush at the First Lantern Wick is knocked flat (`pinned` in `src/story/story.ts`), Flicker throws dust in everything's eyes, and the player lands the last blows. While `sim.fated` is set he cannot die and the fight cannot end without her. The Snuffer is not in it: he is met once, at the top of the mountain, at the author's word. `tools/audit/meeting.cjs` plays the whole of it. `beside()` in `script.ts` says whether Flicker is with Wick or hiding from the villagers.
 
 ## People, favours, upgrades and the map
 

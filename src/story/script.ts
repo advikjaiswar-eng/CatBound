@@ -46,7 +46,7 @@ export type Step = Base & (
   | { do: 'hold'; x: number; z: number; r: number; secs: number; waves: readonly { at: number; foes: readonly Spawn[] }[] }
   | { do: 'cross'; x: number; z: number }
   | { do: 'climb' }
-  | { do: 'kindle'; /** Somebody is standing in front of it. */ guarded?: Scene } | { do: 'choose' } | { do: 'free' });
+  | { do: 'kindle' } | { do: 'choose' } | { do: 'free' });
 
 const say = (...b: Beat[]): Scene => () => b;
 const f = (type: Spawn['type'], x: number, z: number): Spawn => ({ type, x, z });
@@ -83,10 +83,7 @@ const MEADOW: Step[] = [
     ['tansy', 'She won\'t catch while the dark is camped round her. Three nests of it, close by. That sword isn\'t for show, is it?', { shot: 'over', do: 'point', hero: 'look' }],
     ['tansy', 'Off you go, then, Wick. I\'ll put a saucer out.', { shot: 'two', do: 'wave', hero: 'nod' }]) },
   { id: 'camps', goal: 'Clear the nests around the lantern', do: 'camps', camps: ['lint', 'warren', 'kettle'] },
-  { id: 'kindle', goal: 'Return to the First Lantern and relight it', do: 'kindle', guarded: say(
-    { show: { shot: 'low', hero: 'reach', secs: 1.9, sfx: 'strap' } },
-    { show: { shot: 'back', hero: 'startle', secs: 1.5, sfx: 'steel' } },
-    { show: { shot: 'hero', hero: 'look', secs: 1.3, sfx: 'cloth' } }) },
+  { id: 'kindle', goal: 'Return to the First Lantern and relight it', do: 'kindle' },
   { id: 'choose', goal: 'Set the lantern\'s shutters', do: 'choose' },
   { id: 'snow', apart: true, goal: 'Join the celebration. Talk to Old Tansy', do: 'talk', npcs: ['tansy'], scenes: { tansy: (s) => [
     { show: { shot: 'wide', do: 'dance', hero: 'up', also: { tansy: 'dance', pip: 'dance' }, put: { pip: [-1.5, 0.6] }, secs: 2.4 } },
@@ -94,7 +91,7 @@ const MEADOW: Step[] = [
     { show: { shot: 'hero', hero: 'catch', secs: 2.2, sfx: 'lint' } },
     ['tansy', 'Warm snow! That\'s luck, that is. It always fell when the lanterns were lit.', { shot: 'close', do: 'catch' }],
     ['pip', 'I got one! I got one on my TONGUE!', { shot: 'close', do: 'hop' }],
-    ...when(has(s, 'saved'), ['pip', 'Did you see him? Was he TALL? Did he KNOCK?', { shot: 'over', on: 'pip', do: 'lean', hero: 'nod' }], ['tansy', 'Pip. Eat your snow.', { shot: 'close', do: 'stern' }]),
+    ...when(has(s, 'saved'), ['pip', 'There was a MOTH! A real one! Did it BITE?', { shot: 'over', on: 'pip', do: 'lean', hero: 'shake' }], ['tansy', 'Pip. Eat your snow.', { shot: 'close', do: 'stern' }]),
     ['tansy', 'The Queen gave us the lanterns, see. And the sky was so pleased that it cried. That\'s how my mother told it.', { shot: 'over', do: 'up' }],
     { ask: [
       { label: 'Catch one on your tongue', flag: 'ate-snow', do: 'catch', then: [{ show: { shot: 'hero', hero: 'catch', secs: 1.8 } }, { show: { shot: 'hero', hero: 'shake', secs: 1.1 } }, ['tansy', 'Tastes of somebody\'s wardrobe, doesn\'t it? I\'d never noticed that. There! Now you\'ll have a good year.', { shot: 'close', do: 'laugh' }]] },
@@ -518,6 +515,15 @@ export const NOW: Record<string, string> = { 'harbour:camps': 'kindle', 'harbour
 // ---------------------------------------------------------------- the choice
 
 export const LANTERN_NAMES: Record<RegionId, string> = { meadow: 'First Lantern', amberwood: 'Second Lantern', hollows: 'Third Lantern', lowtide: 'Fourth Lantern', harbour: 'Fifth Lantern' };
+/** In the fight for the First Lantern. He is flat on his back, and she comes out of nowhere. */
+export const RESCUE: Scene = () => [
+  { show: { shot: 'high', hero: 'sprawl', secs: 2, sfx: 'land' } },
+  { show: { shot: 'wide', hero: 'sprawl', secs: 2.2, sfx: 'yowl' } },
+  { act: 'rescue' },
+  { show: { shot: 'high', hero: 'sprawl', secs: 1.5, sfx: 'rustle' } },
+  ['flicker', 'OI! Wool! Leave him ALONE!', { shot: 'moth', do: 'angry', hero: 'sprawl' }],
+  ['flicker', 'Good. You\'re still in one piece.', { shot: 'high', do: 'lean', hero: 'sit' }],
+  ['flicker', 'They can\'t see a thing. Hit them!', { shot: 'moth', do: 'point', hero: 'startle' }]];
 /** Said as soon as the lantern is burning and there is nobody left to be afraid of. She has already told him he is in one piece. */
 export const FRIENDS: Scene = () => [
   { show: { shot: 'moth', hero: 'up', secs: 1.8, sfx: 'rustle' } },

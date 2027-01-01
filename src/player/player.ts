@@ -1,7 +1,7 @@
 import { ATTACK, DODGE, HERO, MOVE, SIM } from '../data/tuning';
 import { DEFAULT_LOADOUT, MAGIC, MANA, SPELLS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, WEAPONS, type AttackMove, type WeaponDef, type WeaponId } from '../data/weapons';
-import { START } from '../data/world';
+import { START, WORLD } from '../data/world';
 import { angleDelta, approachAngle, clamp, copy, DEG, EPS, v3, yawOf, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
 import type { Enemy } from '../enemies/enemy';
@@ -253,7 +253,13 @@ export class Player {
     if (v.y > 0 && d.y > 0 && p.y - y0 < d.y * 0.4) v.y = Math.min(v.y, 0); // bumped a ceiling
 
     this.grounded = touching && v.y <= 0;
-    // Last-resort safety net: never below the terrain, never beyond the cliffs.
+    // The edge of the world is the foot of the hills, however steep they are and however high he jumps. He slides along it.
+    const edge = WORLD.rimStart - 1, r = Math.hypot(p.x, p.z);
+    if (r > edge) {
+      const nx = p.x / r, nz = p.z / r, out = v.x * nx + v.z * nz; p.x = nx * edge; p.z = nz * edge; if (out > 0) { v.x -= out * nx; v.z -= out * nz; }
+      const low = this.sim.terrain.heightAt(p.x, p.z); if (p.y < low) p.y = low + MOVE.skin; this.sim.physics.teleport(p);
+    }
+    // Last-resort safety net: never below the terrain.
     const floor = this.sim.terrain.heightAt(p.x, p.z);
     if (p.y < floor - 0.3) { p.y = floor + MOVE.skin; this.sim.physics.teleport(p); this.grounded = true; }
 
@@ -515,6 +521,7 @@ export class Player {
     if (this.sim.perks.guard !== 1) damage = Math.max(1, Math.round(damage * this.sim.perks.guard));
     this.hp = Math.max(0, this.hp - damage);
     if (this.hp < 1 && this.sim.perks.ninth && !this.spared) { this.hp = 1; this.spared = true; this.sim.emit({ type: 'spared', pos: { ...this.pos } }); }
+    if (this.hp < 1 && this.sim.fated && this.sim.objective === 'ambush') this.hp = 1;
     this.mercyT = HERO.mercy;
     this.sinceHurt = 0;
     this.chargeT = 0;

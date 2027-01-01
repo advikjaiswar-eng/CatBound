@@ -73,10 +73,10 @@ async function boot() {
     const sim = PLAIN ? new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps })
       : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, tough: st.life, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
     sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells];
-    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit || story?.duel || story?.ride) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
+    const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit || story?.ride) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at) => { page(at === 'map' ? 'map' : 'craft', at); }, summit: () => { void top(); }, meet: () => { void meeting(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at) => { page(at === 'map' ? 'map' : 'craft', at); }, summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;
@@ -192,21 +192,17 @@ async function boot() {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** The Snuffer. The combat test's own fight, laid over this page while everything here stands still. */
   let away: Awaited<ReturnType<typeof import('./duel/mount').mount>> | null = null, leaving = false;
-  const fight = async (film: boolean, met?: () => void, resume = false, felled?: () => void, blow = false, chose?: (l: 'blaze' | 'ember') => void, set: 'blaze' | 'ember' | null = null, first = false) => {
+  const fight = async (film: boolean, met?: () => void, resume = false, felled?: () => void, blow = false, chose?: (l: 'blaze' | 'ember') => void, set: 'blaze' | 'ember' | null = null) => {
     if (away || leaving) return null; leaving = true; playing = input.playing = false; input.clear(); menu.close(); L.hud.setVisible(false); curtain.classList.add('on');
     try {
       const [{ mount }] = await Promise.all([import('./duel/mount'), wait(720)]); audio.away(true); const s = save.settings, touch = input.device === 'touch';
-      return await new Promise<{ how: 'won' | 'left'; light: 'blaze' | 'ember' | null }>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, first, film, met, resume, felled, last: blow, chose, set, past: L.story ? { blaze: Object.values(L.story.s.lanterns).filter((l) => l?.now === 'blaze').length, ship: L.story.has('helped') ? 'helped' : L.story.has('silent') ? 'silent' : 'spoke' } : undefined, sea: first ? undefined : recording('amb-sea'),
+      return await new Promise<{ how: 'won' | 'left'; light: 'blaze' | 'ember' | null }>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film, met, resume, felled, last: blow, chose, set, past: L.story ? { blaze: Object.values(L.story.s.lanterns).filter((l) => l?.now === 'blaze').length, ship: L.story.has('helped') ? 'helped' : L.story.has('silent') ? 'silent' : 'spoke' } : undefined, sea: recording('amb-sea'),
         done: (how, arm, light) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } keep(); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done({ how, light }); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
     } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
   };
   /** The lamp at the top, and who is standing beside it. He is met once: after that the player goes straight to the fight. */
   const top = async () => {
     const s = L.story!; try { const r = await fight(!s.has('faced') && !s.has('felled'), () => { s.s.flags.faced = true; keep(); }, s.has('felled'), () => { s.s.flags.faced = s.s.flags.felled = true; keep(); }, false, (l) => { delete s.s.flags['mount-blaze']; delete s.s.flags['mount-ember']; s.s.flags[`mount-${l}`] = true; keep(); }, s.has('mount-blaze') ? 'blaze' : s.has('mount-ember') ? 'ember' : null), won = r?.how === 'won'; s.fought(won, r?.light ?? null); if (won) { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); await embark(); } } catch (e) { console.error(e); s.fought(false); } play();
-  };
-  /** Who was standing in front of the First Lantern, and who came down out of the dark. He makes his entrance once. */
-  const meeting = async () => {
-    const s = L.story!; try { const r = await fight(!s.has('met-him'), () => { s.s.flags['met-him'] = true; keep(); }, false, undefined, false, undefined, null, true); s.met(r?.how === 'won'); } catch (e) { console.error(e); s.met(true); } L.rig.snap(L.sim.player.pos, L.sim.player.yaw); play();
   };
   /** The road to Act 2, over whatever is standing behind it. It starts in the dark, so the curtain can go up on nothing. */
   let trip: { J: Journey; view: JourneyView; /** From the test button: nothing is kept. */ test: boolean } | null = null;
@@ -229,7 +225,6 @@ async function boot() {
   menu.canSkip = () => !!trip && !trip.J.card || L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (trip ? 'Skip the journey' : L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { trip?.J.skip(); L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
   // The test button touches nothing in the story: no flag is set, and the choice made there is thrown away. Seen through, it goes on into the journey, the way the story does.
   menu.onEnding = () => { fight(false, undefined, false, undefined, true).then((r) => (r?.how === 'won' ? embark(true) : undefined)).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
-  menu.onMeeting = () => { fight(true, undefined, false, undefined, false, undefined, null, true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   // Test buttons: stand in any chapter, see it in each light, and go home to find nothing changed.
   const visit = (to: RegionId, how: Arrive = 'start', light: 'blaze' | 'ember' | null = null, at = 0) => {
@@ -241,6 +236,7 @@ async function boot() {
   menu.onWarp = (w) => {
     if (w === 'home') { if (!home || travelling) return; save.story = home; save.progress = homeDone; home = null; play(); void travel(Story.litIn(save.story, save.story.region) ? 'lantern' : 'start'); }
     else if (w === 'light') { const r = save.story.region, now = save.story.lanterns[r]?.now; visit(r, 'lantern', !now ? 'blaze' : now === 'blaze' ? 'ember' : null); }
+    else if (w === 'rescue') visit('meadow', 'start', null, STEPS.meadow.findIndex((q) => q.id === 'kindle'));
     else if (w === 'sail' || w === 'climb') visit('harbour', 'start', null, STEPS.harbour.findIndex((q) => q.id === w));
     else visit(w);
   };
@@ -382,7 +378,7 @@ async function boot() {
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
     if (trip) { renderer.info.reset(); if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06); passage(dt); pace(real, dt); if (!manual) requestAnimationFrame(frame); return; }
     shared.uAsh.value = L.story?.after ? 1 : 0;
-    const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L; const apart = !!(story?.cross || story?.climb || story?.summit || story?.duel || story?.ride);
+    const { sim, loop, rig, story, world, hero, enemies, vfx, actors, hud } = L; const apart = !!(story?.cross || story?.climb || story?.summit || story?.ride);
     if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06);
     renderer.info.reset();
     input.talking = playing && (arrival.on || !!(story?.talk || story?.film));
