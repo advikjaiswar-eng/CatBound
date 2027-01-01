@@ -3,7 +3,7 @@
 A 3D action RPG about a small cat knight with a sword that is far too big. In the game itself it is still called *Whiskerbound*.
 
 **Playable now:** Act 1 of the story, chapters 1 to 5. Five regions, each with its own lantern, two or more
-camps, over thirty people to talk to, and 31 favours on the side. Four weapons, six spells, eleven enemy types, two bosses, and
+camps, over thirty people to talk to, and 42 favours on the side. Four weapons, six spells, eleven enemy types, two bosses, and
 Flicker, a moth with three commands of her own.
 **Still to do:** Acts 2 and 3, finishers with Flicker, sculpted versions of the
 other enemies, and the rest of the meadow's art.
@@ -134,12 +134,13 @@ In the ambush at the First Lantern Wick is knocked flat (`pinned` in `src/story/
 ## People, favours, upgrades and the map
 
 - **People.** `src/data/folk.ts` says who lives where and what they say; `src/story/folkWear.ts` dresses them.
-- **Favours.** `src/story/quests.ts` holds all 31, in the order they come up. Each opens as its chapter goes on. `errands.ts` holds the ten kinds of work (sheep, races, trails, rhythms, a flame in the wind and so on), `errandView.ts` draws them, and `side.ts` keeps track. A finished favour leaves a keepsake, and keepsakes open the better upgrades.
-- **Upgrades.** 19, in five branches, in `src/story/state.ts`. What they do to the rules is in `src/combat/perks.ts`. They are bought from Marrow, Moss or Hob with petals, in person. The Snuffer's fight does not use them. Marrow (every chapter), Moss and Hob each have a bench: `src/story/bench.ts` (drawn by `shop.ts`) finds it a clear, level spot off the road, walks the maker to it, sits Wick down, and plays about eleven seconds of work. Hold to skip. Nothing can be bought from the menu anywhere else.
+- **Favours.** `src/story/quests.ts` holds all 42, in the order they come up. Eleven came later: six of them (`from`) go back to somebody already helped, once the story has moved on. Each opens as its chapter goes on. `errands.ts` holds the ten kinds of work (sheep, races, trails, rhythms, a flame in the wind and so on), `errandView.ts` draws them, and `side.ts` keeps track. A finished favour leaves a keepsake, and keepsakes open the better upgrades.
+- **Upgrades.** 60 (158 levels), in seven branches, from 18 makers, in `src/story/state.ts`. What they do to the rules is in `src/combat/perks.ts`. They are bought from whoever makes them, with petals, in person. The Snuffer's fight does not use them. Marrow (every chapter), Moss and Hob each have a bench: `src/story/bench.ts` (drawn by `shop.ts`) finds it a clear, level spot off the road, walks the maker to it, sits Wick down, and plays about eleven seconds of work. Hold to skip. Nothing can be bought from the menu anywhere else.
 - **The book.** `src/ui/book.ts` and `menu.ts` (weapons), drawn with `art.ts` (icons), `pics/` (portraits), `stats.ts` (what an upgrade does, as numbers). Map, journal, upgrades, people, weapons. The Book button is always on screen: M on a keyboard, View on a pad, a tap on a phone. `sheet.ts` draws the map from the real region data. It is inked in where Wick has walked (`trod` in the save); places not reached are clouds and question marks.
+- **Advancements.** `src/story/feats.ts`: 61 of them in five trees, and the percentage at the top of the journal. They are worked out from the save, plus a few counters (`tally`), so an old save gets credit for what it had already done. The percentage never goes down, not even in another life.
 - **Getting about.** Walk (the map can mark the road, gate by gate), or ride with Hob (`src/story/ride.ts`). The cart drives the real road out of one region and into the next. Interact cuts it short. There is no warp, apart from the test buttons.
 - **Playing on.** Marrow's ring (up to 30 waves), favours done again against the clock, and another life once Act 1 is over.
-- **How long it is.** `npx vitest run tests/favours-blaze.test.ts --silent=false` has a bot play everything and prints the minutes. It never gets lost, skips most of the reading, and does not explore, so a person takes longer. Before this work: 16.2 minutes. Now: 33 (Blaze) and 36 (Ember).
+- **How long it is.** `npx vitest run tests/favours-blaze.test.ts --silent=false` has a bot play everything and prints the minutes. `tests/later.test.ts` plays each newer favour by itself, and then everything left over once the story is done. It never gets lost, skips most of the reading, and does not explore, so a person takes longer. Before this work: 16.2 minutes. Now: 37 (Blaze) and 41 (Ember).
 - `node tools/audit/book.cjs <out> [device]` checks the map, benches, cart and another life with real clicks or taps. `book.cjs <out> new` checks that a new game names no place nobody has found.
 - `node tools/audit/bench.cjs <out> [region] [who]` buys something from each bench and sits through the work.
 

@@ -238,7 +238,7 @@ export class ShopView {
       if (g.lit) m.add(new THREE.Mesh(g.lit, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.1, 0.4) })));
       const f = COALS[q.by]; if (f) { const c = new THREE.Mesh(new THREE.CircleGeometry(f.r, 20), new THREE.MeshBasicMaterial({ color: 0xff7a2c, transparent: true, opacity: 0.8 })); if (!f.stand) c.rotation.x = -Math.PI / 2; else c.rotation.y = q.by === 'glim' ? 0.35 : 0.1; c.position.set(...f.p); m.add(c); this.coals.set(q, c); }
     }
-    for (const [q, m] of this.set) { if (!live.has(q)) { this.scene.remove(m); this.set.delete(q); this.coals.delete(q); continue; } const d = Math.hypot(q.x - hero.x, q.z - hero.z); m.visible = d < 60; m.castShadow = d < 34; }
+    for (const [q, m] of this.set) { if (!live.has(q)) { this.scene.remove(m); this.set.delete(q); this.coals.delete(q); continue; } const d = Math.hypot(q.x - hero.x, q.z - hero.z); m.visible = d < 48; m.castShadow = d < 20; }
     for (const c of this.coals.values()) { const k = 0.75 + 0.18 * Math.sin(time * 3.1) + 0.1 * Math.sin(time * 7.7); (c.material as THREE.MeshBasicMaterial).color.setRGB(1.25 * k, 0.42 * k, 0.1 * k); }
     const m = st.making, cue = st.talk?.cue, e = m ? st.talk?.text ? 'offer' : cue?.also?.[m.by] ?? '' : ''; if (m !== this.of) { this.of = m; this.stage = ''; this.round = -1; this.heat = 1; this.sofar = 0; if (m) this.cold.geometry = this.hot.geometry = shape(`p-${m.u}`, PIECE[m.u]); }
     for (const q of this.down) q.visible = true; this.down = []; for (const p of this.props.values()) p.visible = false; this.work.visible = this.blob.visible = false; if (!m || !e) return; const q = m.at, T = TRADE[m.by], C = CRAFT[m.by], forge = m.by === 'marrow', glass = m.by === 'glim';

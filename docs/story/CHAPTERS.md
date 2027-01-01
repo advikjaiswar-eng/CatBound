@@ -198,9 +198,9 @@ The author asked for many more people, side quests that go along with the story,
 travel that is not a warp. What follows was made up by Claude to fill that request. **None of it is canon until the author says so.**
 Lines marked * grow out of the author's own SIDE MISSIONS list above.
 
-**People** (`src/data/folk.ts`): Hob the carter and Dumpling the sheep, everywhere. Meadow: Barley, Hazel, Nib, Tuck. Amberwood:
-Juniper, Mabel, Osk, Lark. Hollows: Thistle, Sorrel, Fen, Dapple. Coast: Mrs Fennel, Cockle, Perrin, Marl. Harbour: Agnes,
-Rudd, Mina, Ivo, Tilly, Speck.
+**People** (`src/data/folk.ts`): Hob the carter and Dumpling the sheep, everywhere. Meadow: Barley, Hazel, Nib, Tuck, Burdock. Amberwood:
+Juniper, Mabel, Osk, Lark, Teasel. Hollows: Thistle, Sorrel, Fen, Dapple, Glim. Coast: Mrs Fennel, Cockle, Perrin, Marl, Daub.
+Harbour: Agnes, Rudd, Mina, Ivo, Tilly, Speck, Peg.
 
 **Favours** (`src/story/quests.ts`):
 
@@ -237,15 +237,32 @@ Rudd, Mina, Ivo, Tilly, Speck.
 | Hob's Round | harbour | Five parcels, five places. Hob has a bad back and a good cart. |
 | Only Middles | hollows | Thistle has never once got the end of a story. |
 | What Grew in the Dark | harbour | Five old things, one on each road. Marrow would rather sleep. |
+| Telling the Bees | meadow | Bees have to be told the news. One hive is still waiting for some. |
+| Three Things in Amber | amberwood | The trees all cried in the same week, once. Things got stuck. |
+| A Low Flame | hollows | Glim's furnace has gone out. The moths keep well back from it. |
+| Who Trod in the Blue | lowtide | Somebody walked through Daub's best blue, and painted Daub. |
+| Nobody Dances | harbour | Every town dances the same dance, in twos, round a gap. |
+| One Over (after Four Sheep, chapter 2) | meadow | Barley has four sheep, and counts five every night. |
+| It Wants an Onion (after Set for Five and One More Bowl) | amberwood | Mabel knows the soup Fen is making. |
+| Left-Handed (after That's a Duck, chapter 4) | hollows | Sorrel keeps carving ducks the wrong way round. |
+| Two Chairs (after The Way Home, chapter 5) | lowtide | Mrs Fennel has stopped looking for the house. |
+| Dear Somebody (after Dear and The Way Home) | harbour | Mina's letter goes to Mrs Fennel, who answers it. |
+| Tight Enough (after A Bell Wants a Ribbon and the journey) | meadow | Hazel still does not know what the ribbons are for. |
 
 Check these against the plan for Acts 2 and 3, because they come closest to it:
 - "Five Run Off" has a fifth child who copies Wick and is never found.
 - "Somebody on the Cliff" shows a tall figure far off at evening, who is gone when you get near. Nobody says who it is.
 - "It Won't Go Out" has Wick try to put a flame out, and fail.
 - "The One That Knocks" and "The Song in the Box" both use the author's "knock, knock... knock".
+- **"It Wants an Onion" all but says that Fen belongs to Mabel's fifth plate.** Neither remembers. If that plate is meant for somebody
+  else, this favour is wrong and should go.
+- "Left-Handed" gives Sorrel somebody who once guided those paws, and "Two Chairs" gives Mrs Fennel a husband who sits on the left.
+- "Three Things in Amber" says every tree in Amberwood wept in the same week.
+- "A Low Flame" shows moths keeping away from a flame. Glim says "Somebody might have said." Nobody says why.
 - "Forty, Forty-One" and "Six Loaves" have a house, and a loaf, for somebody nobody can name.
 
-**Also made up:** keepsakes, the five upgrade branches and their names, Marrow's practice ring, rematches against your own
+**Also made up:** the 61 advancements and their names (`src/story/feats.ts`). One is hidden on purpose: standing beside a dartmoth
+with neither of you minding. Keepsakes, the seven upgrade branches and their names, Marrow's practice ring, rematches against your own
 best time, and beginning another life (the road starts over, upgrades and keepsakes stay, everything hits harder).
 "Another life" leans on a cat's nine lives and on Wick waking in the lantern. If it gives away too much, it is one button and can go.
 
@@ -256,4 +273,6 @@ Asked for: Marrow makes upgrades at a bench, in chapters 1 to 5, while Wick sits
 - Marrow is now at the edge of the Hollows and on the Coast too. Marrow's line "Nobody goes there. The trees talk." is unchanged, so in
   the Hollows Marrow says: "I said nobody goes in there. I'm not in. I'm at the edge."
 - Nine short idle lines for those two chapters' and the benches' sake, and what each maker says when the work is done.
+- Eighteen people make things now, each at their own bench and each in their own way: Hazel dyes and ties ribbon, Burdock smokes a hive,
+  Mabel rolls pastry, Glim blows glass, Peg stretches a drum skin, and so on. Burdock, Teasel, Glim, Daub and Peg are new.
 - Moss grinds dust at a mortar. Hob stitches beside the cart.
