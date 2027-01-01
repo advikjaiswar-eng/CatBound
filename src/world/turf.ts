@@ -59,6 +59,8 @@ export function turf(mask: THREE.Texture, span: number, look: Soil, wet: { value
         ${cover.body}
         float steep = smoothstep(0.80, 0.66, gn.y + (g2 - 0.5) * 0.16);
         if (steep > 0.0) { vec3 flatW = vec3(0.11, 0.03, 0.11); float lean = sin(vWPos.x * 0.11) * 1.7 + sin(vWPos.z * 0.09) * 1.9 + g2 * 2.6, slab = side(vWPos * flatW + 5.0, gn, 5.0, pdx * flatW, pdy * flatW), bed = smoothstep(0.18, 0.82, 0.5 + 0.30 * sin(vWPos.y * 0.83 + lean) + 0.20 * sin(vWPos.y * 2.17 + lean * 1.9 + slab * 5.0) + 0.16 * sin(vWPos.y * 5.3 + lean * 2.7) * slab) * (0.55 + 0.9 * slab);
+          // Ruled lines, from across the water. There it is gullies and big patches of shade instead.
+          float off = smoothstep(70.0, 190.0, distance(cameraPosition, vWPos)); if (off > 0.0) { vec3 gully = vec3(0.021, 0.006, 0.021), patchy = vec3(0.009, 0.013, 0.009); float cut = side(vWPos * gully, gn, 5.0, pdx * gully, pdy * gully), blot = side(vWPos * patchy + 3.0, gn, 5.0, pdx * patchy, pdy * patchy); bed = mix(bed, smoothstep(0.2, 0.85, cut * 0.75 + blot * 0.55 + 0.1 * (bed - 0.5)), off * 0.88); }
           gc = mix(gc, mix(uRockD, uRock, bed) * (0.72 + 0.62 * side(vWPos * 0.23 + 1.7, gn, 5.0, pdx * 0.23, pdy * 0.23)), steep); }
         gc = mix(gc, gc * 0.62, mk.b * 0.7); gc *= 1.0 - mk.g; gc *= 1.0 - 0.34 * smoothstep(0.5, 0.05, vWPos.y - uWet);
         diffuseColor.rgb = gc;`,

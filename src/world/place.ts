@@ -14,6 +14,7 @@ import { kitModel, type ModelName } from './kit';
 import { FAR } from '../story/crossing';
 import { Crag } from './crag';
 import { Mount } from './mount';
+import { Headland, WIDE } from './headland';
 import { gust, valueNoise as vn, type Terrain } from './terrain';
 
 /** What main.ts needs from any region's scenery. */
@@ -28,9 +29,9 @@ const C = (h: number) => new THREE.Color(h), tmp = new THREE.Color(), tmp2 = new
 const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
 
 /** Shared by both halves of the sea: the ground under it, which keeps falling past the edge of the map, and a long swell coming in (height, then slope). */
-const SEA = `uniform sampler2D uH; uniform float uTime, uOpen;
-        float ground(vec2 p){ vec2 q = clamp(p / 208.0 + 0.5, 0.002, 0.998) * 256.0 - 0.5, i = floor(q), f = fract(q);
-          return mix(mix(texelFetch(uH, ivec2(i), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,0), 0).r, f.x), mix(texelFetch(uH, ivec2(i) + ivec2(0,1), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,1), 0).r, f.x), f.y) - 0.25 * length(max(abs(p) - 102.0, 0.0)) - 4.0 * uOpen * length(max(vec2(abs(p.x), -p.y) - 102.0, 0.0)); }
+const SEA = `uniform sampler2D uH; uniform float uTime, uOpen; uniform vec2 uMap;
+        float ground(vec2 p){ vec2 q = clamp(p / uMap.x + 0.5, 0.002, 0.998) * uMap.y - 0.5, i = floor(q), f = fract(q);
+          return mix(mix(texelFetch(uH, ivec2(i), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,0), 0).r, f.x), mix(texelFetch(uH, ivec2(i) + ivec2(0,1), 0).r, texelFetch(uH, ivec2(i) + ivec2(1,1), 0).r, f.x), f.y) - 0.25 * length(max(abs(p) - uMap.x * 0.49, 0.0)); }
         vec3 wave(vec2 p, vec2 dir, float k, float w, float a){ float s = dot(p, dir) * k - uTime * w; return vec3(sin(s), cos(s) * k * dir) * a; }
         vec3 swell(vec2 p){ return wave(p, vec2(0.15, -0.99), 0.24, 0.9, 0.09) + wave(p, vec2(-0.5, -0.87), 0.43, 1.3, 0.045) + wave(p, vec2(0.62, -0.78), 0.33, 1.05, 0.04); }`;
 
@@ -92,7 +93,7 @@ export class PlaceView implements Scenery {
     this.makeGrass(t); this.makeDressing(t); this.makeLitter(t); this.makeRim(t); this.makeAir(t);
     if (this.def.look.range) { const [h, n, c] = this.def.look.range, u = this.sky.material.uniforms; (u.uRange!.value as THREE.Vector4).set(h, n, MAP!.sea ? 1 : 0, 0); u.uRangeC!.value.set(c); }
     if (MAP!.sea) { scene.add((this.sea = this.makeSea(t))); this.shore = this.sea.geometry; }
-    if (this.def.id === 'harbour') { this.mount = new Mount(this.sunDir, this.fog.color); scene.add(this.mount.root); }
+    if (this.def.id === 'harbour') { this.makeIsland(); this.mount = new Mount(this.sunDir, this.fog.color); scene.add(this.mount.root); }
     const l = assets.create('lantern'), ly = t.heightAt(LANTERN.x, LANTERN.z); l.position.set(LANTERN.x, ly, LANTERN.z); l.rotation.y = 0.7;
     l.traverse((o) => { if (o.name === 'stone') { (o as THREE.Mesh).material = craft({ surf: [LAYER.rock, 0.9, 0, 0.7], key: 'lantern-stone' }); o.castShadow = true; o.receiveShadow = true; } }); this.flameObj = node(l, 'flame'); scene.add(l); this.glow.position.set(LANTERN.x, ly + 4.3, LANTERN.z);
     const f = this.state(); this.w.dark = f ? 0 : 1; if (f) this.w[f] = 1;
@@ -150,7 +151,7 @@ export class PlaceView implements Scenery {
     for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) { const i = iz * n + ix; pos.set([ix * t.cell - t.half, t.heights[i]!, iz * t.cell - t.half], i * 3); if (ix < n - 1 && iz < n - 1) idx.push(i, i + n, i + 1, i + 1, i + n, i + n + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = turf(mask, SPAN, look, this.wet, this.sheen);
-    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; return mesh;
+    this.soil = m; const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; return mesh;
   }
 
   private makeGrass(t: Terrain) {
@@ -209,6 +210,17 @@ export class PlaceView implements Scenery {
     s.geometry = this.open; s.scale.x = s.scale.z = this.wall > 0 ? 3 : 1; s.position.x = Math.round(this.boat.x); s.position.z = Math.round(this.boat.z);
   }
 
+  /** The rest of the island behind the town, there from the start so that it does not arrive when the boat leaves. */
+  private makeIsland() {
+    const h = new Headland(this.sim.terrain), q = new THREE.Quaternion(), e = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0), at = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
+    this.floors = [this.sea!.material.uniforms.uH!.value as THREE.DataTexture, h.floor()]; this.scene.add(new THREE.Mesh(h.land(), this.soil!));
+    const firs = [...h.trees(480)], wood = new THREE.InstancedMesh(Headland.fir(), this.mat, firs.length); firs.forEach((t, i) => { q.setFromAxisAngle(up, t.yaw); wood.setMatrixAt(i, at(t.x, t.y - 0.4, t.z, t.s, t.s * 1.15, t.s)); wood.setColorAt(i, C(0xf6ece2).multiplyScalar(0.8 + 0.25 * ((t.s * 7) % 1))); }); wood.computeBoundingSphere(); this.scene.add(wood);
+    this.stamp('rockA', h.rocks().map((r) => { q.setFromEuler(e.set(0.1 * Math.sin(r.x), r.yaw, 0.1 * Math.cos(r.z))); return { m: at(r.x, -1.6, r.z, r.w, r.h, r.w * 0.8), c: stone(this.def.look.rock).multiplyScalar(0.85) }; }), false);
+  }
+  /** Out at sea the water has to know about all of it. Ashore it knows the beach, and that more finely. */
+  private chart(out: boolean) { if (!this.floors || out === this.wider) return; this.wider = out; const s = this.sea!.material.uniforms; s.uH!.value = this.floors[out ? 1 : 0]!; (s.uMap!.value as THREE.Vector2).set(out ? WIDE.span : 208, out ? WIDE.cells : 256); }
+  private floors: THREE.DataTexture[] | null = null; private soil: THREE.Material | null = null; private wider = false;
+
   /** Boulders at the foot of the hills, so the edge of the world is a place and not a slope. */
   private makeRim(t: Terrain) {
     const rng = new Rng(this.def.seed + 5), q = new THREE.Quaternion(), e = new THREE.Euler(), rocks: { m: THREE.Matrix4; c: THREE.Color }[] = [], trees: typeof rocks = [];
@@ -227,13 +239,13 @@ export class PlaceView implements Scenery {
     const map = new THREE.DataTexture(h, S, S, THREE.RedFormat, THREE.FloatType); map.magFilter = map.minFilter = THREE.NearestFilter; map.needsUpdate = true;
     const [shallow, deep] = this.def.look.water!, m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uH: { value: map }, uTime: shared.uTime, uShallow: { value: C(shallow) }, uDeep: { value: C(deep) }, uSky: { value: C(0) }, uLight: { value: C(0xffffff) }, uFog: { value: this.fog.color }, uFar: { value: 200 }, uSun: { value: this.sunDir }, uGlint: { value: 1 }, /** Seen from high up there is sea on every side. */ uOpen: { value: 0 } },
+      uniforms: { uH: { value: map }, /** How many metres of sea floor that is, and how many squares. */ uMap: { value: new THREE.Vector2(208, S) }, uHaze: { value: C(0) }, uTime: shared.uTime, uShallow: { value: C(shallow) }, uDeep: { value: C(deep) }, uSky: { value: C(0) }, uLight: { value: C(0xffffff) }, uFog: { value: this.fog.color }, uFar: { value: 200 }, uSun: { value: this.sunDir }, uGlint: { value: 1 }, /** Seen from high up there is sea on every side. */ uOpen: { value: 0 } },
       vertexShader: `varying vec3 vW; varying float vSwell; ${SEA}
         void main(){
           vec4 w = modelMatrix * vec4(position, 1.0); vSwell = swell(w.xz).x * smoothstep(0.3, 2.6, w.y - ground(w.xz)) * smoothstep(170.0, 60.0, distance(w.xz, cameraPosition.xz)); w.y += vSwell;
           vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
         }`,
-      fragmentShader: `varying vec3 vW; varying float vSwell; uniform float uFar, uGlint; uniform vec3 uShallow, uDeep, uSky, uLight, uFog, uSun; ${SEA}
+      fragmentShader: `varying vec3 vW; varying float vSwell; uniform float uFar, uGlint; uniform vec3 uShallow, uDeep, uSky, uLight, uFog, uSun, uHaze; ${SEA}
         float hs(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
         float chop(vec2 p){ return n(p * vec2(0.42, 0.8) + vec2(uTime * 0.22, uTime * 0.55)) * 0.62 + n(p * vec2(1.3, 1.9) + vec2(-uTime * 0.5, uTime * 0.8)) * 0.24; }
@@ -255,9 +267,10 @@ export class PlaceView implements Scenery {
           float foam = clamp(max(max(surf * 0.9, edge), caps * 0.75), 0.0, 1.0); c = mix(c, vec3(0.97, 0.98, 0.95), foam * 0.9);
           c *= uLight;
           // The sun, scattered over the ripples in a path towards you.
-          float glint = max(0.0, dot(reflect(-v, normalize(nn + vec3((lace - 0.5) * 0.12, 0.0, (ragged - 0.5) * 0.1))), uSun)); c += vec3(1.0, 0.92, 0.74) * (0.9 * smoothstep(0.975, 0.999, glint) + 0.1 * pow(glint, 24.0)) * step(0.25, d) * uGlint;
-          float a = max(smoothstep(0.0, 1.6, d) * 0.46 + 0.5, foam) * smoothstep(0.0, 0.04, d);
-          gl_FragColor = vec4(mix(c, uFog, 0.6 * smoothstep(60.0, uFar * 1.5, dist)), a);
+          float glint = max(0.0, dot(reflect(-v, normalize(nn + vec3((lace - 0.5) * 0.12, 0.0, (ragged - 0.5) * 0.1) * (1.0 - 0.8 * uOpen * smoothstep(60.0, 240.0, dist)))), uSun)); c += mix(vec3(1.0, 0.92, 0.74), vec3(1.0, 0.6, 0.27), uOpen) * (0.9 * smoothstep(0.975, 0.999, glint) * (1.0 - 0.7 * uOpen) + 0.1 * pow(glint, 24.0) + 0.55 * uOpen * pow(glint, 36.0)) * step(0.25, d) * uGlint;
+          float a = max(smoothstep(0.0, 1.6, d) * 0.46 + 0.5 + 0.04 * uOpen * smoothstep(1.6, 2.6, d), foam) * smoothstep(0.0, 0.04, d);
+          c = mix(c, uFog, 0.6 * smoothstep(60.0, uFar * 1.5, dist)); // From up high the sea goes on until it is the same colour as the sky, and there is no line.
+          c = mix(c, uHaze, uOpen * smoothstep(240.0, 860.0, dist)); gl_FragColor = vec4(c, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -290,7 +303,7 @@ export class PlaceView implements Scenery {
       const q = smooth(0, 1, this.trip), d = this.shade, S = SUNSET, D = SHADE, to = (c: THREE.Color, a: THREE.Color, b: THREE.Color) => { c.lerp(tmp.copy(a).lerp(b, d), q); };
       to(u.uTop!.value, S.top, D.top); to(u.uMid!.value, S.mid, D.mid); to(u.uLow!.value, S.low, D.low); to(this.fog.color, S.fog, D.fog); to(this.sun.color, S.sun, D.sun); to(this.hemi.color, S.sky, D.sky); to(this.hemi.groundColor, S.ground, D.ground);
       this.fog.near = lerp(this.fog.near, 40, q); this.fog.far = lerp(this.fog.far, S.far, q); this.sun.intensity = lerp(this.sun.intensity, lerp(S.sunI, D.sunI, d), q); this.hemi.intensity = lerp(this.hemi.intensity, lerp(S.hemi, D.hemi, d), q); this.sunDir.lerp(S.dir, q).normalize();
-      if (this.wall > 0) { const e = smooth(0, 1, this.wall), h = this.height; /* Low, and along the face, so that every edge of it throws a shadow. Lower the higher he is. */ this.sunDir.lerp(tmpV.set(-0.84, lerp(0.34, 0.15, h), -0.5), e).normalize(); this.sun.color.lerp(tmp.set(0xffa65e).lerp(tmp2.set(0xff7c3e), h), e); this.sun.intensity = lerp(this.sun.intensity, lerp(4.6, 4.2, h), e); this.hemi.color.lerp(tmp.set(0xb9a4d4), e); this.hemi.groundColor.lerp(tmp.set(0xb0705c), e); this.hemi.intensity = lerp(this.hemi.intensity, lerp(1.7, 1.45, h), e); this.fog.far = lerp(this.fog.far, 620, e); const u2 = this.sky.material.uniforms, g = 0.75 * e; (u2.uTop!.value as THREE.Color).lerp(tmp.set(0x4c4a92).lerp(tmp2.set(0x343068), h), g); (u2.uMid!.value as THREE.Color).lerp(tmp.set(0xe08a72).lerp(tmp2.set(0xc4607a), h), g); (u2.uLow!.value as THREE.Color).lerp(tmp.set(0xffb050).lerp(tmp2.set(0xff8a3c), h), g); this.fog.color.lerp(tmp.set(0xe09a78), g); }
+      if (this.wall > 0) { const e = smooth(0, 1, this.wall), h = this.height; /* Low, and along the face, so that every edge of it throws a shadow. Lower the higher he is. */ this.sunDir.lerp(tmpV.set(-0.84, lerp(0.34, 0.15, h), -0.5), e).normalize(); this.sun.color.lerp(tmp.set(0xffa65e).lerp(tmp2.set(0xff7c3e), h), e); this.sun.intensity = lerp(this.sun.intensity, lerp(4.6, 4.2, h), e); this.hemi.color.lerp(tmp.set(0xb9a4d4), e); this.hemi.groundColor.lerp(tmp.set(0xb0705c), e); this.hemi.intensity = lerp(this.hemi.intensity, lerp(1.7, 1.45, h), e); this.fog.far = lerp(this.fog.far, 980, e); this.fog.near = lerp(this.fog.near, 110, e); const u2 = this.sky.material.uniforms, g = 0.75 * e; (u2.uTop!.value as THREE.Color).lerp(tmp.set(0x4c4a92).lerp(tmp2.set(0x343068), h), g); (u2.uMid!.value as THREE.Color).lerp(tmp.set(0xe08a72).lerp(tmp2.set(0xc4607a), h), g); (u2.uLow!.value as THREE.Color).lerp(tmp.set(0xffb050).lerp(tmp2.set(0xff8a3c), h), g); this.fog.color.lerp(tmp.set(0xe09a78), g); }
     }
     const texel = 60 / this.sun.shadow.mapSize.x, sx = Math.round(hero.x / texel) * texel, sz = Math.round(hero.z / texel) * texel, sy = hero.y; this.sun.target.position.set(sx, sy, sz); this.sun.position.copy(this.sunDir).multiplyScalar(70).add(this.sun.target.position);
 
@@ -304,7 +317,7 @@ export class PlaceView implements Scenery {
     const wetAir = this.id === 'harbour' ? (w.dark + 0.45 * w.ember) * (1 - Math.min(1, this.trip * 2)) : this.boat ? 0 : 1; this.motes?.update(hero, this.sun.color, wetAir * this.airScale); if (this.birds) this.birds.visible = this.trip < 0.5;
     if (!this.sea) u.uCloud!.value.copy(this.cloud);
     if (this.sea) {
-      this.water(); this.sea.position.y = this.wet.value = this.sim.sea + 0.03 * Math.sin(time * 0.7); const s = this.sea.material.uniforms; s.uSky!.value.copy(u.uMid!.value).lerp(u.uTop!.value, 0.42 * this.trip); u.uEve!.value = smooth(0, 1, this.trip); u.uCloud!.value.copy(this.cloud).lerp(tmp.setRGB(lerp(1, 0.56, this.shade), lerp(0.8, 0.44, this.shade), lerp(0.76, 0.6, this.shade)), u.uEve!.value); s.uGlint!.value = 1 - 0.94 * this.shade * this.trip; s.uFar!.value = this.fog.far; s.uOpen!.value = this.wall; s.uLight!.value.copy(this.sun.color).lerp(tmp.set(0xffffff), 0.35).multiplyScalar((0.92 + 0.12 * w.blaze) * (1 - 0.3 * this.shade * this.trip));
+      this.water(); this.sea.position.y = this.wet.value = this.sim.sea + 0.03 * Math.sin(time * 0.7); const s = this.sea.material.uniforms; s.uSky!.value.copy(u.uMid!.value).lerp(u.uTop!.value, 0.42 * this.trip); u.uEve!.value = smooth(0, 1, this.trip); u.uCloud!.value.copy(this.cloud).lerp(tmp.setRGB(lerp(1, 0.56, this.shade), lerp(0.8, 0.44, this.shade), lerp(0.76, 0.6, this.shade)), u.uEve!.value); s.uGlint!.value = 1 - 0.94 * this.shade * this.trip; s.uFar!.value = this.fog.far; s.uOpen!.value = this.wall; (s.uHaze!.value as THREE.Color).copy(u.uLow!.value as THREE.Color); this.chart(!!this.boat); s.uLight!.value.copy(this.sun.color).lerp(tmp.set(0xffffff), 0.35).multiplyScalar((0.92 + 0.12 * w.blaze) * (1 - 0.3 * this.shade * this.trip));
     }
     if (this.crag && this.crag.root.visible !== this.wall > 0) { const on = (this.crag.root.visible = this.wall > 0), sc = this.sun.shadow.camera, r = on ? 17 : 30; this.mount!.near(on ? 1 : 0); Object.assign(sc, { left: -r, right: r, top: r, bottom: -r }); sc.updateProjectionMatrix(); }
     this.mount?.loom(this.wall > 0 ? 1 : this.boat ? lerp(0.52, 1, smooth(0, 1, clamp((this.boat.z - 40) / (FAR.z - 60), 0, 1))) : 0.52); this.mount?.light(this.sun.color, this.sun.intensity, this.hemi.color, this.hemi.groundColor, this.hemi.intensity, u.uLow!.value, this.sea?.position.y ?? 0);

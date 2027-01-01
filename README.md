@@ -154,7 +154,7 @@ The rules are in `src/story/climb.ts`, on a flat map. `src/world/crag.ts` turns 
 
 ## The five places
 
-Each chapter has its own ground, trees, air and sky. The looks are in `src/data/regions.ts`, the ground patterns in `src/world/turf.ts`, what drifts in the air in `src/world/ambient.ts`, and what stands about in the tables at the top of `src/world/place.ts`.
+Each chapter has its own ground, trees, air and sky. The looks are in `src/data/regions.ts`, the ground patterns in `src/world/turf.ts`, what drifts in the air in `src/world/ambient.ts`, and what stands about in the tables at the top of `src/world/place.ts`. The harbour is the one place that is looked back at from outside, from the boat and from the mountain, so the rest of its island (hills, firs, points and sea stacks) is in `src/world/headland.ts`.
 
 | Chapter | Place | Ground | In the air |
 | --- | --- | --- | --- |
