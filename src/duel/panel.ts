@@ -4,7 +4,6 @@ import type { SpellId } from '../data/spells';
 import { COMMAND_ICON, SPELL_ICON, WEAPON_ICON } from '../ui/icons';
 import { parried, type Duel, type DuelEvent } from './duel';
 import { nameOf, type Binds, type Device, type Job } from './hands';
-import { KEEPER } from './keeper';
 import { MANA, POWER_IDS, POWERS, TRICK_IDS, TRICKS, type Trick } from './powers';
 import { TALE } from './tale';
 import type { Light, Vigil } from './vigil';
@@ -56,8 +55,8 @@ export class Panel {
     } else if (e.type === 'fail') this.hint(WHY[e.why], 1.3); else if (e.type === 'swap') this.hint({ sword: 'Sword', claws: 'Claws', hammer: 'Hammer', staff: 'Staff' }[e.arm], 1.2); else if (e.type === 'late') this.judge(`Hit. Pressed ${f(e.by)} late`, 'hit', -e.by);
   }
   update(dt: number, wickHp: number, his: number, device: Device) {
-    const d = this.duel, w = d.wick, k = d.keeper; this.me.style.transform = `scaleX(${wickHp / WICK.hp})`; this.frayed.style.transform = `scaleX(${Math.min(1, (wickHp + w.frayed) / WICK.hp)})`; const h = his / KEEPER.hp; this.him.style.transform = `scaleX(${h})`; this.lag = h > this.lag ? h : Math.max(h, this.lag - dt * 0.35); this.ghost.style.transform = `scaleX(${this.lag})`;
-    this.burnt.style.left = `${Math.max(0, (his - k.scorch) / KEEPER.hp) * 100}%`; this.burnt.style.width = `${(Math.min(k.scorch, his) / KEEPER.hp) * 100}%`;
+    const d = this.duel, w = d.wick, k = d.keeper; this.me.style.transform = `scaleX(${wickHp / WICK.hp})`; this.frayed.style.transform = `scaleX(${Math.min(1, (wickHp + w.frayed) / WICK.hp)})`; const h = his / k.full; this.him.style.transform = `scaleX(${h})`; this.lag = h > this.lag ? h : Math.max(h, this.lag - dt * 0.35); this.ghost.style.transform = `scaleX(${this.lag})`;
+    this.burnt.style.left = `${Math.max(0, (his - k.scorch) / k.full) * 100}%`; this.burnt.style.width = `${(Math.min(k.scorch, his) / k.full) * 100}%`;
     if (this.lit !== w.sparks) { this.pips.forEach((p, i) => { p.className = w.sparks >= i + 1 ? 'on' : w.sparks > i ? 'half' : ''; }); this.lit = w.sparks; }
     this.win.style.left = `${((30 - WICK.parry.windows[w.tier]!) / 42) * 100}%`; if (this.shown > 0 && (this.shown -= dt) <= 0) this.say.parentElement!.classList.remove('on'); if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.note.classList.remove('on');
     this.manaBar.style.transform = `scaleX(${w.mana / MANA.max})`; if (this.cupsWas !== w.cups) { this.cupsWas = w.cups; this.cups.innerHTML = Array.from({ length: WICK.drink.cups }, (_, i) => `<i class="${i < w.cups ? '' : 'out'}">${CUP}</i>`).join(''); } if (this.held !== w.arm.id) { this.held = w.arm.id; this.arm.innerHTML = WEAPON_ICON[w.arm.id]; } if (this.on !== device && this.labels) this.label(device);
@@ -65,7 +64,7 @@ export class Panel {
       if (q.id !== this.chosen) continue; const hub = this.hub; if (this.hubWas !== q.id) { this.hubWas = q.id; for (const o of this.kit) o.o.toggleAttribute('data-on', o === q); hub.querySelector('span')!.innerHTML = q.o.querySelector('span')!.innerHTML; this.root.querySelector('.name')!.textContent = q.o.title; }
       hub.className = `hub ${now.split(' ')[0]}`; hub.querySelector('em')!.textContent = q.left.textContent; hub.querySelector('i')!.style.transform = q.bar.style.transform; }
     this.root.classList.toggle('show', !!d.entrance && !d.entrance.coat || !!d.ending?.film || !!d.vigil?.film); const T = d.tale, Z = d.ending, E = d.vigil, dark = d.entrance ? d.entrance.dark ?? 0 : T ? T.dark(d) * 0.9 : Z ? Z.dark : E ? E.dark : d.summit && d.result === 'dead' ? 0.9 * Math.min(1, Math.max(0, (d.ended - 24) / 56)) : 0; this.plea(Z ? Z.asks(d) : E ? E.asks(d) : null, device); this.vigil(E, Z?.speech ?? E?.fallen?.speech ?? null, device); this.tell(device); this.dim.style.opacity = dark.toFixed(3); this.dim.style.visibility = dark > 0.004 ? 'inherit' : 'hidden'; if (this.saidT > 0 && (this.saidT -= dt) <= 0) this.root.querySelector('.said')!.classList.remove('on');
-    if (this.alone !== !!T?.alone) { this.alone = !!T?.alone; this.root.classList.toggle('alone', this.alone); } const story = !!T && !['falter', 'wake', 'fight'].includes(T.phase); this.root.classList.toggle('film', story || !!d.entrance || !!Z || !!E); this.root.classList.toggle('after', !!Z?.done); this.root.classList.toggle('bare', !!d.entrance || !!Z || !!E || !!T && ['rush', 'pin', 'lit'].includes(T.phase));
+    if (this.alone !== !!T?.alone) { this.alone = !!T?.alone; this.root.classList.toggle('alone', this.alone); this.root.classList.toggle('mild', k.mild); } const story = !!T && !['falter', 'wake', 'fight'].includes(T.phase); this.root.classList.toggle('film', story || !!d.entrance || !!Z || !!E); this.root.classList.toggle('after', !!Z?.done); this.root.classList.toggle('bare', !!d.entrance || !!Z || !!E || !!T && ['rush', 'pin', 'lit'].includes(T.phase));
     // Two things to do, each asked for once she has made room for it, and asked again if nothing happens.
     if (T && (T.phase === 'blind' && T.f > TALE.rise || T.phase === 'after' && T.f > TALE.ready) && this.noteT <= 0 && d.t > this.asked) { const hit = device === 'touch' ? 'Attack' : nameOf(this.labels?.attack[device === 'pad' ? 2 : 0] ?? 'Mouse0'); this.hint(T.phase === 'blind' ? `He can't see you. ${hit}` : T.nearLamp(d) ? `Light the lantern. ${hit}` : 'Go to the lantern', 1.2); this.asked = d.t + 20; }
     const wait = d.result === 'won' ? Z ? Z.done && Z.f > 40 ? 0 : 1e9 : E ? 1e9 : T ? T.done ? 0 : 1e9 : 100 : 45;

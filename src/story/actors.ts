@@ -312,7 +312,7 @@ export class Actors {
   }
 
   private moth(dt: number, time: number, hero: THREE.Vector3, wind: number, fresh: boolean) {
-    const st = this.story, s = this.sim, thief = st.thief, on = !this.aboard && (st.has('joined') || !!thief), m = this.flicker, t = s.terrain, p = s.player; m.root.visible = this.fBlob.visible = on; if (!on) { this.shown = false; return; }
+    const st = this.story, s = this.sim, thief = st.thief, on = !this.aboard && (st.friend || !!thief), m = this.flicker, t = s.terrain, p = s.player; m.root.visible = this.fBlob.visible = on; if (!on) { this.shown = false; return; }
     const talk = st.talk, mine = talk?.who === 'flicker', yaw = p.yaw; let face = yaw, quick = 5;
     if (thief) { const roof = thief.stop === 0 && !thief.moving; this.to.set(thief.x, t.heightAt(thief.x, thief.z) + (roof ? 2.3 : thief.moving ? 1.5 : 0.35), thief.z); if (thief.stop === 0) this.to.y = t.heightAt(thief.x, thief.z) + 1.9; face = Math.atan2(hero.x - thief.x, hero.z - thief.z); quick = 14; m.effort = thief.moving ? 0.5 : 0; m.flying += ((thief.stop === RAFTER_END && !thief.moving ? 0 : 1) - m.flying) * damp(8, dt); }
     else if (st.mission instanceof Race && st.mission.d.rival === 'flicker') { const q = st.mission.run; this.to.set(q.x, t.heightAt(q.x, q.z) + 1.1, q.z); face = q.yaw; quick = 14; m.effort = 0.6; m.flying += (1 - m.flying) * damp(8, dt); }

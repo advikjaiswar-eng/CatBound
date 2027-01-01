@@ -1,5 +1,5 @@
 import type { RegionId } from '../data/world';
-import { has } from './script';
+import { beside, has } from './script';
 import type { Beat, Who } from './script';
 import type { StoryState } from './state';
 
@@ -10,7 +10,7 @@ export const RESTS: Record<RegionId, Rest> = {
   lowtide: { x: -16, z: -4, yaw: 0, name: 'The Dry Bit' }, harbour: { x: -4, z: 22, yaw: 0.9, name: 'The Far End' },
 };
 interface Thought { id: string; who: Who; text: string; then?: string; when?: (s: StoryState) => boolean }
-const with_ = (s: StoryState) => has(s, 'joined'), alone = (s: StoryState) => !with_(s), lit = (r: RegionId, f?: 'blaze' | 'ember') => (s: StoryState) => with_(s) && !!s.lanterns[r] && (!f || s.lanterns[r]!.now === f);
+const with_ = (s: StoryState) => beside(s), alone = (s: StoryState) => !with_(s), lit = (r: RegionId, f?: 'blaze' | 'ember') => (s: StoryState) => with_(s) && !!s.lanterns[r] && (!f || s.lanterns[r]!.now === f);
 /** Said once each, in this order, as soon as they are true. After that it is only the view. */
 const THOUGHTS: Record<RegionId, readonly Thought[]> = {
   meadow: [

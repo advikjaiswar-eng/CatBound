@@ -1,5 +1,4 @@
 import type { Duel } from './duel';
-import { KEEPER } from './keeper';
 import cry from './music/cry.mp3?url';
 import drive from './music/drive.mp3?url';
 import fury from './music/fury.mp3?url';
@@ -13,7 +12,7 @@ const LAYERS: Layer[] = ['drive', 'heat', 'cry', 'fury'], LOUD: Record<Layer, nu
 /** Are they fighting right now? Not while he makes his entrance, not while somebody is being saved, and not once it is over. */
 export const fighting = (d: Duel) => !d.result && !d.entrance && !d.ending && (!d.tale || d.tale.phase === 'fight' || d.tale.phase === 'rush');
 /** How much of each layer: drums and brass from the first bar, the tune once he is hurt, everything when he is near the end or Wick is. */
-export function mix(d: Duel): Record<Layer, number> { const h = d.keeper.hp / KEEPER.hp, last = h < 0.35 || d.wick.hp < 30; return { drive: 1, heat: 1, cry: h < 0.8 || last ? 1 : 0, fury: last ? 1 : 0 }; }
+export function mix(d: Duel): Record<Layer, number> { const h = d.keeper.hp / d.keeper.full, last = h < 0.35 || d.wick.hp < 30; return { drive: 1, heat: 1, cry: h < 0.8 || last ? 1 : 0, fury: last ? 1 : 0 }; }
 
 /** The music of the fight, written in tools/sound/battle.py. It looks at how the fight stands, so it can never be left behind by it. */
 export class Battle extends Tapes<Layer> {

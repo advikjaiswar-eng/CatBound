@@ -32,7 +32,7 @@ export const NAMES: Record<Who, string> = {
   'g-cat': 'A cat, long ago', 'g-cat2': 'Another cat', 'g-kit': 'A kitten', 'g-herald': 'A herald', 'g-moth': 'An old moth', 'g-mothkit': 'Somebody small', 'g-queen': '', tam: 'Tam',
 };
 
-interface Base { id: string; goal: string; }
+interface Base { id: string; goal: string; /** Flicker is keeping out of sight until this is over. */ apart?: boolean }
 export type Step = Base & (
   | { do: 'film' }
   | { do: 'scene'; scene: Scene; /** Who Wick walks up to first. */ with?: NpcId }
@@ -46,11 +46,13 @@ export type Step = Base & (
   | { do: 'hold'; x: number; z: number; r: number; secs: number; waves: readonly { at: number; foes: readonly Spawn[] }[] }
   | { do: 'cross'; x: number; z: number }
   | { do: 'climb' }
-  | { do: 'kindle' } | { do: 'choose' } | { do: 'free' });
+  | { do: 'kindle'; /** Somebody is standing in front of it. */ guarded?: Scene } | { do: 'choose' } | { do: 'free' });
 
 const say = (...b: Beat[]): Scene => () => b;
 const f = (type: Spawn['type'], x: number, z: number): Spawn => ({ type, x, z });
 export const has = (s: StoryState, k: string) => s.flags[k] === true;
+/** Flicker is his friend, and she is here. Some of Act 1 she spends in somebody's roof, because of what villagers think of moths. */
+export const beside = (s: StoryState) => has(s, 'joined') && !STEPS[s.region][Math.min(s.step[s.region], STEPS[s.region].length - 1)]!.apart;
 const when = (on: boolean, ...b: Beat[]): Beat[] => (on ? b : []);
 
 // ---------------------------------------------------------------- chapter 1
@@ -81,14 +83,18 @@ const MEADOW: Step[] = [
     ['tansy', 'She won\'t catch while the dark is camped round her. Three nests of it, close by. That sword isn\'t for show, is it?', { shot: 'over', do: 'point', hero: 'look' }],
     ['tansy', 'Off you go, then, Wick. I\'ll put a saucer out.', { shot: 'two', do: 'wave', hero: 'nod' }]) },
   { id: 'camps', goal: 'Clear the nests around the lantern', do: 'camps', camps: ['lint', 'warren', 'kettle'] },
-  { id: 'kindle', goal: 'Return to the First Lantern and relight it', do: 'kindle' },
+  { id: 'kindle', goal: 'Return to the First Lantern and relight it', do: 'kindle', guarded: say(
+    { show: { shot: 'low', hero: 'reach', secs: 1.9, sfx: 'strap' } },
+    { show: { shot: 'back', hero: 'startle', secs: 1.5, sfx: 'steel' } },
+    { show: { shot: 'hero', hero: 'look', secs: 1.3, sfx: 'cloth' } }) },
   { id: 'choose', goal: 'Set the lantern\'s shutters', do: 'choose' },
-  { id: 'snow', goal: 'Join the celebration. Talk to Old Tansy', do: 'talk', npcs: ['tansy'], scenes: { tansy: (s) => [
+  { id: 'snow', apart: true, goal: 'Join the celebration. Talk to Old Tansy', do: 'talk', npcs: ['tansy'], scenes: { tansy: (s) => [
     { show: { shot: 'wide', do: 'dance', hero: 'up', also: { tansy: 'dance', pip: 'dance' }, put: { pip: [-1.5, 0.6] }, secs: 2.4 } },
     ['tansy', 'Look at it! Oh, look at it. I couldn\'t have told you what colour the grass was.', { shot: 'two', do: 'cheer', hero: 'up', also: { pip: 'cheer' } }],
     { show: { shot: 'hero', hero: 'catch', secs: 2.2, sfx: 'lint' } },
     ['tansy', 'Warm snow! That\'s luck, that is. It always fell when the lanterns were lit.', { shot: 'close', do: 'catch' }],
     ['pip', 'I got one! I got one on my TONGUE!', { shot: 'close', do: 'hop' }],
+    ...when(has(s, 'saved'), ['pip', 'Did you see him? Was he TALL? Did he KNOCK?', { shot: 'over', on: 'pip', do: 'lean', hero: 'nod' }], ['tansy', 'Pip. Eat your snow.', { shot: 'close', do: 'stern' }]),
     ['tansy', 'The Queen gave us the lanterns, see. And the sky was so pleased that it cried. That\'s how my mother told it.', { shot: 'over', do: 'up' }],
     { ask: [
       { label: 'Catch one on your tongue', flag: 'ate-snow', do: 'catch', then: [{ show: { shot: 'hero', hero: 'catch', secs: 1.8 } }, { show: { shot: 'hero', hero: 'shake', secs: 1.1 } }, ['tansy', 'Tastes of somebody\'s wardrobe, doesn\'t it? I\'d never noticed that. There! Now you\'ll have a good year.', { shot: 'close', do: 'laugh' }]] },
@@ -96,7 +102,7 @@ const MEADOW: Step[] = [
     ...(s.lanterns.meadow?.now === 'ember' ? [['tansy', 'You\'ve set her low. My eyes thank you. Him with the hammer will have something to say.', { shot: 'over', do: 'lean' }]] as Beat[] : [['tansy', 'And so bright! You can see clear to the cliff. Not one shadow left to trip on.', { shot: 'over', do: 'point' }]] as Beat[]),
     ['tansy', 'There he is. He walked in an hour ago, and he hasn\'t sat down.', { shot: 'low', on: 'marrow', do: 'look', hero: 'look' }],
   ] } },
-  { id: 'marrow', goal: 'Talk to the big cat with the hammer', do: 'talk', npcs: ['marrow'], scenes: { marrow: (s) => [
+  { id: 'marrow', apart: true, goal: 'Talk to the big cat with the hammer', do: 'talk', npcs: ['marrow'], scenes: { marrow: (s) => [
     { show: { shot: 'low', do: 'stern', also: { marrow: 'stern' }, hero: 'up', secs: 1.8, sfx: 'strap' } },
     ['marrow', 'You\'re the one that lit it.', { shot: 'over', do: 'stern', hero: 'nod' }],
     ['marrow', 'Smaller than I\'d heard.', { shot: 'hero', hero: 'proud' }],
@@ -115,13 +121,14 @@ const MEADOW: Step[] = [
 // ---------------------------------------------------------------- chapter 2
 
 const AMBERWOOD: Step[] = [
-  { id: 'arrive', goal: '', do: 'scene', scene: say(
+  { id: 'arrive', goal: '', do: 'scene', scene: (s) => [
+    ...when(has(s, 'joined'), ['flicker', 'A village. I\'ll wait in a roof. Any roof.', { shot: 'moth', do: 'look', hero: 'tilt' }], ['flicker', 'If anybody mentions jam, we\'ve never met.', { shot: 'two', do: 'away', hero: 'tilt' }], { act: 'hide' }),
     ['pip', 'WHO GOES THERE!', { cam: [2.6, 0.75, -50.5, 0, 0.72, -58.3, 0, 0, -0.1, 34], do: 'sign', put: { pip: [0, 4.4] }, hero: 'startle' }],
     ['pip', 'Are you a moth? You have to say if you are. It\'s the rule.', { shot: 'close', do: 'point' }],
     { show: { shot: 'hero', hero: 'shake', secs: 1.2 } },
     ['pip', 'It\'s a NO! OPEN THE GATE!', { shot: 'close', do: 'cheer' }],
-    ['pip', 'We haven\'t got a gate. Come on!', { shot: 'two', do: 'wave', hero: 'nod' }]) },
-  { id: 'jam', goal: 'Ask Mrs Quince about the jam', do: 'talk', npcs: ['quince'], scenes: { quince: say(
+    ['pip', 'We haven\'t got a gate. Come on!', { shot: 'two', do: 'wave', hero: 'nod' }]] },
+  { id: 'jam', apart: true, goal: 'Ask Mrs Quince about the jam', do: 'talk', npcs: ['quince'], scenes: { quince: say(
     ['quince', 'Eleven jars. Eleven! The good plum, too.', { shot: 'two', do: 'angry', hero: 'startle' }],
     ['quince', 'It left the marmalade. So we know it\'s got taste.', { shot: 'close', do: 'shrug' }],
     ['quince', 'Marrow says it\'s a moth. I say a moth would take the wool.', { shot: 'over', do: 'think' }],
@@ -129,23 +136,23 @@ const AMBERWOOD: Step[] = [
     ['quince', 'Was that my jam? On your paw? ...No. Soot. Come here, let me look at you. Has nobody fed you?', { shot: 'close', do: 'lean' }],
     ['quince', 'I\'ve four jars left and three doors promised. Everyone\'s bolted in by dark, so it has to be now.', { shot: 'over', do: 'offer' }],
     ['quince', 'On your head. Straight back. Don\'t run, don\'t jump, and for pity\'s sake don\'t roll.', { shot: 'two', do: 'stern', hero: 'proud' }]) } },
-  { id: 'jars', goal: 'Take the jam round without dropping it', do: 'task', task: { do: 'carry', from: { x: 6.4, z: -36.4 }, jars: 4, stops: [{ x: -9.6, z: -29.6, bark: 'jar-marrow' }, { x: 9.8, z: -23, bark: 'jar-barn' }, { x: 1.4, z: -27.4, bark: 'jar-pip' }] } },
-  { id: 'gone', goal: '', do: 'scene', with: 'pip', scene: say(
+  { id: 'jars', apart: true, goal: 'Take the jam round without dropping it', do: 'task', task: { do: 'carry', from: { x: 6.4, z: -36.4 }, jars: 4, stops: [{ x: -9.6, z: -29.6, bark: 'jar-marrow' }, { x: 9.8, z: -23, bark: 'jar-barn' }, { x: 1.4, z: -27.4, bark: 'jar-pip' }] } },
+  { id: 'gone', apart: true, goal: '', do: 'scene', with: 'pip', scene: say(
     ['pip', 'Thank you! I\'m going to have it on toast, and then on NOT toast, and then...', { shot: 'two', do: 'hop', hero: 'proud' }],
     ['pip', 'Where\'s it gone?', { shot: 'close', do: 'startle', sfx: 'rustle' }],
     { show: { shot: 'hero', hero: 'startle', secs: 1.2 } },
     ['pip', 'I only put it down for ONE second!', { shot: 'two', do: 'cover', hero: 'look' }],
     ['pip', 'There! There\'s sticky! It goes round the back of the stall!', { shot: 'over', do: 'point' }]) },
-  { id: 'trail', goal: 'Follow the jam', do: 'take', spots: ['jam1', 'jam2', 'jam3'], scenes: {
+  { id: 'trail', apart: true, goal: 'Follow the jam', do: 'take', spots: ['jam1', 'jam2', 'jam3'], scenes: {
     jam1: say({ show: { shot: 'thing', hero: 'down', secs: 1.7 } }, ['*', 'A handprint, in plum. Four fingers, and the edge of a wing.', { shot: 'hero', hero: 'tilt' }]),
     jam2: say({ show: { shot: 'thing', hero: 'kneel', secs: 1.7 } }, ['*', 'Someone sat here to eat. Afterwards they folded the wax paper into a tiny boat.', { shot: 'hero', hero: 'down' }]),
     jam3: say({ show: { shot: 'low', hero: 'up', secs: 1.8, sfx: 'rustle' } }, ['flicker', 'Oh, no.', { shot: 'hero', hero: 'startle' }], { show: { shot: 'back', hero: 'up', secs: 1.3 } }) } },
-  { id: 'chase', goal: 'Catch the thief', do: 'chase', scene: say(
+  { id: 'chase', apart: true, goal: 'Catch the thief', do: 'chase', scene: say(
     { show: { shot: 'two', hero: 'point', secs: 1.3, sfx: 'land' } },
-    ['flicker', 'All right! All right. Paws where I can see them. It was me. It was delicious.', { shot: 'close', do: 'startle' }],
+    ['flicker', 'All right! All right. It was me. It was delicious.', { shot: 'close', do: 'startle' }],
     { show: { shot: 'hero', hero: 'tilt', secs: 1.4 } },
-    ['flicker', 'What? Never seen a moth with a chin before?', { shot: 'close', do: 'proud' }],
-    ['flicker', 'Is this the part where you squash me? Only I\'d want to finish the jar.', { shot: 'over', do: 'offer' }],
+    ['flicker', 'Don\'t give me that face. I saved your life!', { shot: 'close', do: 'proud' }],
+    ['flicker', 'That\'s worth eleven jars. I worked it out.', { shot: 'over', do: 'offer' }],
     ['marrow', 'Hold it there, Wick.', { shot: 'low', on: 'marrow', do: 'stern', put: { marrow: [1.5, 2.6] }, also: { flicker: 'startle' }, hero: 'look', sfx: 'steel' }],
     ['marrow', 'Don\'t let it past you.', { shot: 'close', on: 'marrow', do: 'angry', also: { flicker: 'cover' } }],
     ['flicker', 'Please.', { shot: 'close', do: 'cover' }],
@@ -156,17 +163,14 @@ const AMBERWOOD: Step[] = [
         { show: { shot: 'close', on: 'marrow', also: { marrow: 'away' }, secs: 2.2 } },
         ['marrow', 'One night it\'ll cost you something. Then you\'ll know.', { shot: 'over', on: 'marrow', do: 'sad' }],
         { show: { shot: 'wide', put: { marrow: [4.5, 6] }, secs: 1.8, sfx: 'strap' } },
-        ['flicker', 'You didn\'t have to do that.', { shot: 'close', do: 'look' }], ['flicker', 'Why did you do that?', { shot: 'hero', hero: 'shrug' }]] },
+        ['flicker', 'You didn\'t have to do that.', { shot: 'close', do: 'look' }], { show: { shot: 'hero', hero: 'shrug', secs: 1.3 } }, ['flicker', 'So now we\'re even. Nearly. It was a lot of jam.', { shot: 'close', do: 'shrug' }]] },
       { label: 'Step aside', note: 'Flicker will remember', flag: 'aside', do: 'away', then: [
         { show: { shot: 'low', on: 'marrow', put: { marrow: [0.9, 1.1] }, also: { marrow: 'hammer', flicker: 'cover' }, hero: 'away', secs: 1.5, sfx: 'steel' } },
         { show: { shot: 'close', on: 'flicker', also: { flicker: 'cover' }, secs: 1.6 } },
         ['marrow', 'It\'s got jam on its chin.', { shot: 'close', on: 'marrow', do: 'down' }],
         ['marrow', 'It\'s only a little one. Take it out of my village, Wick. Before I\'ve had time to think.', { shot: 'over', on: 'marrow', do: 'away' }],
         { show: { shot: 'wide', put: { marrow: [4.5, 6] }, secs: 1.6, sfx: 'strap' } },
-        ['flicker', 'Thanks for nothing, whiskers. I\'m coming with you anyway. He knows where the barn is.', { shot: 'close', do: 'angry' }]] }] },
-    ['flicker', 'I\'m Flicker. I don\'t do candles, I don\'t do lamps, and I don\'t do mornings.', { shot: 'close', do: 'bow' }],
-    ['flicker', 'But I know a trick. And you look like someone who gets hit a lot.', { shot: 'two', do: 'hop', hero: 'shrug' }],
-    { act: 'join' },
+        ['flicker', 'I didn\'t step aside. In the meadow. I\'m only saying.', { shot: 'close', do: 'angry' }], { show: { shot: 'hero', hero: 'down', secs: 1.6 } }, ['flicker', 'Come on, whiskers. Before he changes his mind.', { shot: 'close', do: 'away' }]] }] },
     ['flicker', 'What\'s this? Oh, the boat. I just make them. Don\'t touch it.', { shot: 'close', do: 'look', hero: 'tilt' }]) },
   { id: 'camps', goal: 'Clear the Windfall Orchard', do: 'camps', camps: ['orchard'] },
   { id: 'kindle', goal: 'Light the Second Lantern', do: 'kindle' },
@@ -514,15 +518,28 @@ export const NOW: Record<string, string> = { 'harbour:camps': 'kindle', 'harbour
 // ---------------------------------------------------------------- the choice
 
 export const LANTERN_NAMES: Record<RegionId, string> = { meadow: 'First Lantern', amberwood: 'Second Lantern', hollows: 'Third Lantern', lowtide: 'Fourth Lantern', harbour: 'Fifth Lantern' };
+/** Said as soon as the lantern is burning and there is nobody left to be afraid of. She has already told him he is in one piece. */
+export const FRIENDS: Scene = () => [
+  { show: { shot: 'moth', hero: 'up', secs: 1.8, sfx: 'rustle' } },
+  ['flicker', 'I don\'t rescue people. That was a one-off.', { shot: 'moth', do: 'proud', hero: 'tilt' }],
+  ['flicker', 'You were nearly a rug.', { shot: 'two', do: 'startle', hero: 'startle' }],
+  { ask: [
+    { label: 'Offer your paw', do: 'offer', then: [['flicker', 'Oh. Nobody does that. Right. Shake.', { shot: 'two', do: 'offer', hero: 'offer' }]] },
+    { label: 'Bow', do: 'bow', then: [['flicker', 'Get up. People will think I\'m somebody.', { shot: 'moth', do: 'cover', hero: 'bow' }]] },
+    { label: 'Fall over', do: 'sprawl', then: [['flicker', 'AGAIN? I only just got you up!', { shot: 'two', do: 'angry', hero: 'sprawl', sfx: 'land' }]] }] },
+  ['flicker', 'I\'m Flicker. I don\'t do candles, lamps or mornings.', { shot: 'moth', do: 'proud', hero: 'nod' }],
+  ['flicker', 'I do dust, though. And you get hit a lot.', { shot: 'two', do: 'shrug', hero: 'shrug' }],
+  ['flicker', 'So that\'s us, then. Best friends. I\'ve decided.', { shot: 'two', do: 'hop', hero: 'hop', secs: 3.4 }],
+  { act: 'join' }];
 export const CHOOSE: Scene = (s) => [
   { show: { shot: 'low', hero: 'up', secs: s.lanterns[s.region] ? 1.4 : 2.6, sfx: 'ember' } },
   { show: { shot: 'back', hero: 'reach', secs: 1.4, sfx: 'strap' } },
   { ask: [
     { label: 'Blaze: open the shutters wide', note: 'Your blade grows hotter. Cleared camps stay clear. Marrow\'s prices drop.', act: 'blaze', do: 'reach' },
-    { label: 'Ember: leave them half closed', note: `${s.flags.joined ? 'Flicker is quicker. ' : 'Small things in the grass approve. '}Dartmoths stay calm and hidden doors open. The road is rougher after dark.`, act: 'ember', do: 'offer' }] }];
+    { label: 'Ember: leave them half closed', note: `${beside(s) ? 'Flicker is quicker. ' : 'Small things in the grass approve. '}Dartmoths stay calm and hidden doors open. The road is rougher after dark.`, act: 'ember', do: 'offer' }] }];
 export const CHOSEN: Record<'blaze' | 'ember', Scene> = {
-  blaze: (s) => [{ show: { shot: 'low', hero: 'reach', secs: 1.8, sfx: 'strap' } }, { show: { shot: 'high', hero: 'proud', secs: 3 } }, ...when(!!s.flags.joined, ['flicker', 'Ow. No, carry on. I\'ll just be behind you. In your shadow. For ever.', { shot: 'moth', do: 'cover' }])],
-  ember: (s) => [{ show: { shot: 'low', hero: 'reach', secs: 1.8, sfx: 'strap' } }, { show: { shot: 'high', hero: 'sit', secs: 3 } }, ...when(!!s.flags.joined, ['flicker', 'Oh. That\'s... huh. I can nearly look at that.', { shot: 'moth', do: 'up' }])],
+  blaze: (s) => [{ show: { shot: 'low', hero: 'reach', secs: 1.8, sfx: 'strap' } }, { show: { shot: 'high', hero: 'proud', secs: 3 } }, ...when(beside(s), ['flicker', 'Ow. No, carry on. I\'ll just be behind you. In your shadow. For ever.', { shot: 'moth', do: 'cover' }])],
+  ember: (s) => [{ show: { shot: 'low', hero: 'reach', secs: 1.8, sfx: 'strap' } }, { show: { shot: 'high', hero: 'sit', secs: 3 } }, ...when(beside(s), ['flicker', 'Oh. That\'s... huh. I can nearly look at that.', { shot: 'moth', do: 'up' }])],
 };
 
 // ---------------------------------------------------------------- one job per lantern, and it depends on the light
@@ -586,6 +603,8 @@ export const AFTER: Partial<Record<NpcId, string>> = {
 export const BARKS: Record<string, [Who, string]> = {
   shield: ['*', 'The lid stops light swings. Hold {attack} until the blade glints, then let go.'],
   lid: ['*', 'Lid off. Now it is just a kettle.'],
+  hides: ['flicker', 'People. They don\'t like moths. I was never here.'],
+  back: ['flicker', 'Has he gone? He looks like a wardrobe with opinions.'],
   'first-moth': ['flicker', 'You didn\'t... No. It was going for you. I saw.'],
   'more-moths': ['flicker', 'That\'s another one. I\'m not counting. I\'m just saying.'],
   tide: ['flicker', 'Water! It\'s coming back! Why is it coming back?'],

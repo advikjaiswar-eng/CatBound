@@ -17,7 +17,7 @@ import { keepsakes, QUEST, type Look, type Quest } from './quests';
 import { gateTowards, Ride, stopOf } from './ride';
 import { clock, Side } from './side';
 import { begin, type Mission } from './missions';
-import { AFTER, BARKS, CHOOSE, CHOSEN, IDLE, JOBS, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
+import { AFTER, BARKS, beside, CHOOSE, CHOSEN, FRIENDS, IDLE, JOBS, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
 import { barredBy, hasteOf, perksOf, powerOf, priceOf, type Flame, type StoryState, type UpgradeId } from './state';
 
 export interface Talk { who: Who; text: string; options: Option[] | null; cursor: number; age: number; cue: Cue; /** How long it holds before the scene moves on by itself. */ secs: number; /** Which moment of the scene this is. */ n: number }
@@ -35,6 +35,8 @@ export interface Hooks {
   bark?: (who: Who, text: string) => void;
   /** Wick has reached the top. Whoever is listening calls `fought` when it is over. */
   summit?: () => void;
+  /** Somebody is standing in front of the First Lantern. Whoever is listening calls `met` when it is over. */
+  meet?: () => void;
   /** Somebody is showing what they can do for you, or the map is wanted. */
   bench?: (at: Bench) => void;
   /** Something worth a banner. */
@@ -62,7 +64,7 @@ export class Story {
   /** Out on the water. The player has the oars and nothing else is running. */
   cross: Crossing | null = null;
   /** On the mountain, and at the top of it. */
-  climb: Climb | null = null; summit = false;
+  climb: Climb | null = null; summit = false; /** The fight in front of the First Lantern is on. */ duel = false; /** Flicker has just made herself scarce. */ private hid = false;
   /** The main road's own work. */ private chore: Mission | null = null;
   /** Whatever is being done with the paws, for the story or for somebody else. */
   get mission(): Mission | ErrandWork | null { return this.chore ?? this.side.work; }
@@ -83,6 +85,8 @@ export class Story {
   private wait = 0; private said = new Map<string, number>(); private entered = -1; private tideWas = false;
 
   constructor(readonly s: StoryState, private readonly sim: Sim, private readonly hooks: Hooks) {
+    // Whoever lit the first lantern before he stood in front of it was saved off the page.
+    if (Story.litIn(s, 'meadow')) s.flags.joined = true;
     this.side = new Side({ s, sim, bark: (w, x) => this.hooks.bark?.(w, x), earn: (n) => this.earn(n), save: () => this.hooks.save(), title: (a, b) => this.hooks.title?.(a, b), npcs: () => this.npcs });
     this.cart = stopOf(sim, s.region); this.settle(); this.apply(); sim.steer = (i) => this.steer(i); if (s.going === s.region) s.going = null;
   }
@@ -103,7 +107,8 @@ export class Story {
   get npcs(): readonly NpcSpot[] { const q = this.step, off = this.side.job?.part.away; return [...this.place.npcs, ...this.people].filter((n) => (!n.when || n.when(this.s)) && !(this.ride && n.id === 'hob') && !(q.do === 'task' && q.away?.includes(n.id)) && !off?.includes(n.id)); }
   /** Anything is on that the player only watches or answers. */
   /** Where the cat is, for the map. */ get hero() { const p = this.sim.player; return { x: p.pos.x, z: p.pos.z, yaw: p.yaw }; }
-  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || !!this.ride || this.summit; }
+  get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || !!this.ride || this.summit || this.duel; }
+  /** Flicker is here. */ get friend() { return beside(this.s) && !this.hid; }
   get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : null; }
 
   /** Is the first lantern in this region past being lit? */
@@ -259,7 +264,8 @@ export class Story {
   private act(a: string) {
     const [k, v] = a.split(':') as [string, string | undefined];
     if (k === 'blaze' || k === 'ember') { this.setFlame(k); this.queue.unshift(...CHOSEN[k](this.s)); }
-    else if (k === 'join') { this.s.flags.joined = true; this.hooks.title?.('Flicker joins you', 'Dazzle: dust in the eyes. Stops every attack near your target.'); }
+    else if (k === 'join') { this.s.flags.joined = this.s.flags.friends = true; this.hooks.title?.('Flicker joins you', 'Dazzle: dust in the eyes. Stops every attack near your target.'); }
+    else if (k === 'hide') this.hid = true;
     else if (k === 'veil') { this.s.flags.veil = true; this.hooks.title?.('Flicker learned Dust Veil', 'Your next dodge leaves a cat made of dust. Enemies attack that.'); }
     else if (k === 'lift') { this.s.flags.lift = true; this.hooks.title?.('Flicker learned Lift', 'Throws light enemies in the air, where they take more damage.'); }
     else if (k === 'bench') { this.queue = []; this.done = () => { this.hooks.save(); this.hooks.bench?.(v as Bench); }; return; }
@@ -286,7 +292,7 @@ export class Story {
   apply() {
     const s = this.s, sim = this.sim, p = sim.player, f = this.flame;
     sim.power = powerOf(s); sim.flicker.haste = hasteOf(s);
-    sim.flicker.known = this.has('joined') ? (this.has('lift') ? 3 : this.has('veil') ? 2 : 1) : 0;
+    sim.flicker.known = this.friend ? (this.has('lift') ? 3 : this.has('veil') ? 2 : 1) : 0;
     Object.assign(sim.perks, perksOf(s)); p.mana = Math.min(p.mana, p.maxMana);
     const max = HERO.maxHp + 10 * s.upgrades.padding; if (max > p.maxHp) p.hp += max - p.maxHp; p.maxHp = max; p.hp = Math.min(p.hp, max);
     p.regenDelay = HERO.regenDelay - s.upgrades.moss;
@@ -331,7 +337,7 @@ export class Story {
 
   tick(i: Intent) {
     const dt = SIM.step, sim = this.sim, p = sim.player;
-    if (this.cross) { this.row(i, dt); return; } if (this.climb) { this.up(i, dt); return; } if (this.ride) { this.drive(dt); return; } if (this.summit) return; if (this.talk || this.film) return;
+    if (this.cross) { this.row(i, dt); return; } if (this.climb) { this.up(i, dt); return; } if (this.ride) { this.drive(dt); return; } if (this.summit || this.duel) return; if (this.talk || this.film) return;
     if (this.staging) { this.stage(dt); return; }
     const at = this.s.step[this.region];
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
@@ -342,9 +348,9 @@ export class Story {
 
     this.reach = this.findReach();
     if (i.interactPressed && this.reach && p.alive && !sim.canKindle) this.use(this.reach);
-    if (sim.tideRising && !this.tideWas && this.has('joined') && p.pos.z > 12) this.bark('tide', 60);
+    if (sim.tideRising && !this.tideWas && this.friend && p.pos.z > 12) this.bark('tide', 60);
     this.tideWas = sim.tideRising;
-    if (this.flame === 'ember' && this.has('joined') && sim.calm.size && sim.enemies.some((e) => e.targetable && sim.calm.has(e.def.id) && !e.engaged && distXZ(e.pos, p.pos) < 6)) this.bark('calm', 1e9);
+    if (this.flame === 'ember' && this.friend && sim.calm.size && sim.enemies.some((e) => e.targetable && sim.calm.has(e.def.id) && !e.engaged && distXZ(e.pos, p.pos) < 6)) this.bark('calm', 1e9);
   }
 
   /** People going about, and saying so. */
@@ -384,6 +390,16 @@ export class Story {
     this.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); this.s.flags.summit = true; if (light) this.s.flags[`mount-${light}`] = true; this.advanceStep();
   }
 
+  /** He has not been met yet. */
+  private guard(q: Step) { return q.do === 'kindle' && !!q.guarded && !this.has('saved'); }
+  /** Back from in front of the First Lantern: it is burning, or Wick thought better of it. */
+  met(won: boolean) {
+    if (!this.duel) return; this.duel = false; this.facing = null; const p = clearing(this.sim.terrain, won ? { x: LANTERN.x - 1.4, z: LANTERN.z - 3.6 } : { x: LANTERN.x - 3, z: LANTERN.z - 12 }, 0.5);
+    this.sim.player.spawn(p.x, p.z, Math.atan2(LANTERN.x - p.x, LANTERN.z - p.z)); if (!won) { this.hooks.save(); return; }
+    // Nothing else comes out of the dark for it. He was the only one who wanted it out.
+    this.s.flags.saved = this.s.flags.joined = true; this.sim.dismissStrays(); this.sim.objective = 'ambush'; this.advanceStep();
+  }
+
   /** The mountain is lit, and the journey that follows it has not been seen. */
   get bound() { return this.has('summit') && !this.has('journey'); }
   /** Everything after that. */
@@ -399,7 +415,8 @@ export class Story {
   private enter(q: Step) {
     this.wait = 0; this.boss = null; this.bossSeen = false; this.hold = { on: false, t: 0, wave: 0, inside: false };
     this.thief = q.do === 'chase' ? { x: RAFTERS[0]![0], z: RAFTERS[0]![1], stop: 0, moving: false } : null;
-    if (q.do === 'kindle') this.sim.allowKindle();
+    if (q.do === 'kindle' && !this.guard(q)) this.sim.allowKindle();
+    const was = this.sim.flicker.known > 0; this.hid = false; this.apply(); if (this.region === 'meadow' && was !== this.friend && (was || q.do === 'free')) this.bark(was ? 'hides' : 'back', 1e9);
     this.chore = q.do === 'task' ? begin(this.sim, q.task, (id, gap = 0) => this.bark(id, gap)) : null;
     if (q.do === 'task') { const hint = { herd: 'yarn-start', carry: 'jar-start', lead: '', bells: 'bells-start', seek: '' }[q.task.do]; if (hint) this.bark(hint, 1); }
   }
@@ -468,9 +485,11 @@ export class Story {
         if (h.t >= q.secs && h.wave >= q.waves.length && sim.strays === 0 && !sim.inCombat) { h.on = false; this.advanceStep(); }
         break;
       }
-      case 'kindle': if (sim.objective === 'lit') this.advanceStep(); else if (sim.objective === 'camps') sim.allowKindle(); break;
+      case 'kindle':
+        if (this.guard(q)) { if (!sim.inCombat && p.grounded && this.wait > 0.6 && distXZ(LANTERN, p.pos) < 5.6) this.meet(LANTERN, 2.6, () => this.open(q.guarded!(this.s), () => { this.duel = true; if (this.hooks.meet) this.hooks.meet(); else this.met(true); })); break; }
+        if (sim.objective === 'lit') this.advanceStep(); else if (sim.objective === 'camps') sim.allowKindle(); break;
       case 'choose':
-        if (this.wait > 2.4 && !sim.inCombat && distXZ(LANTERN, p.pos) < 9) this.meet(LANTERN, 3.5, () => this.open(CHOOSE(this.s), () => this.advanceStep()));
+        if (this.wait > 2.4 && !sim.inCombat && distXZ(LANTERN, p.pos) < 9) if (this.has('saved') && !this.has('friends')) this.meet(LANTERN, 3.5, () => this.open(FRIENDS(this.s), () => { this.wait = 1.6; this.hooks.save(); })); else this.meet(LANTERN, 3.5, () => this.open(CHOOSE(this.s), () => this.advanceStep()));
         break;
     }
   }
@@ -484,7 +503,7 @@ export class Story {
       case 'campCleared': { const id = CAMPS[e.index]!.id; if (!s.camps[this.region].includes(id)) s.camps[this.region].push(id); this.earn(6); this.hooks.save(); break; }
       case 'enemyDeath': {
         const foe = sim.enemies[e.enemy]!, moth = e.kind === 'dartmoth' || e.kind === 'silkblade';
-        if (moth) { s.moths++; if (this.has('joined')) this.bark(this.said.has('first-moth') ? 'more-moths' : 'first-moth', 45); }
+        if (moth) { s.moths++; if (this.friend) this.bark(this.said.has('first-moth') ? 'more-moths' : 'first-moth', 45); }
         if (e.kind !== 'dustkit') { if (!s.petals) this.bark('petals', 1e9); this.earn(foe.def.elite ? 6 : 1, e.pos); }
         break;
       }

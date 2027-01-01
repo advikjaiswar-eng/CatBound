@@ -127,6 +127,10 @@ The lamp-keeper's body, the court and its textures are made in code, written by 
 - The moth ship in `src/duel/ashes.ts` floats at `SEA`, the same height as the town's shore. Anything else put out there has to use it too.
 - "Test: the ending" in the pause menu runs from the last blow through the lamp and the ash into the journey, and saves nothing. Temporary.
 
+## How they meet
+
+In chapter 1 the First Lantern is guarded. `Story.meet` opens the Snuffer's fight (`first` in `src/duel/room.ts`) with the meeting from `tale.ts`: he pins Wick, Flicker blinds him, the player lands the last blow and lights the lantern. `tools/audit/meeting.cjs` plays the whole of it. `beside()` in `script.ts` says whether Flicker is with Wick or hiding from the villagers.
+
 ## People, favours, upgrades and the map
 
 - **People.** `src/data/folk.ts` says who lives where and what they say; `src/story/folkWear.ts` dresses them.

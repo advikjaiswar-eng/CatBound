@@ -197,3 +197,20 @@ describe('the crossing', () => {
     g.story.fought(false); expect(g.story.climb!.v).toBe(105); g.story.climb!.skip(); g.run(3); expect(asked).toBe(2); g.story.fought(true); expect(g.story.step.id).toBe('free');
   });
 });
+
+describe('how they meet', () => {
+  const at = (id: string, r: RegionId = 'meadow') => STEPS[r].findIndex((q) => q.id === id);
+  const night = () => { const s = freshStory(); s.step.meadow = at('kindle'); const g = open('meadow', s, { empty: true }); let asked = 0; g.hooks.meet = () => { asked++; }; g.sim.player.spawn(LANTERN.x, LANTERN.z - 4.5, 0); g.run(2); g.read(); return { ...g, asked: () => asked }; };
+  it('somebody is standing in front of the First Lantern, and thinking better of it is allowed', () => {
+    const g = night(); expect(g.asked()).toBe(1); expect(g.story.duel).toBe(true); expect(g.story.friend).toBe(false); g.run(3); expect(g.asked()).toBe(1);
+    g.story.met(false); expect(g.story.step.id).toBe('kindle'); g.run(3); expect(g.asked()).toBe(1); g.sim.player.spawn(LANTERN.x, LANTERN.z - 4.5, 0); g.run(2); g.read(); expect(g.asked()).toBe(2);
+  });
+  it('she saves him, the lantern burns with no second fight, they shake on it, and only then the shutters', () => {
+    const g = night(); g.story.met(true); expect(g.story.step.id).toBe('choose'); expect(g.story.friend).toBe(true); g.run(0.1); expect(g.barks).toEqual([]); expect(g.sim.objective).toBe('lit'); expect(g.sim.enemies.some((e) => e.active)).toBe(false); expect(g.sim.flicker.known).toBe(1);
+    g.run(5, {}, () => !!g.story.talk); expect(g.s.flags.friends).toBeUndefined(); g.read(); expect(g.s.flags.friends).toBe(true); g.run(5, {}, () => !!g.story.talk || g.story.step.id !== 'choose'); g.read(); expect(g.s.lanterns.meadow).toBeDefined(); expect(g.story.step.id).toBe('snow'); g.run(0.1); expect(g.story.friend).toBe(false); expect(g.barks.some((b) => b.includes('never here'))).toBe(true);
+  });
+  it('she keeps out of sight of the villages until the jam catches up with her', () => {
+    for (const [r, id, here] of [['meadow', 'marrow', false], ['meadow', 'free', true], ['amberwood', 'jam', false], ['amberwood', 'trail', false], ['amberwood', 'chase', false], ['amberwood', 'camps', true], ['hollows', 'arrive', true]] as [RegionId, string, boolean][]) { const s = freshStory(); if (r !== 'meadow') s.step.meadow = 99; if (r === 'hollows') s.step.amberwood = 99; s.flags.joined = true; s.step[r] = at(id, r); expect(open(r, s, { empty: true }).story.friend, `${r} ${id}`).toBe(here); setMap(null); }
+  });
+  it('a save from before this has her with it, wherever it stopped', () => { for (const [r, id] of [['meadow', 'choose'], ['meadow', 'free'], ['amberwood', 'trail'], ['hollows', 'arrive']] as [RegionId, string][]) { const s = freshStory(); if (r !== 'meadow') s.step.meadow = 99; s.step[r] = at(id, r); open(r, s, { empty: true }); expect(s.flags.joined).toBe(true); setMap(null); } });
+});

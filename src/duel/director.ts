@@ -16,7 +16,7 @@ export const TRIO = 2;
 export class Director {
   readonly count = {} as Record<Name, number>; total = 0; readonly past: Name[] = []; private readonly trios = new Map<string, number>();
   /** How much you have lately done each of these. They fade by half in about six seconds. */ readonly habit = { dodge: 0, parry: 0, jump: 0, far: 0 };
-  private moods: Mood[] = [];
+  private moods: Mood[] = []; /** Only these, and never more than `long` together. */ few: readonly Name[] | null = null; long = 4;
   reset() { for (const m of ALL) this.count[m.name] = 0; this.total = 0; this.past.length = 0; this.trios.clear(); Object.assign(this.habit, { dodge: 0, parry: 0, jump: 0, far: 0 }); this.moods.length = 0; }
 
   /** Once a frame. A dodge counts when the body is well into it, which is when anybody standing there would see it. */
@@ -34,7 +34,7 @@ export class Director {
 
   pick(role: Role, far: number, rng: Rng, only: Name | null = null): Move | null {
     if (only) return ALL.find((m) => m.name === only)!;
-    const inReach = ALL.filter((m) => m.roles.includes(role) && m.name !== 'Swat' && far >= m.range[0] && far <= m.range[1]); let list: Move[] = []; for (let slack = 0; slack < 3 && !list.length; slack++) list = inReach.filter((m) => this.allowed(m, slack)); if (!list.length) return null;
+    const inReach = ALL.filter((m) => m.roles.includes(role) && m.name !== 'Swat' && (!this.few || this.few.includes(m.name)) && far >= m.range[0] && far <= m.range[1]); let list: Move[] = this.few ? inReach.filter((m) => this.past.at(-1) !== m.name) : []; for (let slack = 0; slack < 3 && !list.length; slack++) list = inReach.filter((m) => this.allowed(m, slack)); if (!list.length) return null;
     const h = this.habit, all = h.dodge + h.parry + h.jump + 1, mean = this.total / ALL.length;
     const w = list.map((m) => {
       const b = m.beats ?? {}, fit = Math.exp(-(((far - m.range[2]) / 2.2) ** 2)), ago = [...this.past].reverse().indexOf(m.name);
@@ -45,7 +45,7 @@ export class Director {
 
   note(n: Name) { const t = this.trio(n); if (t) this.trios.set(t, (this.trios.get(t) ?? 0) + 1); this.count[n]++; this.total++; this.past.push(n); if (this.past.length > 12) this.past.shift(); }
   /** How many moves the next string has. */
-  length(rng: Rng) { const k = rng.next(); return k < 0.08 ? 1 : k < 0.28 ? 2 : k < 0.62 ? 3 : 4; }
+  length(rng: Rng) { const k = rng.next(); return Math.min(this.long, k < 0.08 ? 1 : k < 0.28 ? 2 : k < 0.62 ? 3 : 4); }
   /** The quick answer to somebody who will not stop swinging. Never the same quick answer twice running, or the same three. */
   answer(): Name | null { for (const n of ['Swat', 'Shoulder'] as const) if (this.past.at(-1) !== n && (this.trios.get(this.trio(n)) ?? 0) < TRIO) return n; return null; }
   /** Something to do in between, never the same twice running. */

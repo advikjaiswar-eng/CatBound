@@ -10,17 +10,17 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 **Ours, not the author's (SUGGESTIONS):** seven short lines villagers say after the ash (`AFTER` in `src/story/script.ts`); the Queen's statue has closed eyes and holds up an empty lantern; the Snuffer's head follows the lamps from left to right before he lowers it.
 **Open, for the author:** (1) this ending shows a moth carrying him away, which CHAPTERS.md keeps for Act 3, chapters 9 and 10, so that scene has now been spent in Act 1. (2) Part 6 now shows him alive on a far cliff without his coat, as written. He leaves his coat and hat behind here, so it can be true, but nothing shows how he got from the moth to the cliff. (3) His hand over Wick's paw is gone, because he is gone before the lamp. (4) Part 5 has the coat round Wick's shoulders and wet footprints to the edge. Here the coat is on the stone and he leaves by air. Part 5 now shows both, and says nothing about it: the coat goes from the stone to Wick's shoulders while nobody is looking, and the wet prints pass him, cross the kerb and stop at the edge. The Ropewalk camp is no longer part of the story.
 
-**Update:** the combat test now plays the chapter 1 meeting (`src/duel/tale.ts`): he falters, he pins Wick, Flicker blinds him, the player lands the last blow, she speaks and looks at the lantern, the player lights it, and more grey flakes fall. Still missing from that scene: the village cheering, the warm voice, the children and their rhyme. None of it is in the story game yet.
+**Update:** the combat test now plays the chapter 1 meeting (`src/duel/tale.ts`): he falters, he pins Wick, Flicker blinds him, the player lands the last blow, she speaks and looks at the lantern, the player lights it, and more grey flakes fall. The story game now opens the same room in front of the First Lantern (`guarded` in `src/story/script.ts`, `meet` and `met` in `story.ts`), with its own gentler balance (`MILD` in `keeper.ts`). Still missing from that scene: the warm voice, the children and their rhyme. The lantern in the fight is the old iron one on a ruin, and the one in the meadow is a white tower: they do not match yet.
 
 ## THE FIVE BIGGEST PROBLEMS
 
-1. **The Snuffer is missing from chapters 1 to 4**, and he is the backbone of the blueprint. Chapter 5 has him now. Before it: no fight, hesitation, coat, knock, rhyme or sighting.
+1. **The Snuffer is missing from chapters 2 to 4**, and he is the backbone of the blueprint. Chapters 1 and 5 have him now. Between them: no knock, rhyme or sighting.
 2. **The opening film blames the wrong person on screen.** It shows a huge moth, Orrin, gently putting the lantern out. The blueprint says the Snuffer did, and people wrongly blame Orrin. A picture cannot be read as gossip.
 3. **Chapter 4 gives away "It isn't snow, Wick."** Page four of the ship's log has moths flying over the rail towards the new lanterns, then: "It is snowing. It is not cold." If the player speaks up in chapter 5, a villager reads part of it aloud.
 4. **Wick is named in chapter 1.** Old Tansy names him, and at least 12 lines use the name before the Snuffer could say it.
 5. **The game talks too much for the new rule.** About 131 of 361 story lines are 12 words or longer, the longest is 32, and most scenes stop the player to talk.
 
-**And one in the play, not the story:** chapters 1 to 4 use the older combat in `src/player` and `src/combat`, which has no parry at all. The Snuffer's fight is built around parrying. The player meets that rule for the first time at the top of the mountain.
+**And one in the play, not the story:** outside the Snuffer's fights, chapters 1 to 4 use the older combat in `src/player` and `src/combat`, which has no parry at all. The player learns to parry in chapter 1 and then cannot until the top of the mountain.
 
 ## WHAT ALREADY FITS
 
@@ -53,7 +53,6 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 | "Wick is the ninth life" is a false clue | `LORE.md` states it as the truth | `LORE.md` 6 |
 | The Hollow Night is the unmourned dead | `LORE.md`: banished night itself, "starving". In the game: "It isn't a beast. It was hungry", "It was cold" | `LORE.md` 3, ch 3-4 |
 | Nobody says "Wick" before ch 5 | Named by Tansy in ch 1, then used by Marrow, Sable, Dov and Flicker | `script.ts` |
-| Flicker saves Wick in ch 1 | She arrives in ch 2 as a jam thief, and Wick catches her | `script.ts` ch 2 |
 | Tansy has not aged, and pretends not to remember | She is 81, quotes her mother, and openly works out the truth by ch 5: "It was never cold." | `script.ts` ch 1, 3, 5 |
 | The truth about the flakes is held back | See problem 3. Also Tansy's "It made... wings" | ch 3-5 |
 | The living never say "died" | Moss (a moth): "It is given, when somebody dies." Villagers do keep the rule | ch 5 side job |
@@ -63,9 +62,7 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 | Act 1 ends with the Snuffer at Saltwhisker Mount Lamp, out at sea | Partly done: the lantern in town now comes first, Orrin's scene is gone, and the Snuffer is at the top. What he says at the lamp is not built | ch 5 |
 | Marrow's pony | "We've no horses." There is no pony | ch 1 |
 | Hide and seek: four children, a fifth copies Wick | Four hiders, and the fourth is Button, a moth child | ch 5 |
-| No name shown for the Snuffer in ch 1 | Done in the combat test. The story game has no Snuffer | `duel/panel.ts` |
-| Flicker joins at the end of the first fight | The combat test has her tricks from the start | `duel/` |
-| After a loss, Wick wakes under his coat | Story game: "Eight lives left" and a joke. Combat test: done, he wakes under the coat | `hud.ts`, `duel/panel.ts` |
+| After a loss, Wick wakes under his coat | Story game: "Eight lives left" and a joke. The Snuffer's fights, in chapters 1 and 5: done, he wakes under the coat | `hud.ts`, `duel/panel.ts` |
 
 ## IN THE GAME, BUT NOT MENTIONED IN THE BLUEPRINT
 
@@ -77,7 +74,7 @@ There are two separate builds. The **story game** has Act 1, chapters 1 to 5. Th
 ## WHAT IS MISSING
 
 - **Everywhere:** the goodnight knock; the Snuffer's traces; "Leave it out."; one memory for each lantern; the world growing emptier; enemies that stand and hum; tied ribbons in the scenery.
-- **Chapter 1:** a Snuffer fight within ten minutes, the pin, Flicker's rescue, the player's final blow, the warm voice, the children's rhyme.
+- **Chapter 1:** the warm voice, and the children's rhyme (the blueprint has no words for it: the author's to write).
 - **Chapters 2-3:** following the voice; learning that it belongs to a queen of 300 years ago.
 - **Chapters 4-5:** the figure on the cliffs; the Queen's ship; the whole finale walk, entrance and fight; "Goodnight, Wick."; credits; "It isn't snow, Wick."; the bell that rings by itself.
 - **The fight:** Form 2 (the chain) and Form 3; his hesitation; the pin.

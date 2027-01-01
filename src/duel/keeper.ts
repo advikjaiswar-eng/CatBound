@@ -1,6 +1,8 @@
 import { REST, track, type Pose, type Track } from './pose';
 
 /** The Snuffer, in his first form: the Keeper. Heavy, patient, precise. Every number of his is here. */
+/** The first time anybody meets him. Less of him to get through, slower, and only the blows that teach something: one to parry, two to parry, one to jump, one to dodge. */
+export const MILD = { hp: 430, slow: 1.75, /** What his blows are worth, next to the ones on the mountain. */ soft: 0.6, /** Every time he has won, he comes back with this much less. He does not want to win. */ tires: 90, moves: ['Knock', 'Two-Step', 'Low Sweep', 'Snuff'] as readonly Name[], string: 2 } as const;
 export const KEEPER = {
   /** Everything he does takes this many times as long as it is written below. He is an early boss. A later form, or a later boss, can be 1. */ slow: 1.6, /** The same for the Swat he answers non-stop swinging with. */ swat: 1.3,
   hp: 900, radius: 0.4, height: 2.15,
