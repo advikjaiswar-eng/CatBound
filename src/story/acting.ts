@@ -1,7 +1,7 @@
 import { damp, smooth } from '../core/math';
 
 /** Everything a cat or a moth can do in a scene. Named for what it looks like, not what it means. */
-export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'read', 'give', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'prone', 'clutch', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'climb', 'brace', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
+export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'read', 'give', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'prone', 'clutch', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'climb', 'brace', 'write', 'jars', 'wring', 'sign', 'hide', 'forge', 'quench', 'grind', 'stitch'] as const;
 export type Emote = (typeof EMOTES)[number];
 
 /** These stay until something else happens. The rest finish by themselves after so many seconds. */
@@ -11,10 +11,10 @@ type V3 = [number, number, number];
 export interface Pose {
   /** Off the ground, and towards or away from whoever is being spoken to. */
   y: number; z: number; x: number; crouch: number; pitch: number; twist: number; roll: number;
-  hx: number; hy: number; hz: number; ear: number; eye: number; mouth: number; sit: number; lie: number;
+  hx: number; hy: number; hz: number; ear: number; eye: number; mouth: number; sit: number; lie: number; /** How far a tool is swung up and forward from hanging, in radians. */ tool: number;
   L: V3; R: V3; wL: number; wR: number; tail: number; /** On a wall by all four paws, and how far through a reach. */ hang: number; grip: number; /** How hard, for the few things that are done by degrees. */ work: number;
 }
-const rest = (): Pose => ({ y: 0, z: 0, x: 0, crouch: 0, pitch: 0, twist: 0, roll: 0, hx: 0, hy: 0, hz: 0, ear: 0, eye: 1, mouth: 0, sit: 0, lie: 0, L: [0.28, 0.45, 0.1], R: [-0.28, 0.45, 0.1], wL: 0, wR: 0, tail: 0, hang: 0, grip: 0, work: 0 });
+const rest = (): Pose => ({ y: 0, z: 0, x: 0, crouch: 0, pitch: 0, twist: 0, roll: 0, hx: 0, hy: 0, hz: 0, ear: 0, eye: 1, mouth: 0, sit: 0, lie: 0, tool: 0, L: [0.28, 0.45, 0.1], R: [-0.28, 0.45, 0.1], wL: 0, wR: 0, tail: 0, hang: 0, grip: 0, work: 0 });
 const dip = (t: number, a: number, len: number) => (t > a && t < a + len ? Math.sin(((t - a) / len) * Math.PI) : 0);
 const inOut = (t: number, len: number, edge = 0.18) => smooth(0, edge, t) * (1 - smooth(len - edge * 1.6, len, t));
 
@@ -68,6 +68,11 @@ function strike(e: Emote, t: number, q: Pose) {
     // --- things they do when nobody is looking ---
     case 'sweep': { const b = Math.sin(t * 3.1) * (t % 7 < 5 ? 1 : 0.1); R(0.24 - 0.2 * b, 0.62 + 0.05 * Math.abs(b), 0.36); q.twist = 0.2 * b; q.hx = 0.1; q.hy = -0.15 * b; break; }
     case 'hammer': { const c = t % 1.35, up = smooth(0, 0.62, c) * (1 - smooth(0.66, 0.78, c)), rest = t % 9 > 6.4; if (rest) { L(0.12, 0.96, 0.24); q.hx = -0.1; break; } R(0.24, 0.5 + 0.52 * up, 0.3 - 0.12 * up); q.pitch = 0.16 - 0.16 * up; q.hx = 0.18; q.y = -0.012 * dip(c, 0.74, 0.12); break; }
+    // For somebody who has asked for it: both eyes on the work, and the whole back in it.
+    case 'forge': { const c = t % 0.95, up = smooth(0.04, 0.46, c) * (1 - smooth(0.5, 0.64, c)), hit = dip(c, 0.62, 0.16); R(0.16 + 0.1 * up, 0.63 + 0.42 * up, 0.3 - 0.16 * up); L(0.17, 0.54, 0.46); q.tool = -1.42 - 1.25 * up; q.pitch = 0.24 - 0.3 * up + 0.05 * hit; q.twist = -0.16 * up; q.hx = 0.24 + 0.1 * up; q.y = -0.02 * hit; q.ear = -0.2 * hit; q.eye = 1 - 0.35 * hit; break; }
+    case 'quench': { const g = smooth(0.1, 0.5, t) * (1 - smooth(1.35, 1.8, t)); L(0.17 + 0.24 * g, 0.54 - 0.12 * g, 0.46 - 0.12 * g); q.twist = 0.5 * g; q.pitch = 0.1 + 0.2 * g; q.hx = 0.25; q.eye = 1 - 0.4 * g; q.ear = -0.3 * g; break; }
+    case 'grind': { const a = (t / 1.15) * Math.PI * 2; q.x = 0.025 * Math.sin(a); q.pitch = 0.2 + 0.07 * Math.cos(a); q.roll = 0.05 * Math.sin(a); q.hx = 0.32; q.hz = 0.06 * Math.sin(a * 0.5); both(0.08, 0.5, 0.3); break; }
+    case 'stitch': { const c = (t % 1.3) / 1.3, a = smooth(0.1, 0.5, c) * (1 - smooth(0.6, 0.95, c)); L(0.11, 0.55, 0.44); R(0.06 + 0.3 * a, 0.57 + 0.3 * a, 0.44 - 0.1 * a); q.hx = 0.36 - 0.1 * a; q.hz = 0.1 * a; q.pitch = 0.16; break; }
     case 'haul': { const c = (t % 1.9) / 1.9, a = Math.sin(c * Math.PI * 2); L(0.12, 0.6 + 0.1 * a, 0.34 + 0.1 * a); R(0.12, 0.6 - 0.1 * a, 0.34 - 0.1 * a); q.pitch = 0.1 - 0.08 * a; q.twist = 0.1 * a; q.hy = t % 8 > 6 ? 0.8 : 0; break; }
     // `t` is how many strokes have been pulled, not seconds.
     case 'row': { const a = (t % 1) * Math.PI * 2, k = q.work, z = 0.36 - 0.13 * Math.cos(a) * k, y = 0.62 + 0.075 * Math.sin(a) * k; q.sit = 1; q.crouch = 0.12; both(0.27, y, z); q.pitch = 0.08 + (0.1 - 0.15 * Math.cos(a)) * k; q.hx = -0.06 - 0.06 * k * Math.cos(a); q.ear = 0.1; break; }
@@ -105,7 +110,7 @@ export class Acting {
     }
     const k = damp(17, dt), slow = damp(9, dt), at = (a: number, b: number, f = k) => a + (b - a) * f;
     for (const c of ['y', 'x', 'z', 'crouch', 'pitch', 'twist', 'roll', 'hx', 'hy', 'hz', 'ear', 'eye'] as const) p[c] = at(p[c], q[c]);
-    p.mouth = at(p.mouth, q.mouth, damp(34, dt)); p.wL = at(p.wL, q.wL, slow * 1.2 > 1 ? 1 : slow * 1.2); p.wR = at(p.wR, q.wR, slow); p.sit = at(p.sit, q.sit, slow); p.lie = at(p.lie, q.lie); p.hang = at(p.hang, q.hang, damp(14, dt)); p.grip = q.grip; p.work = q.work; p.tail = at(p.tail, q.tail, slow);
+    p.tool = at(p.tool, q.tool, damp(26, dt)); p.mouth = at(p.mouth, q.mouth, damp(34, dt)); p.wL = at(p.wL, q.wL, slow * 1.2 > 1 ? 1 : slow * 1.2); p.wR = at(p.wR, q.wR, slow); p.sit = at(p.sit, q.sit, slow); p.lie = at(p.lie, q.lie); p.hang = at(p.hang, q.hang, damp(14, dt)); p.grip = q.grip; p.work = q.work; p.tail = at(p.tail, q.tail, slow);
     for (let i = 0; i < 3; i++) { p.L[i] = at(p.L[i]!, q.L[i]!, damp(13, dt)); p.R[i] = at(p.R[i]!, q.R[i]!, damp(13, dt)); }
   }
   /** Be there already, for the first frame of a shot. */

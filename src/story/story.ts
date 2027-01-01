@@ -14,11 +14,12 @@ import { FOLK, STOPS, TALK, type FolkId, type FolkSpot } from '../data/folk';
 import { clearing, route, smoothed, Walker } from '../world/route';
 import type { ErrandWork } from './errands';
 import { keepsakes, QUEST, type Look, type Quest } from './quests';
-import { gateTowards, Ride, stopOf } from './ride';
+import { cartWay, gateTowards, Ride, stopOf } from './ride';
 import { clock, Side } from './side';
 import { begin, type Mission } from './missions';
+import { isSmith, station, working, type Making, type Smith, type Station } from './bench';
 import { AFTER, BARKS, beside, CHOOSE, CHOSEN, FRIENDS, IDLE, JOBS, RESCUE, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
-import { barredBy, hasteOf, perksOf, powerOf, priceOf, type Flame, type StoryState, type UpgradeId } from './state';
+import { barredBy, cellAt, GRID, hasteOf, perksOf, powerOf, priceOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState, type UpgradeId } from './state';
 
 export interface Talk { who: Who; text: string; options: Option[] | null; cursor: number; age: number; cue: Cue; /** How long it holds before the scene moves on by itself. */ secs: number; /** Which moment of the scene this is. */ n: number }
 const NONE: Cue = {};
@@ -36,7 +37,7 @@ export interface Hooks {
   /** Wick has reached the top. Whoever is listening calls `fought` when it is over. */
   summit?: () => void;
   /** Somebody is showing what they can do for you, or the map is wanted. */
-  bench?: (at: Bench) => void;
+  bench?: (at: Bench, /** Fresh off it. */ made?: UpgradeId) => void;
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
 }
@@ -75,6 +76,7 @@ export class Story {
   /** Flicker, while she is still a thief. */
   thief: { x: number; z: number; stop: number; moving: boolean } | null = null;
   private boss: Enemy | null = null; private bossSeen = false;
+  /** Somebody is at their bench, and Wick is watching. */ making: Making | null = null; private made = 0; private madeBy = ''; /** Who the player has asked to be shown to. */ seek: string | null = null;
   /** Sitting down, with nothing to do. */
   resting = false;
   hold = { on: false, t: 0, wave: 0, inside: false };
@@ -139,7 +141,7 @@ export class Story {
   /** What has been promised to somebody, under the main thing. */
   get favour() { return this.cross || this.climb || this.ride ? null : this.side.goal; }
   /** Pins for that, in a colour of their own. */
-  get sideMarks() { return this.cross || this.climb || this.ride || this.chore ? [] : this.side.marks; }
+  get sideMarks() { if (this.cross || this.climb || this.ride || this.chore) return []; const n = this.seek && !this.side.work ? this.npcs.find((q) => q.id === this.seek) : null; return n ? [{ x: n.x, z: n.z }, ...this.side.marks] : this.side.marks; }
   /** Walking somewhere on purpose: the next gate on the way, if it is open. */
   get wayMarks(): { x: number; z: number }[] { const to = this.s.going; if (!to || to === this.region) return []; const g = gateTowards(this.region, to); return g.back || this.step.do === 'free' ? [{ x: g.x, z: g.z }] : []; }
   /** People with something on their mind. */
@@ -308,19 +310,42 @@ export class Story {
   }
   /** Things people gave you, which is how others know you can be trusted with the better work. */
   get keepsakes() { return keepsakes(this.s).length; }
+  /** Where the cart goes. */ private roads: { x: number; z: number }[] | null = null;
+  private readonly shops = new Map<string, Station | null>();
+  /** Every bench with somebody here to work at it. */
+  get benches(): Station[] { const o: Station[] = []; for (const n of [...this.place.npcs, ...this.people]) { if (!isSmith(n.id) || n.when && !n.when(this.s)) continue; const q = this.benchOf(n); if (q) o.push(q); } return o; }
+  private benchOf(n: NpcSpot): Station | null {
+    const h = this.people.find((p) => p === n)?.home ?? n, k = `${n.id}${h.x.toFixed(1)}`, had = this.shops.get(k); if (had !== undefined) return had; const r = RESTS[this.region];
+    const keep: [{ x: number; z: number }, number][] = [[LANTERN, 3.6], [this.cart, 3], [r, 2.6], ...this.place.gates.map((g): [{ x: number; z: number }, number] => [g, 4]), ...this.place.spots.map((g): [{ x: number; z: number }, number] => [g, 0.9]), ...this.place.npcs.map((g): [{ x: number; z: number }, number] => [g, 0.5]), ...this.people.flatMap((g) => [g.home, ...(g.spot?.beat ?? []).map(([x, z]) => ({ x, z }))].map((q): [{ x: number; z: number }, number] => [q, 0.5])), ...[...this.shops.values()].filter((q) => q).map((q): [{ x: number; z: number }, number] => [q!, 2])];
+    const way = (a: { x: number; z: number }, b: { x: number; z: number }, q: { x: number; z: number }) => { const dx = b.x - a.x, dz = b.z - a.z, f = Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a.x + dx * f - q.x, a.z + dz * f - q.z); }, legs = this.people.flatMap((g) => { const p = [g.home, ...(g.spot?.beat ?? []).map(([x, z]) => ({ x, z }))]; return p.length > 1 ? p.map((q, i) => [q, p[(i + 1) % p.length]!] as const) : []; });
+    this.roads ??= this.place.gates.flatMap((g) => { const d = Math.hypot(g.x, g.z), f = (d - 3) / d; return cartWay(this.sim, this.cart, { x: g.x * f, z: g.z * f }); });
+    const s = station(this.sim.terrain, n.id as Smith, h, (q, wide) => this.roads!.every((o) => distXZ(o, q) > wide + 0.5) && keep.every(([o, d]) => distXZ(o, q) > d + wide) && legs.every(([a, b]) => way(a, b, q) > wide)); this.shops.set(k, s); return s;
+  }
+  /** They walk over to it, Wick sits down, and it gets made while you watch. Nothing is made without somebody there to make it. */
+  make(u: UpgradeId): boolean {
+    const by = UPGRADES[u].by, p = this.sim.player, n = this.npcs.filter((q) => q.id === by && distXZ(q, p.pos) < 14).sort((a, b) => distXZ(a, p.pos) - distXZ(b, p.pos))[0], at = n ? this.benchOf(n) : null; if (!n || this.scene || !this.buy(u) || !at) return false;
+    const again = this.madeBy === by && distXZ(at.seat, p.pos) < 1, go = () => this.blocking.set(by, at.worker); this.madeBy = by; this.making = { u, by, at }; this.facing = at; this.reach = null; this.sim.lockTarget = -1; this.resting = true; go();
+    this.staging = { ...at.seat, at, t: -1.3, then: () => { this.open(working(this.making!, this.made++, again), () => { this.making = null; this.resting = false; this.hooks.bench?.(by, u); }); go(); } }; return true;
+  }
+  /** How many things could be made today, by somebody Wick has met. */
+  get affordable() { const n = this.keepsakes, s = this.s; return UPGRADE_IDS.filter((u) => this.has(`met-${UPGRADES[u].by}`) && !barredBy(s, u, n)).length; }
   buy(u: UpgradeId): boolean { if (barredBy(this.s, u, this.keepsakes)) return false; this.s.petals -= priceOf(this.s, u); this.s.upgrades[u]++; this.apply(); this.hooks.save(); return true; }
 
   // --- roads ----------------------------------------------------------------
 
-  /** Everywhere Wick has walked to already. */
-  get reached(): RegionId[] { return REGION_IDS.filter((r) => this.has(`seen-${r}`) || this.s.step[r] > 0 || !!this.s.lanterns[r] || r === this.region); }
+  /** Everywhere Wick has walked to already. Nowhere is known before the lantern on the road to it is lit. */
+  get reached(): RegionId[] { return REGION_IDS.filter((r, i) => r === this.region || this.s.step[r] > 0 || !!this.s.lanterns[r] || this.has(`seen-${r}`) && (!i || !!this.s.lanterns[REGION_IDS[i - 1]!])); }
+  /** The one place further on that is not on the map yet, once the road to it is open. */
+  get onward(): RegionId | null { const k = REGION_IDS.findIndex((r) => !this.reached.includes(r)), last = REGION_IDS[k - 1]; if (k < 1 || !last) return null; const q = STEPS[last]; return q[Math.min(this.s.step[last], q.length - 1)]!.do === 'free' ? REGION_IDS[k]! : null; }
+  /** Where the cart goes: the next place first, then back the way Wick came. */
+  get stops(): RegionId[] { const on = this.onward; return [...(on ? [on] : []), ...this.reached.filter((r) => r !== this.region)]; }
   private rides(): Beat[] {
-    const to = this.reached.filter((r) => r !== this.region);
+    const to = this.stops;
     if (!to.length) return [['hob', 'I only go where you\'ve been. Roads are funny like that.', { do: 'shrug' }]];
     return [['hob', 'Where to?', { shot: 'two', do: 'nod' }], { ask: [...to.map((r) => ({ label: placeOf(r).name, note: placeOf(r).chapter.split(':')[0]!, act: `ride:${r}` })), { label: 'I\'ll walk', act: 'none' }] }];
   }
   /** Up on the seat, and away down the road. */
-  setOff(to: RegionId) { if (to === this.region || this.ride || !this.reached.includes(to)) return; this.side.drop(); this.sim.lockTarget = -1; this.reach = null; this.s.going = null; this.ride = new Ride(this.sim, this.region, 'out', to, this.trips()); }
+  setOff(to: RegionId) { if (to === this.region || this.ride || !this.stops.includes(to)) return; this.side.drop(); this.sim.lockTarget = -1; this.reach = null; this.s.going = null; this.ride = new Ride(this.sim, this.region, 'out', to, this.trips()); }
   /** And in at the other end. */
   arrive(from: RegionId) { this.ride = new Ride(this.sim, this.region, 'in', from, this.trips()); this.sit(); }
   private trips() { return this.s.petals + this.s.camps.meadow.length + this.keepsakes; }
@@ -343,13 +368,21 @@ export class Story {
     if (p.alive) this.run(this.step, dt);
     if (this.scene) return;
     const done = this.side.tick(dt, this.idle && !this.chore); if (done) { const { q, part } = done, end = () => this.side.advance(q); if (part.after) { this.facing = null; this.open(part.after, end); return; } end(); }
-    this.potter(dt); if (this.carted) { const c = this.cart, d = distXZ(c, p.pos); if (d < 1.35 && d > 1e-3) { const k = 1.35 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
+    this.ink(); this.potter(dt); if (this.carted) { const c = this.cart, d = distXZ(c, p.pos); if (d < 1.35 && d > 1e-3) { const k = 1.35 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
+    for (const c of this.benches) { const d = distXZ(c, p.pos); if (d < 0.85 && d > 1e-3) { const k = 0.85 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
 
     this.reach = this.findReach();
     if (i.interactPressed && this.reach && p.alive && !sim.canKindle) this.use(this.reach);
     if (sim.tideRising && !this.tideWas && this.friend && p.pos.z > 12) this.bark('tide', 60);
     this.tideWas = sim.tideRising;
     if (this.flame === 'ember' && this.friend && sim.calm.size && sim.enemies.some((e) => e.targetable && sim.calm.has(e.def.id) && !e.engaged && distXZ(e.pos, p.pos) < 6)) this.bark('calm', 1e9);
+  }
+
+  /** What can be seen from here goes on the map. */
+  private inked = -1;
+  private ink() {
+    const p = this.sim.player.pos, at = cellAt(p.x, p.z), t = this.s.trod[this.region]; if (at === this.inked || t[0] === -1) return; this.inked = at;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { if (i * i + j * j > 5) continue; const x = (at % GRID) + i, z = Math.floor(at / GRID) + j; if (x < 0 || z < 0 || x >= GRID || z >= GRID) continue; const c = z * GRID + x; if (!t.includes(c)) t.push(c); }
   }
 
   /** People going about, and saying so. */
@@ -593,7 +626,7 @@ export class Story {
   /** Big cats need more room. Small ones need you closer. */
   private gapTo(id: string) { return id === 'marrow' ? 1.75 : id === 'pip' ? 1.2 : id === 'moss' ? 1.35 : 1.45; }
   private chat(n: NpcSpot) {
-    const q = this.step, j = this.job, s = this.s; s.flags[`met-${n.id}`] = true;
+    const q = this.step, j = this.job, s = this.s; s.flags[`met-${n.id}`] = true; if (this.seek === n.id) this.seek = null;
     if (q.do === 'talk' && q.npcs.includes(n.id) && !this.heard(n.id)) {
       const key = `${this.region}:${q.id}:${n.id}`;
       this.open(q.scenes[n.id]!(s), () => { s.taken.push(key); this.hooks.save(); }); return;

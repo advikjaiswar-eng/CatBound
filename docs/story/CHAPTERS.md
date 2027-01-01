@@ -248,3 +248,12 @@ Check these against the plan for Acts 2 and 3, because they come closest to it:
 **Also made up:** keepsakes, the five upgrade branches and their names, Marrow's practice ring, rematches against your own
 best time, and beginning another life (the road starts over, upgrades and keepsakes stay, everything hits harder).
 "Another life" leans on a cat's nine lives and on Wick waking in the lantern. If it gives away too much, it is one button and can go.
+
+### Built on request: the benches
+
+Asked for: Marrow makes upgrades at a bench, in chapters 1 to 5, while Wick sits and watches. These parts are made up:
+
+- Marrow is now at the edge of the Hollows and on the Coast too. Marrow's line "Nobody goes there. The trees talk." is unchanged, so in
+  the Hollows Marrow says: "I said nobody goes in there. I'm not in. I'm at the edge."
+- Nine short idle lines for those two chapters' and the benches' sake, and what each maker says when the work is done.
+- Moss grinds dust at a mortar. Hob stitches beside the cart.

@@ -48,7 +48,7 @@ export const MEADOW: Pick<RegionDef, 'name' | 'chapter' | 'npcs' | 'spots' | 'ga
     { id: 'tansy', x: 4.6, z: -7.4, yaw: -2.5 },
     { id: 'marrow', x: -5.2, z: -5.6, yaw: 2.3, when: lit('meadow') },
     { id: 'pip', x: -2.4, z: -8.2, yaw: 0.4, when: lit('meadow') },
-    { id: 'moss', x: -52, z: 2, yaw: 1.4, when: ember('meadow') },
+    { id: 'moss', x: -50, z: 2, yaw: 1.4, when: ember('meadow') },
   ],
   spots: [
     { id: 'm-wick1', x: 27, z: 27, look: 'wick', label: 'Take the lamp wick' }, { id: 'm-wick2', x: 40, z: -12, look: 'wick', label: 'Take the lamp wick' }, { id: 'm-wick3', x: -42, z: -24, look: 'wick', label: 'Take the lamp wick' },
@@ -102,7 +102,7 @@ const HOLLOWS: RegionDef = {
   trails: [[2, -4, 0, 46], [2, -4, -28, -34], [2, -4, 34, -14], [2, -4, -36, 22], [2, -4, 36, 26], [0, 46, 0, 68]],
   npcs: [
     { id: 'ros', x: -34, z: -24, yaw: 2.6 }, { id: 'tansy', x: 6.6, z: -9, yaw: -2.4, when: lit('hollows') },
-    { id: 'moss', x: 46, z: 4, yaw: -1.5, when: ember('hollows') },
+    { id: 'moss', x: 46, z: 4, yaw: -1.5, when: ember('hollows') }, { id: 'marrow', x: 7, z: -53, yaw: -0.6 },
   ],
   spots: [
     { id: 'h-key1', x: 22, z: -46, look: 'parcel', label: 'Take the child\'s boot' }, { id: 'h-key2', x: -40, z: -14, look: 'parcel', label: 'Take the blanket' }, { id: 'h-key3', x: 30, z: 44, look: 'parcel', label: 'Take the tin spoon' },
@@ -130,7 +130,7 @@ const LOWTIDE: RegionDef = {
   flats: [{ x: 8, z: 54, r: 13, h: 1.15 }, { x: 8, z: -20, r: 9, h: 2.1 }],
   trails: [[-28, -20, 8, -20], [8, -20, 8, 14], [8, -20, 62, -28]],
   sea: { low: -1.62, high: 0.42, ebb: 62, flood: 20, turn: 7, shore: 16, floor: -1.5, shelf: { from: 47, to: 74, side: 60, depth: 5 } },
-  npcs: [{ id: 'bristle', x: 7.4, z: -15.4, yaw: 0.5 }, { id: 'moss', x: -54, z: -22, yaw: 1.5, when: ember('lowtide') }],
+  npcs: [{ id: 'bristle', x: 7.4, z: -15.4, yaw: 0.5 }, { id: 'moss', x: -54, z: -22, yaw: 1.5, when: ember('lowtide') }, { id: 'marrow', x: 7, z: -50, yaw: -0.6 }],
   spots: [
     { id: 'page1', x: -26, z: 24, look: 'page', label: 'Read the wet page' }, { id: 'page2', x: 34, z: 25, look: 'page', label: 'Read the wet page' }, { id: 'page3', x: -6, z: 40, look: 'page', label: 'Read the wet page' }, { id: 'page4', x: 15.6, z: 54.6, look: 'page', label: 'Read the last page' },
     { id: 'l-net1', x: 34, z: -14, look: 'rope', label: 'Take the coil of rope' }, { id: 'l-net2', x: 44, z: 12, look: 'rope', label: 'Take the coil of rope' }, { id: 'l-net3', x: 2, z: 60, look: 'rope', label: 'Take the coil of rope' },

@@ -5,10 +5,15 @@ import { TEXT } from '../data/text';
 import { SPELL_IDS, SPELLS, type SpellId } from '../data/spells';
 import { WEAPON_IDS, WEAPONS, type WeaponId } from '../data/weapons';
 import { SPELL_ICON, WEAPON_ICON } from './icons';
-import { Book, tabs, type Page } from './book';
+import { Book, top, type Page } from './book';
+import { ICON, WICK } from './art';
 import type { Bench, Story } from '../story/story';
+import type { UpgradeId } from '../story/state';
 import { rebind, type Input } from '../input/input';
 import { DEFAULT_SETTINGS, type SaveData, type Settings } from '../save/save';
+
+/** Each weapon's feel, off its own numbers: what a hit does, how many a second, how far, and how hard it shoves. */
+const FEEL = Object.fromEntries(WEAPON_IDS.map((w) => { const d = WEAPONS[w], l = d.light; return [w, [d.power, 3 / l.reduce((t, m) => t + m.comboAt, 0), l[0].shot ? 6 : Math.max(l[0].reach, l[1].reach), d.heavy.stagger]]; })) as unknown as Record<WeaponId, [number, number, number, number]>;
 
 type NumKey = 'shake' | 'sensitivity' | 'master' | 'sfx' | 'music';
 const SLIDERS: [NumKey, string, number, number][] = [
@@ -31,7 +36,7 @@ export class Menu {
   constructor(private readonly root: HTMLElement, private readonly save: SaveData, private readonly input: Input) { this.pages = new Book({ root, story: () => this.story(), save, input, close: () => this.onPlay(), bag: () => this.loadout(), sound: () => this.onSound(), kept: () => this.onKept() }); }
   /** The map, and everything else that is written down. */ private readonly pages: Book; story: () => Story | null = () => null; onKept: () => void = () => {}; /** Wake in the lantern again. */ onLife: () => void = () => {}; canLive: () => boolean = () => false;
   get page() { return this.screen === 'book' ? this.pages.page : null; }
-  book(page: Page, bench: Bench | null = null) { this.input.cancelCapture(); this.screen = 'book'; this.pages.show(page, bench); }
+  book(page: Page, bench: Bench | null = null, made: UpgradeId | null = null) { this.input.cancelCapture(); this.screen = 'book'; this.pages.show(page, bench, made); }
 
   close() { this.screen = 'none'; this.root.className = ''; this.root.innerHTML = ''; this.input.cancelCapture(); }
 
@@ -51,13 +56,16 @@ export class Menu {
 
   /** Pick a slot, then a spell. A spell already equipped elsewhere swaps places. */
   loadout(focus = '#resume') {
-    const top = this.screen === 'loadout' ? this.root.querySelector('.panel')?.scrollTop ?? 0 : 0;
+    const was = this.screen === 'loadout' ? this.root.querySelector('.roll')?.scrollTop ?? 0 : 0;
     this.screen = 'loadout'; this.root.className = 'on pause';
     const g = this.save.gear, key = (i: number) => (this.input.device === 'touch' ? String(i + 1) : keyName(this.save.bindings, `spell${i + 1}` as Action, this.input.device));
-    this.root.innerHTML = `<div class="panel loadout" role="dialog" aria-label="Weapons and spells"><header>${this.story() ? tabs('bag') : '<h2>Weapons and spells</h2>'}<div class="row"><button class="main" id="resume">Close</button></div></header>
-      <h3>Weapon</h3><div class="cards">${WEAPON_IDS.map((w) => `<button class="card ${g.weapon === w ? 'on' : ''}" aria-pressed="${g.weapon === w}" data-w="${w}">${WEAPON_ICON[w]}<b>${WEAPONS[w].name}<i>${w[0]!.toUpperCase() + w.slice(1)}</i></b><small>${WEAPONS[w].blurb}</small></button>`).join('')}</div>
-      <h3>Spells: choose a slot, then a spell</h3><div class="picks">${g.spells.map((q, i) => `<button class="${i === this.slot ? 'on' : ''}" aria-pressed="${i === this.slot}" data-s="${i}">${key(i)} ${SPELL_ICON[q]}</button>`).join('')}</div>
-      <div class="cards">${SPELL_IDS.map((q) => `<button class="card ${g.spells[this.slot] === q ? 'on' : ''}" aria-pressed="${g.spells[this.slot] === q}" data-q="${q}">${SPELL_ICON[q]}<b>${SPELLS[q].name}<i>${SPELLS[q].mana} mana, ${SPELLS[q].cooldown} s</i></b><small>${SPELLS[q].blurb}</small></button>`).join('')}</div></div>`;
+    const w = g.weapon, q = g.spells[this.slot]!, touch = this.input.device === 'touch', st = this.story(), max = (k: 0 | 1 | 2 | 3) => Math.max(...WEAPON_IDS.map((o) => FEEL[o][k])), bar = (name: string, k: 0 | 1 | 2 | 3) => `<div class="feel"><small>${name}</small><span>${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round((FEEL[w][k] / max(k)) * 10) ? 'on' : ''}"></i>`).join('')}</span></div>`;
+    this.root.innerHTML = `<div class="panel loadout kit" data-page="bag" role="dialog" aria-label="Weapons and spells">${st ? top('bag', this.save, touch, st.s.petals, st.affordable) : `<header class="top"><h2>Weapons and spells</h2><div class="ends"><button class="main" id="resume">${ICON.shut}<b>Close</b></button></div></header>`}
+      <div class="roll rack"><section class="stand"><div class="wick"><img src="${WICK[w]}" alt="" draggable="false"><div class="plinth"></div></div><div class="arm"><small>${w[0]!.toUpperCase() + w.slice(1)}</small><h3>${WEAPONS[w].name}</h3><p class="why">${WEAPONS[w].blurb}</p>${bar('Damage', 0)}${bar('Speed', 1)}${bar('Reach', 2)}${bar('Knocks over', 3)}</div>
+      <div class="arms">${WEAPON_IDS.map((o) => `<button class="${w === o ? 'on' : ''}" aria-pressed="${w === o}" aria-label="${WEAPONS[o].name}" data-w="${o}">${WEAPON_ICON[o]}<b>${o[0]!.toUpperCase() + o.slice(1)}</b></button>`).join('')}</div></section>
+      <section class="magic"><h3 class="title">Spells <em>${touch ? 'tap' : 'click'} a slot, then a spell</em></h3><div class="sockets">${g.spells.map((o, i) => `<button class="${i === this.slot ? 'on' : ''}" aria-pressed="${i === this.slot}" aria-label="Slot ${i + 1}: ${SPELLS[o].name}" data-s="${i}" style="--c:#${SPELLS[o].color.toString(16).padStart(6, '0')}">${SPELL_ICON[o]}<kbd>${key(i)}</kbd></button>`).join('')}</div>
+      <div class="spells">${SPELL_IDS.map((o) => `<button class="${q === o ? 'on' : ''}" aria-pressed="${q === o}" data-q="${o}" style="--c:#${SPELLS[o].color.toString(16).padStart(6, '0')}">${SPELL_ICON[o]}<b>${SPELLS[o].name}</b>${g.spells.includes(o) ? `<i>${g.spells.indexOf(o) + 1}</i>` : ''}</button>`).join('')}</div>
+      <div class="label spell" style="--c:#${SPELLS[q].color.toString(16).padStart(6, '0')}">${SPELL_ICON[q]}<div><b>${SPELLS[q].name}</b><small>${SPELLS[q].blurb}</small></div><dl><dt>Mana</dt><dd>${SPELLS[q].mana}</dd><dt>Wait</dt><dd>${SPELLS[q].cooldown} s</dd></dl></div></section></div></div>`;
     this.on('resume', () => this.onPlay()); this.root.querySelectorAll<HTMLButtonElement>('[data-page]').forEach((b) => { b.onclick = () => { this.onSound(); if (b.dataset.page !== 'bag') this.book(b.dataset.page as Page); }; });
     const each = (sel: string, f: (b: HTMLButtonElement) => string) => this.root.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => { b.onclick = () => { this.onSound(); const at = f(b); this.onGear(); this.loadout(at); }; });
     each('[data-w]', (b) => { g.weapon = b.dataset.w as WeaponId; return `[data-w="${g.weapon}"]`; });
@@ -67,13 +75,13 @@ export class Menu {
       if (was >= 0) g.spells[was] = g.spells[this.slot]!;
       g.spells[this.slot] = q; return `[data-q="${q}"]`;
     });
-    this.root.querySelector('.panel')!.scrollTop = top; this.root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    this.root.querySelector('.roll')!.scrollTop = was; this.root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
   pause(fromTitle = false) {
     this.screen = 'pause'; this.root.className = 'on pause';
     const s = this.save.settings;
-    this.root.innerHTML = `<div class="panel" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button>${fromTitle ? '' : this.canSkip() ? `<button id="skip">${this.skipName()}</button>` : ''}</div></header>${fromTitle || this.canSkip() || !this.story() ? '' : `<div class="row wrap pages">${([['map', 'Map'], ['journal', 'Journal'], ['craft', 'Upgrades'], ['people', 'People']] as const).map(([p, n]) => `<button data-page="${p}">${n}</button>`).join('')}<button data-page="bag">Weapons</button></div>`}${fromTitle ? '' : `<div class="row" style="flex-wrap: wrap; margin-bottom: 14px">${this.canSkip() ? '' : '<button id="fight">Test: the Snuffer</button>'}<button id="ending">Test: the ending</button></div>${this.canSkip() && !this.visiting() ? '' : `<div class="row warps"><span>${this.visiting() ? 'Looking round. Nothing is saved.' : 'Test: go to'}</span>${WARPS.map(([id, name]) => `<button data-warp="${id}">${name}</button>`).join('')}${this.visiting() ? '<button data-warp="light">Change the light</button><button class="main" data-warp="home">Back to my game</button>' : ''}</div>`}`}
+    this.root.innerHTML = `<div class="panel kit nap" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button>${fromTitle ? '' : this.canSkip() ? `<button id="skip">${this.skipName()}</button>` : ''}</div></header>${fromTitle || this.canSkip() || !this.story() ? '' : `<div class="row wrap pages">${([['map', 'Map'], ['journal', 'Journal'], ['craft', 'Upgrades'], ['people', 'People'], ['bag', 'Weapons']] as const).map(([p, n]) => `<button class="t-${p}" data-page="${p}">${ICON[p]}<b>${n}</b></button>`).join('')}</div>`}${fromTitle ? '' : `<div class="row" style="flex-wrap: wrap; margin-bottom: 14px">${this.canSkip() ? '' : '<button id="fight">Test: the Snuffer</button>'}<button id="ending">Test: the ending</button></div>${this.canSkip() && !this.visiting() ? '' : `<div class="row warps"><span>${this.visiting() ? 'Looking round. Nothing is saved.' : 'Test: go to'}</span>${WARPS.map(([id, name]) => `<button data-warp="${id}">${name}</button>`).join('')}${this.visiting() ? '<button data-warp="light">Change the light</button><button class="main" data-warp="home">Back to my game</button>' : ''}</div>`}`}
       <div class="cols"><section><h3>Settings</h3>
       ${this.input.device === 'touch' ? `<label class="set">Screen<select id="set-screen"><option value="auto" ${s.screen === 'auto' ? 'selected' : ''}>Turns with phone</option><option value="wide" ${s.screen === 'wide' ? 'selected' : ''}>Always sideways</option></select></label>
       <label class="set">Control pad<select id="set-pad"><option value="left" ${s.pad === 'left' ? 'selected' : ''}>Left</option><option value="right" ${s.pad === 'right' ? 'selected' : ''}>Right</option></select></label>` : ''}

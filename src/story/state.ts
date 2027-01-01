@@ -57,11 +57,15 @@ export interface StoryState {
   /** Best times, and the best wave in the ring. */ best: Record<string, number>;
   /** The favour being followed, and the place being walked to. */
   track: string | null; going: RegionId | null;
+  /** Squares of each place that Wick has walked, for the map. Just -1 is all of it. */ trod: Record<RegionId, number[]>;
 }
+/** The map is inked in by squares this many metres across, this many to a side. */
+export const CELL = 11, GRID = 15;
+export const cellAt = (x: number, z: number) => { const k = (v: number) => Math.min(GRID - 1, Math.max(0, Math.round(v / CELL + (GRID - 1) / 2))); return k(z) * GRID + k(x); };
 const each = <T>(f: () => T) => Object.fromEntries(REGION_IDS.map((r) => [r, f()])) as Record<RegionId, T>;
 export const freshStory = (): StoryState => ({
   v: 4, region: 'meadow', step: each(() => 0), camps: each(() => []), taken: [], lanterns: {}, flags: {}, petals: 0,
-  upgrades: Object.fromEntries(UPGRADE_IDS.map((u) => [u, 0])) as Record<UpgradeId, number>, moths: 0, quests: {}, life: 0, kept: [], best: {}, track: null, going: null,
+  upgrades: Object.fromEntries(UPGRADE_IDS.map((u) => [u, 0])) as Record<UpgradeId, number>, moths: 0, quests: {}, life: 0, kept: [], best: {}, track: null, going: null, trod: each(() => []),
 });
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -85,6 +89,8 @@ export function parseStory(v: unknown): StoryState {
   for (const [k, n] of Object.entries(obj(d.best))) if (k.length < 24 && typeof n === 'number' && Number.isFinite(n) && n > 0) s.best[k] = Math.min(n, 9999);
   if (typeof d.track === 'string' && d.track in s.quests) s.track = d.track;
   if (REGION_IDS.includes(d.going as RegionId)) s.going = d.going as RegionId;
+  // A save from before the map was inked in keeps the whole of everywhere it has been.
+  for (const r of REGION_IDS) { const t = obj(d.trod)[r]; s.trod[r] = Array.isArray(t) ? [...new Set(t.filter((q): q is number => Number.isInteger(q) && q >= -1 && q < GRID * GRID))].sort((a, b) => a - b) : d.trod === undefined && (s.step[r] > 0 || s.lanterns[r]) ? [-1] : []; }
   return s;
 }
 

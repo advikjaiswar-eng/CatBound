@@ -31,7 +31,7 @@ export function route(t: Terrain, from: P, to: P, slack = 1.6, wide = 0.55): P[]
   const out = []; for (let c = end; c !== start; c = prev[c]!) out.push({ x: pos(c % N), z: pos((c / N) | 0) });
   return out.reverse();
 }
-const open = (t: Terrain, x: number, z: number, wide: number) => !blocked(t, wide)[idx(z) * N + idx(x)];
+export const open = (t: Terrain, x: number, z: number, wide: number) => !blocked(t, wide)[idx(z) * N + idx(x)];
 /** The same place, or the nearest one with room to stand. */
 export function clearing(t: Terrain, p: P, wide = 0.9, also: (q: P) => boolean = () => true): P {
   const low = (MAP?.sea?.low ?? -99) - 0.3, ok = (x: number, z: number) => open(t, x, z, wide) && t.heightAt(x, z) > low && t.slopeAt(x, z) < 0.8 && also({ x, z });

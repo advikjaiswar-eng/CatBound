@@ -10,6 +10,7 @@ import { Clear, Knock } from '../story/errands';
 import { placeOf } from '../data/regions';
 import type { Story } from '../story/story';
 import { SPELLS, type SpellId } from '../data/spells';
+import { ICON } from './art';
 import { COMMAND_ICON, PETAL, SPELL_ICON, WEAPON_ICON } from './icons';
 import { clamp, lerp } from '../core/math';
 import type { Sim } from '../core/sim';
@@ -47,15 +48,17 @@ export class Hud {
     this.petals = el('div', 'petals', root, `${PETAL}<b>0</b>`); this.tide = el('div', 'tide', root); this.tune = el('div', 'tune', root); this.boss = el('div', 'boss', root, '<span></span><div><i></i></div>'); this.bossFill = this.boss.querySelector('i')!; this.barkEl = el('div', 'bark', root, '<b></b><span></span>'); this.moth = el('div', 'moth', root);
     this.goal = el('div', 'goal', root); this.deed = el('div', 'deed-now', root); this.hint = el('div', 'hint', root); this.prompt = el('div', 'prompt', root);
     this.banner = el('div', 'banner', root, '<strong></strong><span></span>'); this.fade = el('div', 'fade', root); this.fpsEl = el('div', 'fps', root);
+    this.satchel = document.createElement('button'); this.satchel.id = 'satchel'; this.satchel.type = 'button'; this.satchel.setAttribute('aria-label', 'Open the book: map, journal, upgrades, people and weapons'); this.satchel.innerHTML = `${ICON.book}<b>Book</b><kbd></kbd><i></i>`; this.satchel.onclick = () => { this.satchel.blur(); this.onBook(); }; root.append(this.satchel);
     this.refreshKeys();
   }
+  /** The map, the journal and the rest, one press away. */ private readonly satchel: HTMLButtonElement; onBook: () => void = () => {}; onReady: (n: number) => void = () => {}; private readyT = 0; private readyN = -1;
 
   setVisible(v: boolean) { this.root.classList.toggle('off', !v); }
   private key(a: Action) { return `<kbd>${keyName(this.binds(), a, this.device)}</kbd>`; }
   refreshKeys() {
     const move = this.device === 'pad' ? '<kbd>Left stick</kbd>' : ['forward', 'left', 'back', 'right'].map((a) => this.key(a as Action)).join('');
     this.hint.innerHTML = this.device === 'touch' ? `<span>${VIEW.swap ? 'Right' : 'Left'} thumb moves. Push further to gallop.</span><span>${VIEW.swap ? 'Left' : 'Right'} thumb looks around.</span><span>Hold Attack to charge it.</span>` : [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`, `${this.key('map')} map, journal, upgrades`].map((s) => `<span>${s}</span>`).join('');
-    this.lastPrompt = ''; this.gearKey = this.mothKey = '';
+    this.satchel.querySelector('kbd')!.textContent = keyName(this.binds(), 'map', this.device); this.lastPrompt = ''; this.gearKey = this.mothKey = '';
   }
   /** Said without stopping anything. */
   bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
@@ -97,7 +100,7 @@ export class Hud {
   }
 
   private tell(st: Story, dt: number, w: number, h: number) {
-    const s = this.sim, talk = !!st.talk;
+    const s = this.sim, talk = !!st.talk; if ((this.readyT -= dt) < 0) { this.readyT = 0.5; const n = st.affordable; if (n !== this.readyN) { this.readyN = n; this.satchel.lastElementChild!.textContent = n ? String(n) : ''; this.onReady(n); } } this.satchel.classList.toggle('off', st.scene);
     if (st.s.petals !== this.lastPetals) { if (this.lastPetals >= 0) this.petals.animate([{ scale: 1.16 }, { scale: 1 }], 200); this.lastPetals = st.s.petals; this.petals.lastElementChild!.textContent = String(st.s.petals); this.petals.style.display = st.s.petals || st.has('joined') ? 'flex' : 'none'; }
     if (this.barkT > 0) { this.barkT -= dt; if (this.barkT <= 0) this.barkEl.classList.remove('on'); }
     const ck = st.side.work instanceof Clear ? st.side.work.chief : null, b = st.bossEnemy ?? (ck?.active && ck.state !== 'dead' ? ck : null); this.boss.classList.toggle('on', !!b && !talk); if (b) { this.boss.firstElementChild!.textContent = b.def.name; this.bossFill.style.transform = `scaleX(${Math.max(0, b.hp / b.def.hp)})`; }

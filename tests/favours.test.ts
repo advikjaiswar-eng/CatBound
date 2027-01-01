@@ -49,6 +49,12 @@ describe('the cart', () => {
       const h = open(to, s); h.story.arrive(from); h.run(40, () => !h.story.ride); expect(h.story.ride, `${from} into ${to}`).toBeNull(); const p = h.sim.player.pos; expect(Math.hypot(p.x - STOPS[to].x, p.z - STOPS[to].z)).toBeLessThan(9); h.sim.dispose(); }
   }, 120000);
   it('only goes where somebody has been', () => { const s = freshStory(); s.step.meadow = 99; s.lanterns.meadow = { now: 'blaze', first: 'blaze' }; const g = open('meadow', s); g.story.setOff('harbour'); expect(g.story.ride).toBeNull(); });
+  it('offers the next place, and nothing past it', () => {
+    const s = freshStory(); s.step.meadow = 99; s.lanterns.meadow = { now: 'blaze', first: 'blaze' }; for (const r of REGION_IDS) s.flags[`seen-${r}`] = true; s.flags['seen-hollows'] = true; delete s.flags['seen-amberwood'];
+    expect(open('meadow', s).story.stops).toEqual(['amberwood']);
+    s.step.meadow = 1; expect(open('meadow', s).story.stops, 'the road is not open yet').toEqual([]);
+    s.step.meadow = s.step.amberwood = 99; s.lanterns.amberwood = { now: 'ember', first: 'ember' }; delete s.flags['seen-hollows']; s.region = 'amberwood'; expect(open('amberwood', s).story.stops).toEqual(['hollows', 'meadow']);
+  });
   it('can be hurried along', () => { const g = open('meadow', done()); g.story.setOff('harbour'); g.run(1); g.story.ride!.skip(); g.run(3, () => !!g.went()); expect(g.went()).toBe('harbour'); });
 });
 

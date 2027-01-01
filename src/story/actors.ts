@@ -11,6 +11,7 @@ import { Tunic } from '../player/drape';
 import { Limb } from '../player/limb';
 import { Kit, kitModel } from '../world/kit';
 import { gust, valueNoise as vn } from '../world/terrain';
+import { ShopView } from './shop';
 import type { Story } from './story';
 import { Acting, readLine, type Emote } from './acting';
 import type { Shade, Who } from './script';
@@ -143,6 +144,7 @@ export class Villager implements Body {
     n.body.position.x += q.x; n.body.position.y += q.y - q.crouch * 0.9; n.body.position.z += q.z; n.body.rotation.x += q.pitch; n.body.rotation.y += q.twist; n.body.rotation.z += q.roll;
     n.head.rotation.x += q.hx - q.pitch * 0.35; n.head.rotation.y += q.hy; n.head.rotation.z += q.hz; n.earL.rotation.x += q.ear * 0.7; n.earR.rotation.x += q.ear * 0.7; n.earL.rotation.z -= Math.max(0, -q.ear) * 0.7; n.earR.rotation.z += Math.max(0, -q.ear) * 0.7; n.eyes.scale.y *= q.eye;
     n.handL.position.lerp(this.a.set(q.L[0], q.L[1] - q.crouch * 0.7 + q.y, q.L[2]), clamp(q.wL, 0, 1)); n.handR.position.lerp(this.a.set(q.R[0], q.R[1] - q.crouch * 0.7 + q.y, q.R[2]), clamp(q.wR, 0, 1));
+    n.handR.rotation.x = q.tool;
     for (const f of [n.footL, n.footR]) { f.position.y += q.y + 0.04 * q.sit; f.position.z += 0.28 * q.sit; f.position.x *= 1 + 0.2 * q.sit; }
     const say = clamp(q.mouth, 0, 1); this.mouth.scale.set(0.034 + 0.012 * say, 0.004 + 0.036 * say, 0.02); this.mouth.position.y = -0.118 - 0.02 * say; this.mouth.visible = !this.dust && say > 0.08;
     n.body.updateMatrix();
@@ -219,14 +221,14 @@ interface Member { body: Body; id: Who; home: NpcSpot | null; x: number; z: numb
 export class Actors {
   private readonly cast = new Map<string, Member>(); /** Wick, while a scene is on. */ readonly wick = new Acting(2); private readonly missions: MissionView; private readonly items = new Map<string, THREE.Mesh>();
   readonly flicker = new Moth('flicker'); private fPos = V(0, 0, 0); private fVel = V(); private perch = 0; private perchT = 3; private shown = false; /** Which side the talk camera is not on. */ aside = 1; private readonly to = V(); private readonly fBlob: THREE.Mesh;
-  /** Hob's. */ readonly cart: CartView; private readonly watcher: Watcher; private readonly notes: Notes;
+  /** Hob's. */ readonly cart: CartView; /** Where things get made. */ readonly shop: ShopView; private readonly watcher: Watcher; private readonly notes: Notes;
   private readonly decoy: THREE.Object3D; private readonly decoyFx: ReturnType<typeof personalise>;
   /** The pages, while they are in his hands. */ private readonly letter: THREE.Mesh; private readonly glint: THREE.SpriteMaterial;
   private readonly snow: THREE.InstancedMesh; private readonly snowMat: THREE.ShaderMaterial; private snowW = 0; private line = ''; private readonly gateMat = craft();
 
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story) {
     { const k = kitModel('sheets')!; this.letter = new THREE.Mesh(k.solid, this.gateMat); this.letter.castShadow = true; this.letter.visible = false; scene.add(this.letter); } this.glint = new THREE.SpriteMaterial({ map: spark(), color: 0xfff4cc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; this.cart = new CartView(scene, sim, story, this.gateMat); this.watcher = new Watcher(scene, sim, story); this.notes = new Notes(scene, story); scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
+    this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; this.cart = new CartView(scene, sim, story, this.gateMat); this.shop = new ShopView(scene, sim, story, this.gateMat); this.watcher = new Watcher(scene, sim, story); this.notes = new Notes(scene, story); scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
     this.decoy = assets.create('hero'); this.decoyFx = personalise(this.decoy); this.decoyFx.tint(0.82, 0.98, 0.86, 0.9); this.decoy.visible = false; scene.add(this.decoy);
     // Ash. It falls slower than snow and does not melt.
     const N = 520, g = new THREE.PlaneGeometry(1, 1), rng = new Rng(77); this.snowMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: V() }, uA: { value: 0 }, uAsh: shared.uAsh },
@@ -286,16 +288,16 @@ export class Actors {
       if (spot && d > 9 && fresh) { const f = st.frame; c.x = spot.x + f.ux * 2.6; c.z = spot.z + f.uz * 2.6; }
       else if (!spot && d > 0.05 && talk && st.facing === c.home || d > 40) { c.x = to.x; c.z = to.z; }
       else if (d > 0.06 && dt > 0) { const v = Math.min(d, run * dt); c.x += (dx / d) * v; c.z += (dz / d) * v; if (d > 0.3) { c.body.pace = run; yaw = Math.atan2(dx, dz); } }
-      else if (spot) yaw = Math.atan2(hero.x - c.x, hero.z - c.z);
+      else if (spot) yaw = st.making?.by === c.id ? st.making.at.yaw : Math.atan2(hero.x - c.x, hero.z - c.z);
       if (!spot && c.home?.pace && d < 1) c.body.pace = c.home.pace;
       c.yaw = yaw; const y = t.heightAt(c.x, c.z); c.body.root.position.set(c.x, y, c.z); c.blob.position.set(c.x, y + 0.04, c.z);
       const near = Math.hypot(c.x - hero.x, c.z - hero.z); const folk = !!c.home?.key, seen = near < (folk ? 46 : 70) && (near < 7 || !this.lens || !folk || (c.x - this.lens.x) * this.lens.dx + (c.z - this.lens.z) * this.lens.dz > -2); c.body.root.visible = c.blob.visible = seen; const plain = folk && near > (c.plain ? 17 : 19); if (seen && plain !== !!c.plain) { c.plain = plain; c.body.root.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.userData.cast ??= m.castShadow; m.castShadow = !plain && (m.userData.cast as boolean); }); } if (near > 45 || !seen) continue; (c.blob.material as THREE.MeshBasicMaterial).opacity = 0.55 * c.k;
       const mine = talk?.who === c.id, on = !!talk && (st.facing === c.home || !!spot) || !!st.staging && st.facing === c.home; if (fresh && mine && talk?.text) c.body.nod();
       const a = c.body.acting; if (a) { a.talking = mine && saying; if (!talk && c.home) { const job = c.home.work ?? WORK[c.id as NpcId], w = near > 4.2 && !on && c.body.pace === 0 ? job : undefined; if (w ? a.emote !== w : job === a.emote) a.play(w ?? 'none'); } }
       if (c.body instanceof Villager) c.body.low = st.after;
-      c.body.update(dt, time + c.x, on && speaker && !mine ? speaker : hero, yaw, on, near);
+      const busy = st.making?.by === c.id && !talk?.text; c.body.update(dt, time + c.x, on && speaker && !mine ? speaker : hero, yaw, on && !busy, busy ? Math.max(6, near) : near);
     }
-    this.flicker.acting.talking = talk?.who === 'flicker' && saying; this.wick.update(dt); this.missions.update(dt, time, hero); if (!st.ride) this.cart.update(dt, time, hero); this.watcher.update(dt, hero); this.notes.update(time, hero, (id) => this.headOf(id));
+    this.flicker.acting.talking = talk?.who === 'flicker' && saying; this.wick.update(dt); this.missions.update(dt, time, hero); if (!st.ride) this.cart.update(dt, time, hero); this.shop.update(dt, time, hero, st.making ? [...this.cast.values()].find((c) => c.id === st.making!.by && !c.gone)?.body ?? null : null); this.watcher.update(dt, hero); this.notes.update(time, hero, (id) => this.headOf(id));
     // --- things to pick up ---
     const spots = new Set<string>();
     for (const s of [...st.spots, ...st.side.spots]) { spots.add(s.id); if (this.items.has(s.id)) continue; const m = kitModel(`spot-${s.look as SpotLook}`); if (!m) continue; const o = new THREE.Mesh(m.solid, this.gateMat); o.castShadow = o.receiveShadow = true; const big = s.look === 'page' ? 1.35 : 1.25; o.scale.setScalar(big); o.position.set(s.x, t.heightAt(s.x, s.z) + 0.02, s.z); o.rotation.y = s.look === 'page' ? Math.atan2(hero.x - s.x, hero.z - s.z) : s.x * 1.7; const g = new THREE.Sprite(this.glint); g.name = 'glint'; g.position.y = (s.look === 'page' ? 1.2 : 0.62) / big; o.add(g); this.scene.add(o); this.items.set(s.id, o); }
@@ -316,6 +318,7 @@ export class Actors {
     const talk = st.talk, mine = talk?.who === 'flicker', yaw = p.yaw; let face = yaw, quick = 5;
     if (thief) { const roof = thief.stop === 0 && !thief.moving; this.to.set(thief.x, t.heightAt(thief.x, thief.z) + (roof ? 2.3 : thief.moving ? 1.5 : 0.35), thief.z); if (thief.stop === 0) this.to.y = t.heightAt(thief.x, thief.z) + 1.9; face = Math.atan2(hero.x - thief.x, hero.z - thief.z); quick = 14; m.effort = thief.moving ? 0.5 : 0; m.flying += ((thief.stop === RAFTER_END && !thief.moving ? 0 : 1) - m.flying) * damp(8, dt); }
     else if (st.mission instanceof Race && st.mission.d.rival === 'flicker') { const q = st.mission.run; this.to.set(q.x, t.heightAt(q.x, q.z) + 1.1, q.z); face = q.yaw; quick = 14; m.effort = 0.6; m.flying += (1 - m.flying) * damp(8, dt); }
+    else if (st.making) { const b = st.making.at, c = Math.cos(b.yaw), n = Math.sin(b.yaw), x = b.x + c * 2.15 - n * 0.6, z = b.z - n * 2.15 - c * 0.6; this.to.set(x, t.heightAt(x, z) + 0.95, z); face = Math.atan2(b.x - x, b.z - z); quick = 9; m.flying += (1 - m.flying) * damp(8, dt); } // Past Wick, where she can see the sparks and nobody has to look round her.
     else {
       // She keeps to one shoulder until she is bored of it.
       this.perchT -= dt; if (this.perchT < 0) { this.perch = (this.perch + 1 + (Math.random() < 0.5 ? 1 : 0)) % 3; this.perchT = 5 + Math.random() * 8; }
