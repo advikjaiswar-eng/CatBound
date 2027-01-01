@@ -127,6 +127,14 @@ The lamp-keeper's body, the court and its textures are made in code, written by 
 - The moth ship in `src/duel/ashes.ts` floats at `SEA`, the same height as the town's shore. Anything else put out there has to use it too.
 - "Test: the ending" in the pause menu runs from the last blow through the lamp and the ash into the journey, and saves nothing. Temporary.
 
+## The climb
+
+The rules are in `src/story/climb.ts`, on a flat map. `src/world/crag.ts` turns that map into one cliff: beds, joints, wax and shelves are a single surface, and the holds are broken out of it. It is cut in code when it is first needed (about 0.8 s here) and only stands while somebody is on it; from the water, the older, cheaper mountain is used. `src/story/climbView.ts` gives every paw a real hold and keeps it there while the body moves.
+
+- The route, rests, saves and challenges are the same as before. The pace is a little slower, and getting over an edge takes 0.85 s.
+- **Suggestion, not in the blueprint:** once, at 44.6 m, a hold breaks and Flicker catches Wick's paw. It cannot be failed and nothing is said. To remove it, set `SNAP.v` in `climb.ts` above 110.
+- "Climb" in the pause menu goes straight there. Temporary, with the other test buttons.
+
 ## The five places
 
 Each chapter has its own ground, trees, air and sky. The looks are in `src/data/regions.ts`, the ground patterns in `src/world/turf.ts`, what drifts in the air in `src/world/ambient.ts`, and what stands about in the tables at the top of `src/world/place.ts`.

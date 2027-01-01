@@ -25,4 +25,8 @@ describe('the climb', () => {
     for (let g = 0; g < 12; g++) { const c = new Climb([0, 5, 6, 7, 8, 9, 10][g % 7]!); let k: Partial<Intent> = {}, n = 0; run(c, () => { if (n++ % 24 === 0) k = { moveX: rnd() * 2 - 1, moveZ: rnd() * 2 - 0.7, jumpPressed: rnd() < 0.3, braceHeld: rnd() < 0.2 }; const q = k; k = { ...k, jumpPressed: false }; return q; }, 90); expect(c.v).toBeGreaterThan(-3); const was = c.falls; run(c, climber, 300); expect(c.over, `seed ${g} after ${was} falls at ${c.u.toFixed(1)},${c.v.toFixed(1)} ${c.state}`).toBe(true); }
   });
   it('can be skipped, one rest at a time', () => { const c = new Climb(); for (let k = 0; k < 9 && c.state !== 'top'; k++) c.skip(); run(c, () => ({}), 4); expect(c.over).toBe(true); });
+  it('one hold breaks, once, and nobody falls for it', () => {
+    for (const keys of [{}, { moveZ: 1 }, { jumpPressed: true }]) { const c = new Climb(6); c.u = c.pu = 3.4; c.v = c.pv = 44; c.state = 'climb'; run(c, () => ({ moveZ: 1 }), 3, (q) => q.state === 'dangle'); expect(c.state).toBe('dangle'); const r = run(c, () => keys, 5, (q) => q.state !== 'dangle'); expect(c.state).toBe('climb'); expect(r.t).toBeLessThan(3.4); expect(c.falls).toBe(0); c.v = c.pv = 44; run(c, () => ({ moveZ: 1 }), 2); expect(c.signs.length).toBe(0); expect(c.snapped).toBe(true); expect(c.state).not.toBe('dangle'); }
+  });
+  it('gets over an edge in under a second', () => { const c = new Climb(5); c.u = c.pu = 4; c.v = c.pv = 40.2; c.state = 'climb'; run(c, () => ({ moveZ: 1 }), 3, (q) => q.state === 'haul'); const r = run(c, () => ({}), 3, (q) => q.state === 'stand'); expect(r.t).toBeLessThan(1); expect(c.v).toBe(41); });
 });

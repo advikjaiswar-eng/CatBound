@@ -16,14 +16,14 @@ const SLIDERS: [NumKey, string, number, number][] = [
 /** A phone has nothing to rebind, so it gets told what the thumbs do. */
 const thumbs = (swap: boolean) => `<section><h3>Controls</h3><dl class="thumbs"><dt>${swap ? 'Right' : 'Left'} side</dt><dd>Drag to move. Push further to gallop.</dd><dt>${swap ? 'Left' : 'Right'} side</dt><dd>Drag to look, even from a button.</dd><dt>Attack</dt><dd>Tap for quick swings. Hold to charge. In the air, slam.</dd><dt>Dodge</dt><dd>Roll the way you are moving.</dd><dt>Lock</dt><dd>Keep facing one enemy. Swipe to change which.</dd><dt>Weapon</dt><dd>Tap the picture of it to swap.</dd><dt>Bag</dt><dd>Choose weapons and spells.</dd><dt>In a scene</dt><dd>Tap for the next line. Hold to skip.</dd></dl><div class="row" style="margin-top:12px"><button id="defaults">Reset settings</button></div></section>`;
 
-const WARPS = [['meadow', '1 Meadow'], ['amberwood', '2 Amberwood'], ['hollows', '3 Hollows'], ['lowtide', '4 Coast'], ['harbour', '5 Harbour'], ['sail', 'Sail']] as const;
+const WARPS = [['meadow', '1 Meadow'], ['amberwood', '2 Amberwood'], ['hollows', '3 Hollows'], ['lowtide', '4 Coast'], ['harbour', '5 Harbour'], ['sail', 'Sail'], ['climb', 'Climb']] as const;
 
 export class Menu {
   screen: 'title' | 'pause' | 'loadout' | 'none' = 'none';
   private slot = 0;
   onGear: () => void = () => {};
   /** For trying the fight before the story reaches it. To be taken out when the summit is built. */ onFight: () => void = () => {}; /** The same, from the last blow on. Temporary too. */ onEnding: () => void = () => {};
-  /** Temporary: look at any chapter without touching the save. */ onWarp: (to: RegionId | 'home' | 'light' | 'sail') => void = () => {}; visiting: () => boolean = () => false;
+  /** Temporary: look at any chapter without touching the save. */ onWarp: (to: RegionId | 'home' | 'light' | 'sail' | 'climb') => void = () => {}; visiting: () => boolean = () => false;
   /** Out on the water there is nothing to lose by not rowing it twice. */ canSkip: () => boolean = () => false; onSkip: () => void = () => {}; skipName: () => string = () => 'Skip';
   onPlay: () => void = () => {}; onChange: () => void = () => {}; onReset: () => void = () => {}; onSound: () => void = () => {};
   constructor(private readonly root: HTMLElement, private readonly save: SaveData, private readonly input: Input) {}

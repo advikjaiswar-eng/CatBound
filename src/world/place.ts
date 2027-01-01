@@ -12,6 +12,7 @@ import type { Flame } from '../story/state';
 import { grassMaterial, makeSky } from './air';
 import { kitModel, type ModelName } from './kit';
 import { FAR } from '../story/crossing';
+import { Crag } from './crag';
 import { Mount } from './mount';
 import { gust, valueNoise as vn, type Terrain } from './terrain';
 
@@ -23,7 +24,7 @@ export interface Scenery {
   update(dt: number, time: number, hero: THREE.Vector3, camera: THREE.Camera, campActive: boolean[], kindle: boolean): void;
 }
 
-const C = (h: number) => new THREE.Color(h), tmp = new THREE.Color(), SPAN = 170;
+const C = (h: number) => new THREE.Color(h), tmp = new THREE.Color(), tmp2 = new THREE.Color(), SPAN = 170;
 const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
 
 /** Shared by both halves of the sea: the ground under it, which keeps falling past the edge of the map, and a long swell coming in (height, then slope). */
@@ -73,8 +74,9 @@ export class PlaceView implements Scenery {
   private readonly chunks: { mesh: THREE.InstancedMesh; x: number; z: number; full: number }[] = [];
   private readonly windows = new THREE.MeshBasicMaterial({ color: 0xffb35c }); private embers: THREE.MeshStandardMaterial | null = null;
   private readonly sea: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  /** The rock from close to. Made when somebody first takes hold of it. */ crag: Crag | null = null;
   private readonly wet = { value: -99 }; readonly mount: Mount | null = null; private shore: THREE.BufferGeometry | null = null; private open: THREE.BufferGeometry | null = null;
-  /** Out on the water: how far into that evening it is, how far into the shadow of the rock, and where the boat is. */ trip = 0; shade = 0; /** On the rock itself, where the last of the light comes from the side. */ wall = 0; boat: { x: number; z: number } | null = null;
+  /** Out on the water: how far into that evening it is, how far into the shadow of the rock, and where the boat is. */ trip = 0; shade = 0; /** On the rock itself, where the last of the light comes from the side. */ wall = 0; /** How far up it, 0 to 1. */ height = 0; boat: { x: number; z: number } | null = null;
   private readonly w = { dark: 1, blaze: 0, ember: 0 }; private burst = 0; private readonly def: RegionDef;
 
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly flame: () => Flame | null) {
@@ -266,6 +268,7 @@ export class PlaceView implements Scenery {
   }
 
   private readonly cloud = new THREE.Color();
+  cling() { if (!this.crag) this.scene.add((this.crag = new Crag()).root); return this.crag; }
   get airScale() { return this.grassScale < 0.7 ? 0.5 : 1; }
   /** One small light does for all the mushrooms: it goes to whichever lot is nearest. */
   private capLight(dt: number, time: number, hero: THREE.Vector3) {
@@ -287,7 +290,7 @@ export class PlaceView implements Scenery {
       const q = smooth(0, 1, this.trip), d = this.shade, S = SUNSET, D = SHADE, to = (c: THREE.Color, a: THREE.Color, b: THREE.Color) => { c.lerp(tmp.copy(a).lerp(b, d), q); };
       to(u.uTop!.value, S.top, D.top); to(u.uMid!.value, S.mid, D.mid); to(u.uLow!.value, S.low, D.low); to(this.fog.color, S.fog, D.fog); to(this.sun.color, S.sun, D.sun); to(this.hemi.color, S.sky, D.sky); to(this.hemi.groundColor, S.ground, D.ground);
       this.fog.near = lerp(this.fog.near, 40, q); this.fog.far = lerp(this.fog.far, S.far, q); this.sun.intensity = lerp(this.sun.intensity, lerp(S.sunI, D.sunI, d), q); this.hemi.intensity = lerp(this.hemi.intensity, lerp(S.hemi, D.hemi, d), q); this.sunDir.lerp(S.dir, q).normalize();
-      if (this.wall > 0) { const e = smooth(0, 1, this.wall); this.sunDir.lerp(tmpV.set(-0.6, 0.44, -0.66), e).normalize(); this.sun.color.lerp(tmp.set(0xffb596), e); this.sun.intensity = lerp(this.sun.intensity, 2.3, e); this.hemi.intensity = lerp(this.hemi.intensity, 2.5, e); this.fog.far = lerp(this.fog.far, 560, e); }
+      if (this.wall > 0) { const e = smooth(0, 1, this.wall), h = this.height; /* Low, and along the face, so that every edge of it throws a shadow. Lower the higher he is. */ this.sunDir.lerp(tmpV.set(-0.84, lerp(0.34, 0.15, h), -0.5), e).normalize(); this.sun.color.lerp(tmp.set(0xffa65e).lerp(tmp2.set(0xff7c3e), h), e); this.sun.intensity = lerp(this.sun.intensity, lerp(4.6, 4.2, h), e); this.hemi.color.lerp(tmp.set(0xb9a4d4), e); this.hemi.groundColor.lerp(tmp.set(0xb0705c), e); this.hemi.intensity = lerp(this.hemi.intensity, lerp(1.7, 1.45, h), e); this.fog.far = lerp(this.fog.far, 620, e); const u2 = this.sky.material.uniforms, g = 0.75 * e; (u2.uTop!.value as THREE.Color).lerp(tmp.set(0x4c4a92).lerp(tmp2.set(0x343068), h), g); (u2.uMid!.value as THREE.Color).lerp(tmp.set(0xe08a72).lerp(tmp2.set(0xc4607a), h), g); (u2.uLow!.value as THREE.Color).lerp(tmp.set(0xffb050).lerp(tmp2.set(0xff8a3c), h), g); this.fog.color.lerp(tmp.set(0xe09a78), g); }
     }
     const texel = 60 / this.sun.shadow.mapSize.x, sx = Math.round(hero.x / texel) * texel, sz = Math.round(hero.z / texel) * texel, sy = hero.y; this.sun.target.position.set(sx, sy, sz); this.sun.position.copy(this.sunDir).multiplyScalar(70).add(this.sun.target.position);
 
@@ -303,6 +306,7 @@ export class PlaceView implements Scenery {
     if (this.sea) {
       this.water(); this.sea.position.y = this.wet.value = this.sim.sea + 0.03 * Math.sin(time * 0.7); const s = this.sea.material.uniforms; s.uSky!.value.copy(u.uMid!.value).lerp(u.uTop!.value, 0.42 * this.trip); u.uEve!.value = smooth(0, 1, this.trip); u.uCloud!.value.copy(this.cloud).lerp(tmp.setRGB(lerp(1, 0.56, this.shade), lerp(0.8, 0.44, this.shade), lerp(0.76, 0.6, this.shade)), u.uEve!.value); s.uGlint!.value = 1 - 0.94 * this.shade * this.trip; s.uFar!.value = this.fog.far; s.uOpen!.value = this.wall; s.uLight!.value.copy(this.sun.color).lerp(tmp.set(0xffffff), 0.35).multiplyScalar((0.92 + 0.12 * w.blaze) * (1 - 0.3 * this.shade * this.trip));
     }
+    if (this.crag && this.crag.root.visible !== this.wall > 0) { const on = (this.crag.root.visible = this.wall > 0), sc = this.sun.shadow.camera, r = on ? 17 : 30; this.mount!.near(on ? 1 : 0); Object.assign(sc, { left: -r, right: r, top: r, bottom: -r }); sc.updateProjectionMatrix(); }
     this.mount?.loom(this.wall > 0 ? 1 : this.boat ? lerp(0.52, 1, smooth(0, 1, clamp((this.boat.z - 40) / (FAR.z - 60), 0, 1))) : 0.52); this.mount?.light(this.sun.color, this.sun.intensity, this.hemi.color, this.hemi.groundColor, this.hemi.intensity, u.uLow!.value, this.sea?.position.y ?? 0);
     if (this.shipMesh) {
       if (this.shipGone && this.shipGone < 90) this.shipGone += dt; if (this.shipGone) this.away += dt; const g = this.shipGone, go = Math.min(150, 0.35 * g * g / (1 + g * 0.06)), rock = (vn(time * 0.35, 6) - 0.5) * 0.09;

@@ -15,7 +15,7 @@ export class Blow {
     const k = Math.max(warn * 0.4, blow); this.mesh.visible = k > 0.01; if (!this.mesh.visible) return; this.t += dt * (7 + 19 * blow);
     (this.mesh.material as THREE.ShaderMaterial).uniforms.uK!.value = 0.13 + 0.3 * k; this.x.copy(along).normalize(); const n = Math.round(N * (0.25 + 0.75 * smooth(0, 1, k)));
     this.s.forEach((s, i) => {
-      const run = ((s.a * 26 + this.t * s.v) % 26) - 13, wide = (s.b - 0.5) * 9; this.p.copy(at).addScaledVector(this.x, run); this.p.y += wide + 0.35 * Math.sin(run * 0.6 + i); this.z.copy(camera.position).sub(this.p).normalize(); this.p.addScaledVector(this.z, 0.6 + s.c * 4.5);
+      const run = ((s.a * 26 + this.t * s.v) % 26) - 13, wide = (s.b - 0.5) * 9; this.p.copy(at).addScaledVector(this.x, run); this.p.y += wide + 0.35 * Math.sin(run * 0.6 + i); this.z.copy(camera.position).sub(this.p); const gap = this.z.length(); this.z.normalize(); this.p.addScaledVector(this.z, Math.min(0.6 + s.c * 4.5, gap * 0.5));
       this.y.crossVectors(this.z, this.x).normalize(); this.z.crossVectors(this.x, this.y); this.q.setFromRotationMatrix(this.m.makeBasis(this.x, this.y, this.z)); this.k.set(i < n ? 0.8 + 1.9 * k * s.v : 0, 0.02 + 0.03 * s.c, 1); this.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.k));
     }); this.mesh.instanceMatrix.needsUpdate = true;
   }

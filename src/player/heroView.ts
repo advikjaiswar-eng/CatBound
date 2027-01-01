@@ -133,6 +133,8 @@ export class HeroView {
     this.tail.chain.live = false; for (const s of this.scarf) s.chain.live = false;
   }
 
+  private cling = 0;
+  /** What the paws are on, in the world: left and right, then left foot and right foot. `w` is how much each means it, and `tilt` how far the rock leans out. */ on: { at: THREE.Vector3[]; w: number[]; tilt: number } | null = null;
   /** Wind that is not the usual sort, in the world. */ blown: THREE.Vector3 | null = null;
   /** `dt` is 0 while hit-stop holds the frame; `realDt` keeps the flash and cloth alive. */
   update(dt: number, realDt: number, time: number, pos: THREE.Vector3, visibility: number) {
@@ -295,6 +297,8 @@ export class HeroView {
         const s = (k: number) => { const f = ((k % 1) + 1) % 1; return f < 0.5 ? smooth(0, 0.42, f) : 1 - smooth(0.5, 1, f); }, l = s(q.grip * 0.5), r2 = s(q.grip * 0.5 + 0.5), low = 0.12 * q.work, lift = (k: number) => Math.sin(Math.PI * clamp(((((k % 1) + 1) % 1) / 0.42), 0, 1)) * 0.09;
         n.handL.position.lerp(this.a.set(0.27 - 0.05 * q.work, 0.86 + 0.34 * l - low, 0.4 - lift(q.grip * 0.5)), q.hang); this.grip.lerp(this.a.set(-0.27 + 0.05 * q.work, 0.86 + 0.34 * r2 - low, 0.4 - lift(q.grip * 0.5 + 0.5)), q.hang);
         n.footL.position.lerp(this.a.set(0.2, 0.1 + 0.2 * r2, 0.24), q.hang); n.footR.position.lerp(this.a.set(-0.2, 0.1 + 0.2 * l, 0.24), q.hang); twist += (l - r2) * 0.16 * q.hang;
+        if (this.on) { const o = this.on, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), set = (to: THREE.Vector3, i: number, far: number, sx: number, y0: number) => { const P = o.at[i]!, dx = P.x - pos.x, dz = P.z - pos.z; this.a.set(dx * cy - dz * sy, P.y - pos.y, dx * sy + dz * cy); this.c.set(sx, y0, 0.05); this.a.sub(this.c).clampLength(0, far).add(this.c); to.lerp(this.a, o.w[i]! * q.hang); }; set(n.handL.position, 0, 0.74, 0.17, 0.68); set(this.grip, 1, 0.74, -0.17, 0.68); set(n.footL.position, 2, 0.56, 0.12, 0.34); set(n.footR.position, 3, 0.56, -0.12, 0.34);
+          bodyPitch -= o.tilt * q.hang; const hl = n.handL.position, hr = this.grip; twist += clamp((hr.y - hl.y) * -0.75, -0.42, 0.42) * q.hang; this.cling = clamp((hr.y - hl.y) * 0.3, -0.16, 0.16) * q.hang; }
       }
       if (q.lie < -0.01) { n.handL.position.lerp(this.a.set(0.27, 1.4, 0.13), -q.lie); this.grip.lerp(this.a.set(-0.46, 0.5, 0.12), -q.lie); }
       if (q.lie > 0.01) { n.handL.position.lerp(this.a.set(0.5, 0.72, -0.02), q.lie); this.grip.lerp(this.a.set(-0.5, 0.62, -0.04), q.lie); }
@@ -309,7 +313,7 @@ export class HeroView {
     n.body.rotation.set(this.pitch, this.twist, 0);
     const hip = 0.36;
     n.body.position.set(this.hipX * id, bodyY - crouch + hip - hip * Math.cos(this.pitch) + 0.02 * g, -hip * Math.sin(this.pitch) - 0.05 * g);
-    n.body.rotation.z = -this.hipX * 1.1 * id;
+    n.body.rotation.z = -this.hipX * 1.1 * id + (this.on ? this.cling : 0);
     const air = breath(time) * (1 - this.runW); n.torso.scale.set(1 + 0.008 * air, 1 + 0.004 * air, 1 + 0.02 * air);
     const calm = p.state === 'move' ? 1 - g : 0;
     n.head.rotation.set(headPitch - this.pitch * 0.35 * (1 - g) + this.look.x * calm, -this.twist * 0.6 + this.look.y * calm * (0.55 + 0.45 * id), this.lean * 0.4 + this.look.z * id);

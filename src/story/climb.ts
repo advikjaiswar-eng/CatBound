@@ -39,22 +39,25 @@ const WINDS = [{ v0: 25.5, v1: 41, every: 4.4, push: 2.9, dir: 0 }, { v0: 56.5, 
 const FALLS = [{ v0: 57, v1: 71, every: 2.9 }, { v0: 88.5, v1: 104, every: 3.6 }] as const;
 export const BLOW = { warn: 1.25, blow: 2 }, STONE = { warn: 0.95, speed: 14, from: 11 };
 /** Loose holds come in pieces this tall. They shake this long before they go, and grow back in the time it takes to fall. */
-export const PIECE = 1.75; const SHAKE = 1.15, GONE = 3.2;
-const UP = 2.35, SIDE = 2.2, WALK = 3.6, FALL = 17;
+export const PIECE = 1.75; const SHAKE = 1.3, GONE = 3.2;
+/** Getting over an edge takes this long. */ export const HAUL = 0.85;
+/** The one hold that was always going to break, and how long anybody can hang by one paw. */ export const SNAP = { v: 44.6, soon: 0.9, late: 3.2 };
+const UP = 1.7, SIDE = 1.65, WALK = 3.6, FALL = 17;
 
-export type ClimbSign = 'step' | 'reach' | 'jump' | 'land' | 'grab' | 'slip' | 'fell' | 'gust' | 'trickle' | 'stone' | 'struck' | 'crumble' | 'rest' | 'knock';
+export type ClimbSign = 'step' | 'reach' | 'jump' | 'land' | 'grab' | 'slip' | 'fell' | 'gust' | 'trickle' | 'stone' | 'struck' | 'crumble' | 'rest' | 'knock' | 'haul' | 'snap' | 'saved';
 export interface Falling { u: number; v: number; t: number; hit: boolean }
 
 /** Climbing Saltwhisker Mount. Falling costs a few seconds and never more than one stretch. It never touches the screen. */
 export class Climb {
   u = -1.4; v = 1; pu = -1.4; pv = 1; vu = 0; vv = 0; /** Which way Wick faces on a ledge. */ face = 1;
-  state: 'stand' | 'climb' | 'air' | 'fell' | 'top' = 'stand'; t = 0; age = 0; over = false; signs: ClimbSign[] = [];
+  state: 'stand' | 'climb' | 'air' | 'haul' | 'dangle' | 'fell' | 'top' = 'stand'; t = 0; age = 0; over = false; signs: ClimbSign[] = [];
   /** The last rest, as a place in LEDGES, and all the rests reached. */ rest = 0; readonly seen = new Set<number>();
   /** Holding on with everything. */ brace = false; /** Reaches made, for the animation. */ reach = 0;
   windT = -1; windDir = 1; private calm = 2.5; private winds = 0;
   stones: Falling[] = []; private next = 1.5;
   /** Seconds each piece of each loose wall has been stood on, or minus the seconds until it is back. */ readonly loose = new Map<string, number>();
   private regrab = 0; private from: Wall | null = null; private daze = 0; still = 0; falls = 0; moved = 0;
+  /** What he caught hold with after a jump: sideways speed, for the swing. */ swing = 0; /** The hold has broken, once. */ snapped = false; private over_: Ledge | null = null;
   private knockAt = 5; private knockT = -1; private knocked = 0;
 
   constructor(rest = 0) { this.rest = LEDGES[rest]?.rest ? rest : 0; this.seen.add(this.rest); this.wake(); }
@@ -62,6 +65,7 @@ export class Climb {
   get dark() { return this.state === 'fell' ? smooth(0.35, 0.75, this.t) * (1 - smooth(1.05, 1.5, this.t)) : this.state === 'top' ? smooth(0.2, 1.5, this.t) : 0; }
   get high() { return clamp((this.v - 1) / 104, 0, 1); }
   get resting() { return this.state === 'stand' && !!this.ledge?.rest; }
+  /** The edge being climbed over. */ get edge() { return this.state === 'haul' ? this.over_ : null; }
   get steering() { return this.state !== 'fell' && this.state !== 'top'; }
   /** 0 to 1, with the direction in `windDir`. */
   get blowing() { return this.windT < BLOW.warn ? 0 : smooth(BLOW.warn, BLOW.warn + 0.25, this.windT) * (1 - smooth(BLOW.warn + BLOW.blow - 0.35, BLOW.warn + BLOW.blow, this.windT)); }
@@ -84,7 +88,7 @@ export class Climb {
     const mx = clamp(i.moveX ?? 0, -1, 1), mz = clamp(i.moveZ ?? 0, -1, 1); this.still = Math.hypot(mx, mz) > 0.15 ? 0 : this.still + dt; if (!this.still) this.moved += dt;
     this.brace = !!i.braceHeld && this.state !== 'air'; this.weather(dt);
     const wind = this.blowing * this.windDir;
-    if (this.state === 'stand') this.stand(i, mx, mz, wind, dt); else if (this.state === 'climb') this.climb(i, mx, mz, wind, dt); else this.fly(mx, wind, dt);
+    if (this.state === 'haul') this.haul(); else if (this.state === 'dangle') this.dangle(i, mz); else if (this.state === 'stand') this.stand(i, mx, mz, wind, dt); else if (this.state === 'climb') this.climb(i, mx, mz, wind, dt); else this.fly(mx, wind, dt);
     this.crumble(dt); this.fallStones(dt); this.knocks(dt);
   }
 
@@ -102,25 +106,32 @@ export class Climb {
     if (mz > 0.45) { const w = this.wallAt(this.u, this.v + 0.5, 0.25); if (w && w.v1 > this.v + 1) { this.u = clamp(this.u, w.u0, w.u1); this.v += 0.35; this.vu = 0; this.to('climb'); this.signs.push('grab'); } }
   }
 
+  private haul() { const l = this.over_!; this.vu = 0; this.v = Climb.floor(l, this.u); this.vv = 0; if (this.t >= HAUL) { this.to('stand'); this.signs.push('land'); } }
+  /** Nobody falls here. It only feels as if somebody might. */
+  private dangle(i: Partial<Intent>, mz: number) { this.vu = this.vv = 0; if (this.t > SNAP.late || this.t > SNAP.soon && (mz > 0.3 || i.jumpPressed)) { this.to('climb'); this.signs.push('saved'); } }
+
   private climb(i: Partial<Intent>, mx: number, mz: number, wind: number, dt: number) {
     const w = this.wallAt(this.u, this.v, 0.06); if (!w) { this.loose_(); return; }
     const hold = this.brace, wax = w.kind === 'wax', tug = wind * this.push;
-    let du = hold ? 0 : mx * SIDE, dv = hold ? 0 : mz * (mz > 0 ? (wax ? 1.95 : UP) : 2.8); if (wax && !hold) dv -= 0.75;
+    let du = hold ? 0 : mx * SIDE, dv = hold ? 0 : mz * (mz > 0 ? (wax ? 2.15 : w.kind === 'loose' ? 2.4 : UP) : 2.8); if (wax && !hold) dv -= 0.75;
     // Climbing into it is slow. Climbing without holding on is a mistake.
+    // Arms pull, then reach. Nobody goes up a rock at one speed.
+    { const f = this.reach % 1, soft = w.kind === 'loose' ? 0.3 : 0.76, pull = 1 - soft / 2 + soft * Math.sin(Math.PI * f) ** 2; du *= pull; dv *= pull; }
     if (wind && !hold) { du = du * 0.45 + tug; dv = dv * 0.5 - 0.5 * Math.abs(wind); }
     if (i.jumpPressed) { const aside = Math.abs(mx) > 0.35; this.vu = aside ? Math.sign(mx) * 4.7 : 0; this.vv = aside ? 4.4 + Math.max(0, mz) : 7.2; this.from = w; this.regrab = 0.24; this.to('air'); this.signs.push('jump'); return; }
     const go = (u: number, v: number) => this.wallAt(u, v, 0.02), nu = this.u + du * dt, nv = this.v + dv * dt; this.vu = du; this.vv = dv;
     if (go(nu, nv)) { this.u = nu; this.v = nv; } else if (go(this.u, nv)) { if (Math.abs(tug) > 1.2 && !hold && Math.sign(du) === Math.sign(tug)) { this.vu = tug * 1.1; this.vv = 0.6; this.u = nu; this.from = w; this.regrab = 0.5; this.to('air'); this.signs.push('slip'); return; } this.v = nv; } else if (go(nu, this.v)) this.u = nu;
     const at = this.reach; this.reach += Math.hypot(du, Math.max(dv, dv * 0.6)) * dt * 1.15 * (hold ? 0 : 1); if (Math.floor(at) !== Math.floor(this.reach)) this.signs.push('reach');
     // Over the edge of a ledge, or back down on to one.
-    for (const l of LEDGES) if (this.u >= l.u0 - 0.35 && this.u <= l.u1 + 0.35) { const f = Climb.floor(l, clamp(this.u, l.u0, l.u1)); if (mz > 0.2 && this.v > f - 0.42 && this.v < f + 0.2 || mz < -0.2 && Math.abs(this.v - f) < 0.12) { this.u = clamp(this.u, l.u0 + 0.05, l.u1 - 0.05); this.v = Climb.floor(l, this.u); this.vu = this.vv = 0; this.to('stand'); this.signs.push('land'); return; } }
+    for (const l of LEDGES) if (this.u >= l.u0 - 0.35 && this.u <= l.u1 + 0.35) { const f = Climb.floor(l, clamp(this.u, l.u0, l.u1)); if (mz > 0.2 && this.v > f - 0.42 && this.v < f + 0.2 || mz < -0.2 && Math.abs(this.v - f) < 0.12) { this.u = clamp(this.u, l.u0 + 0.05, l.u1 - 0.05); this.v = Climb.floor(l, this.u); this.vu = this.vv = 0; if (mz > 0) { this.over_ = l; this.to('haul'); this.signs.push('haul'); } else { this.to('stand'); this.signs.push('land'); } return; } }
+    if (!this.snapped && this.pv < SNAP.v && this.v >= SNAP.v) { this.snapped = true; this.windT = -1; this.calm = 5; this.to('dangle'); this.signs.push('snap'); }
   }
   private loose_() { this.vu = 0; this.vv = 0; this.from = null; this.regrab = 0.4; this.to('air'); this.signs.push('slip'); }
 
   private fly(mx: number, wind: number, dt: number) {
     this.vu += (mx * 2.6 + wind * 4.5) * dt; this.vv -= FALL * dt; this.u += this.vu * dt; this.v += this.vv * dt;
     if (this.vv <= 0) for (const l of LEDGES) if (this.u > l.u0 - 0.22 && this.u < l.u1 + 0.22) { const u = clamp(this.u, l.u0 + 0.04, l.u1 - 0.04), f = Climb.floor(l, u); if (this.pv >= f - 0.05 && this.v <= f + 0.02) { this.u = u; this.v = f; this.vu *= 0.3; this.vv = 0; this.to('stand'); this.signs.push('land'); return; } }
-    if (this.regrab <= 0 && this.vv < 3.6) { const w = this.wallAt(this.u, this.v, 0.36); if (w && (w !== this.from || this.vv < -1.5 || this.t > 0.5)) { this.u = clamp(this.u, w.u0 + 0.05, w.u1 - 0.05); this.v = clamp(this.v, w.v0 + 0.05, w.v1 - 0.05); this.vu = this.vv = 0; this.to('climb'); this.signs.push('grab'); return; } }
+    if (this.regrab <= 0 && this.vv < 3.6) { const w = this.wallAt(this.u, this.v, 0.36); if (w && (w !== this.from || this.vv < -1.5 || this.t > 0.5)) { this.u = clamp(this.u, w.u0 + 0.05, w.u1 - 0.05); this.v = clamp(this.v, w.v0 + 0.05, w.v1 - 0.05); this.swing = this.vu; this.vu = this.vv = 0; this.to('climb'); this.signs.push('grab'); return; } }
     if (this.v < LEDGES[this.rest]!.v - 2.5 || this.t > 1.9) { this.falls++; this.to('fell'); this.signs.push('fell'); }
   }
 

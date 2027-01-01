@@ -11,8 +11,8 @@ let bad = 0; const ok = (q, t) => { console.log(`${q ? 'ok  ' : 'FAIL'} ${t}`); 
   const press = async (w) => { await p.evaluate(() => { wb.pause(); }); await p.waitForSelector(`[data-warp="${w}"]`, { timeout: 5000 }); await p.evaluate((w) => document.querySelector(`[data-warp="${w}"]`).click(), w); await p.waitForFunction(() => wb.travelling, null, { timeout: 5000 }).catch(() => {}); await p.waitForFunction(() => !wb.travelling, null, { timeout: 90000 }); await p.evaluate(() => { if (wb.arrival.on) wb.arrival.finish(); wb.L?.hud; run(1.2); }); };
   await p.evaluate(() => { wb.pause(); shoot(); }); await p.screenshot({ path: `${out}/menu.png` }); await p.evaluate(() => wb.play());
   for (const w of only) {
-    await press(w); ok(await p.evaluate((w) => wb.story.region === (w === 'sail' ? 'harbour' : w), w), `${w}: stands there`); await p.evaluate('shoot()'); await p.screenshot({ path: `${out}/${w}-dark.png` });
-    if (w !== 'sail') for (const l of ['blaze', 'ember']) { await press('light'); await p.evaluate('run(6)'); ok(await p.evaluate((l) => wb.story.flame === l && wb.sim.objective === 'lit', l), `${w}: ${l}`); await p.evaluate('shoot()'); await p.screenshot({ path: `${out}/${w}-${l}.png` }); }
+    await press(w); ok(await p.evaluate((w) => wb.story.region === (w === 'sail' || w === 'climb' ? 'harbour' : w), w), `${w}: stands there`); await p.evaluate('shoot()'); await p.screenshot({ path: `${out}/${w}-dark.png` });
+    if (w !== 'sail' && w !== 'climb') for (const l of ['blaze', 'ember']) { await press('light'); await p.evaluate('run(6)'); ok(await p.evaluate((l) => wb.story.flame === l && wb.sim.objective === 'lit', l), `${w}: ${l}`); await p.evaluate('shoot()'); await p.screenshot({ path: `${out}/${w}-${l}.png` }); }
     await p.evaluate(() => { wb.story.s.petals += 500; wb.story.hooks.save(); }); ok(pick(await kept()) === was, `${w}: nothing written down`);
   }
   await p.evaluate(() => { wb.pause(); shoot(); }); await p.screenshot({ path: `${out}/menu2.png` }); await p.evaluate(() => wb.play());

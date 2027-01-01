@@ -97,6 +97,9 @@ async function boot() {
     const water = story && actors && world instanceof PlaceView && region === 'harbour' ? new CrossingView(scene, sim, story, world, actors) : null;
     hudRoot.replaceChildren(); const hud = new Hud(hudRoot, sim, rig, () => save.bindings); hud.story = story;
     const wall = water && world instanceof PlaceView ? new ClimbView(scene, sim, story!, world, actors!, water.moth) : null;
+    // The cliff takes a moment to cut, so it is cut while the curtain is down if it is going to be needed soon.
+    if (wall && (story!.step.id === 'sail' || story!.step.id === 'climb') && world instanceof PlaceView) world.cling();
+    if (wall) wall.planted = (hand) => audio.foley(Math.random() < 0.2 ? 'stones' : 'soil', hand ? 0.2 : 0.1, 1 + Math.random() * 0.35);
     return { wall, sim, loop, scene, rig, story, world, hero, enemies, vfx, actors, director, film, water, hud };
   };
   type Level = ReturnType<typeof build>;
@@ -221,12 +224,12 @@ async function boot() {
     if (travelling || trip || away) return; if (!home) { home = save.story; homeDone = structuredClone(save.progress); } const k = REGION_IDS.indexOf(to), s = freshStory(); s.region = to; s.petals = 60; s.upgrades = { ...home.upgrades };
     REGION_IDS.forEach((r, i) => { s.step[r] = i < k ? 99 : 0; s.flags[`seen-${r}`] = true; if (i < k) s.lanterns[r] = { now: i % 2 ? 'ember' : 'blaze', first: 'ember' }; }); if (k > 1) s.flags.joined = true;
     // The very first step is the opening film, and the steps after the lamp are for walking about in.
-    s.step[to] = light ? 99 : at || (to === 'meadow' ? 1 : 0); if (light) { s.lanterns[to] = { now: light, first: light }; if (k > 0) s.flags.joined = true; } save.story = s; play(); void travel(how);
+    s.step[to] = light ? 99 : at || (to === 'meadow' ? 1 : 0); if (light) { s.lanterns[to] = { now: light, first: light }; if (k > 0) s.flags.joined = true; } if (at) s.flags['ship-gone'] = s.flags.spoke = true; save.story = s; play(); void travel(how);
   };
   menu.onWarp = (w) => {
     if (w === 'home') { if (!home || travelling) return; save.story = home; save.progress = homeDone; home = null; play(); void travel(Story.litIn(save.story, save.story.region) ? 'lantern' : 'start'); }
     else if (w === 'light') { const r = save.story.region, now = save.story.lanterns[r]?.now; visit(r, 'lantern', !now ? 'blaze' : now === 'blaze' ? 'ember' : null); }
-    else if (w === 'sail') visit('harbour', 'start', null, STEPS.harbour.findIndex((q) => q.id === 'sail'));
+    else if (w === 'sail' || w === 'climb') visit('harbour', 'start', null, STEPS.harbour.findIndex((q) => q.id === w));
     else visit(w);
   };
   menu.visiting = () => !!home;
@@ -320,10 +323,11 @@ async function boot() {
   const rock = (s: ClimbSign, c: NonNullable<Story['climb']>) => {
     const w = L.wall!;
     switch (s) {
-      case 'step': break; case 'reach': audio.foley(Math.random() < 0.3 ? 'stones' : 'soil', 0.16, 1.2); break; case 'jump': audio.foley('cloth', 0.5, 1.1); break; case 'land': audio.foley('land', 0.5); w.chips(5); break; case 'grab': audio.foley('soil', 0.5, 0.9); w.chips(4); break;
+      case 'step': break; case 'reach': break; case 'jump': audio.foley('cloth', 0.5, 1.1); break; case 'land': audio.foley('land', 0.5); w.chips(5); break; case 'grab': audio.foley('soil', 0.5, 0.9); w.chips(4); break;
       case 'slip': audio.foley('stones', 0.6); w.chips(12); w.bump(0.8); break; case 'fell': audio.foley('yowl', 0.35); audio.foley('gust', 0.5, 1.2); break; case 'gust': audio.foley('gust', 0.95, 0.7); tip('hold'); break;
       case 'trickle': audio.foley('stones', 0.42, 1.5); tip('stone'); break; case 'stone': audio.foley('swing', 0.4, 0.6); break; case 'struck': audio.foley('thud', 0.9, 0.9); audio.foley('stones', 0.7); w.chips(14); w.bump(1.4); break;
       case 'crumble': audio.foley('crack', 0.6, 0.8); audio.foley('stones', 0.6, 0.8); w.pop(c.u, c.v - 0.4); break; case 'rest': audio.foley('fire', 0.2, 1.2); break;
+      case 'haul': audio.foley('cloth', 0.6, 0.85); audio.foley('soil', 0.5, 0.8); w.chips(6); break; case 'snap': audio.foley('crack', 0.95, 1.1); audio.foley('stones', 0.8); audio.foley('yowl', 0.3, 1.2); w.chips(18); w.bump(1.5); break; case 'saved': audio.foley('soil', 0.6); audio.foley('cloth', 0.5, 1.2); break;
       case 'knock': audio.knock({ x: MOUNT.x, y: Math.max(pos.y + 6, MOUNT.high - 30), z: pos.z + 6 }, 0.55 + 1.1 * c.high); if (c.v > 80) w.bump(0.25); break;
     }
   };
@@ -430,7 +434,7 @@ async function boot() {
       showing = film.on; actors.snowNow = showing ? film.snow : null;
     }
     // The boat first, then whoever is in it.
-    const water = L.water, rowing = story?.cross ?? null, wall = L.wall, up = story?.climb ?? null; if (water && !apart && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero); wall?.update(playing || intro ? dt : 0, loop.alpha); if (up) pos.copy(wall!.hero); hero.blown = up ? wall!.wind : null;
+    const water = L.water, rowing = story?.cross ?? null, wall = L.wall, up = story?.climb ?? null; if (water && !apart && afloat) { rig.snap(p.pos, p.yaw); rig.update(0, pos.set(p.pos.x, p.pos.y, p.pos.z), null, 0, 0); } water?.update(playing || intro ? dt : 0, loop.alpha); if (rowing) pos.copy(water!.hero); wall?.update(playing || intro ? dt : 0, loop.alpha); if (up) pos.copy(wall!.hero); hero.on = wall?.paws ?? null; hero.blown = up ? wall!.wind : null;
     if (rowing && !afloat) audio.oars(); afloat = !!rowing || !!up; audio.afloat = rowing ? 1 - rowing.dark : 0; hero.bare = afloat; audio.height = up ? up.high : -1; audio.squall = up ? up.blowing + 0.25 * up.warning : rowing ? rowing.blowing * 0.8 : 0;
     const stage = showing ? film!.focus : pos; hero.acting = story && (story.scene || !actors?.wick.idle) ? actors!.wick : null;
     const animDt = frozen ? 0 : intro ? dt : live;

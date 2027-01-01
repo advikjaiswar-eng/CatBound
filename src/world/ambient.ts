@@ -68,11 +68,11 @@ export class Haze {
 }
 
 /** A few gulls going round and round over the water, with nowhere to be. */
-export function gulls(scene: THREE.Scene, t: Terrain, z: number) {
+export function gulls(scene: THREE.Scene, t: Terrain | null, z: number, x = 0) {
   const g = new THREE.InstancedBufferGeometry(), n = 9, a = new Float32Array(n * 4), rng = new Rng(9);
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, 0, 0, -0.14, 0.42, 0.1, 0, 0.42, 0.1, 0, 0, 0, -0.14, 1, 0, -0.16, 0, 0, 0.12, -0.42, 0.1, 0, 0, 0, -0.14, -0.42, 0.1, 0, -1, 0, -0.16, 0, 0, -0.14, 0.06, 0, 0.1, -0.06, 0, 0.1, 0, 0.02, 0.36, 0.05, 0, -0.1, 0, 0, -0.42, -0.05, 0, -0.1], 3));
-  for (let i = 0; i < n; i++) a.set([rng.range(-34, 34), rng.range(9, 19), z + rng.range(-14, 20), rng.next()], i * 4); g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: shared.uTime, uY: { value: Math.max(0, t.heightAt(0, z)) } },
+  for (let i = 0; i < n; i++) a.set([x + rng.range(-34, 34), rng.range(9, 19), z + rng.range(-14, 20), rng.next()], i * 4); g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: shared.uTime, uY: { value: t ? Math.max(0, t.heightAt(0, z)) : 0 } },
     vertexShader: `attribute vec4 aP; uniform float uTime, uY; varying float vS; void main() { float w = (0.16 + 0.1 * aP.w) * (aP.w > 0.5 ? 1.0 : -1.0), a = uTime * w + aP.w * 40.0, R = 7.0 + 12.0 * aP.w; vec3 p = position * 0.72; float flap = sin(uTime * (5.0 + 3.0 * aP.w) + aP.w * 20.0) * smoothstep(-0.2, 0.7, sin(uTime * 0.5 + aP.w * 30.0)); p.y += abs(p.x) * (0.25 + 0.6 * flap); vS = 0.78 + 0.22 * step(0.0, p.y) - 0.5 * smoothstep(0.55, 0.72, abs(p.x));
       float f = a + (w > 0.0 ? 1.5708 : -1.5708), b = w > 0.0 ? 0.34 : -0.34; p.xy = vec2(p.x * cos(b) - p.y * sin(b), p.x * sin(b) + p.y * cos(b)); p = vec3(p.x * cos(f) + p.z * sin(f), p.y, p.z * cos(f) - p.x * sin(f)); gl_Position = projectionMatrix * viewMatrix * vec4(p + vec3(aP.x + sin(a) * R, uY + aP.y + sin(uTime * 0.3 + aP.w * 9.0), aP.z + cos(a) * R), 1.0); }`,
     fragmentShader: 'varying float vS; void main() { gl_FragColor = vec4(vec3(0.96, 0.97, 1.0) * vS, 1.0);\n#include <colorspace_fragment>\n}' });
