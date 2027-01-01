@@ -1,4 +1,5 @@
 import { VIEW } from '../core/view';
+import type { RegionId } from '../data/world';
 import { ACTION_LABELS, ACTIONS, codeName, keyName, DEFAULT_BINDINGS, type Action } from '../data/bindings';
 import { TEXT } from '../data/text';
 import { SPELL_IDS, SPELLS, type SpellId } from '../data/spells';
@@ -15,11 +16,14 @@ const SLIDERS: [NumKey, string, number, number][] = [
 /** A phone has nothing to rebind, so it gets told what the thumbs do. */
 const thumbs = (swap: boolean) => `<section><h3>Controls</h3><dl class="thumbs"><dt>${swap ? 'Right' : 'Left'} side</dt><dd>Drag to move. Push further to gallop.</dd><dt>${swap ? 'Left' : 'Right'} side</dt><dd>Drag to look, even from a button.</dd><dt>Attack</dt><dd>Tap for quick swings. Hold to charge. In the air, slam.</dd><dt>Dodge</dt><dd>Roll the way you are moving.</dd><dt>Lock</dt><dd>Keep facing one enemy. Swipe to change which.</dd><dt>Weapon</dt><dd>Tap the picture of it to swap.</dd><dt>Bag</dt><dd>Choose weapons and spells.</dd><dt>In a scene</dt><dd>Tap for the next line. Hold to skip.</dd></dl><div class="row" style="margin-top:12px"><button id="defaults">Reset settings</button></div></section>`;
 
+const WARPS = [['meadow', '1 Meadow'], ['amberwood', '2 Amberwood'], ['hollows', '3 Hollows'], ['lowtide', '4 Coast'], ['harbour', '5 Harbour'], ['sail', 'Sail']] as const;
+
 export class Menu {
   screen: 'title' | 'pause' | 'loadout' | 'none' = 'none';
   private slot = 0;
   onGear: () => void = () => {};
   /** For trying the fight before the story reaches it. To be taken out when the summit is built. */ onFight: () => void = () => {}; /** The same, from the last blow on. Temporary too. */ onEnding: () => void = () => {};
+  /** Temporary: look at any chapter without touching the save. */ onWarp: (to: RegionId | 'home' | 'light' | 'sail') => void = () => {}; visiting: () => boolean = () => false;
   /** Out on the water there is nothing to lose by not rowing it twice. */ canSkip: () => boolean = () => false; onSkip: () => void = () => {}; skipName: () => string = () => 'Skip';
   onPlay: () => void = () => {}; onChange: () => void = () => {}; onReset: () => void = () => {}; onSound: () => void = () => {};
   constructor(private readonly root: HTMLElement, private readonly save: SaveData, private readonly input: Input) {}
@@ -64,7 +68,7 @@ export class Menu {
   pause(fromTitle = false) {
     this.screen = 'pause'; this.root.className = 'on pause';
     const s = this.save.settings;
-    this.root.innerHTML = `<div class="panel" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button>${fromTitle ? '' : this.canSkip() ? `<button id="skip">${this.skipName()}</button>` : ''}</div></header>${fromTitle ? '' : `<div class="row" style="flex-wrap: wrap; margin-bottom: 14px">${this.canSkip() ? '' : '<button id="fight">Test: the Snuffer</button>'}<button id="ending">Test: the ending</button></div>`}
+    this.root.innerHTML = `<div class="panel" role="dialog" aria-label="Pause menu"><header><h2>${fromTitle ? 'Settings' : 'Cat nap'}</h2><div class="row"><button class="main" id="resume">${fromTitle ? 'Back' : 'Resume'}</button>${fromTitle ? '' : this.canSkip() ? `<button id="skip">${this.skipName()}</button>` : ''}</div></header>${fromTitle ? '' : `<div class="row" style="flex-wrap: wrap; margin-bottom: 14px">${this.canSkip() ? '' : '<button id="fight">Test: the Snuffer</button>'}<button id="ending">Test: the ending</button></div>${this.canSkip() && !this.visiting() ? '' : `<div class="row warps"><span>${this.visiting() ? 'Looking round. Nothing is saved.' : 'Test: go to'}</span>${WARPS.map(([id, name]) => `<button data-warp="${id}">${name}</button>`).join('')}${this.visiting() ? '<button data-warp="light">Change the light</button><button class="main" data-warp="home">Back to my game</button>' : ''}</div>`}`}
       <div class="cols"><section><h3>Settings</h3>
       ${this.input.device === 'touch' ? `<label class="set">Screen<select id="set-screen"><option value="auto" ${s.screen === 'auto' ? 'selected' : ''}>Turns with phone</option><option value="wide" ${s.screen === 'wide' ? 'selected' : ''}>Always sideways</option></select></label>
       <label class="set">Control pad<select id="set-pad"><option value="left" ${s.pad === 'left' ? 'selected' : ''}>Left</option><option value="right" ${s.pad === 'right' ? 'selected' : ''}>Right</option></select></label>` : ''}
@@ -92,6 +96,7 @@ export class Menu {
     const q = this.root.querySelector<HTMLSelectElement>('#set-quality')!; q.onchange = () => { s.quality = q.value as Settings['quality']; this.onChange(); };
     const pick = (id: string, set: (v: string) => void) => { const e = this.root.querySelector<HTMLSelectElement>(id); if (e) e.onchange = () => { set(e.value); this.onChange(); this.pause(fromTitle); this.root.querySelector<HTMLElement>(id)?.focus({ preventScroll: true }); }; };
     pick('#set-screen', (v) => { s.screen = v as Settings['screen']; }); pick('#set-pad', (v) => { s.pad = v as Settings['pad']; });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-warp]').forEach((b) => { b.onclick = () => this.onWarp(b.dataset.warp as RegionId); });
     this.on('fight', () => this.onFight()); this.on('ending', () => this.onEnding()); this.on('skip', () => this.onSkip());
     this.on('defaults', () => { Object.assign(s, DEFAULT_SETTINGS); Object.assign(this.save.bindings, structuredClone(DEFAULT_BINDINGS)); this.onChange(); this.pause(fromTitle); });
     this.on('progress', (b) => { if (b.dataset.sure) this.onReset(); else { b.dataset.sure = '1'; b.textContent = 'Lose progress? Press again'; } });

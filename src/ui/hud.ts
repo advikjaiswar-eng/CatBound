@@ -102,7 +102,10 @@ export class Hud {
     this.pins.forEach((q, i) => {
       const m = marks[i]; if (!m) { q.e.style.display = 'none'; return; }
       const d = Math.hypot(m.x - p.x, m.z - p.z), y = s.terrain.heightAt(m.x, m.z) + 2.3, ok = this.project(m.x, y, m.z, w, h); let x = this.v.x, Y = this.v.y;
-      if (!ok || x < 40 || x > w - 40 || Y < 70 || Y > h - 60) { const a = -this.rig.bearing({ x: m.x, y: 0, z: m.z }), sx = Math.sin(a), sy = -Math.cos(a), R = Math.min((w / 2 - 44) / Math.max(1e-3, Math.abs(sx)), (h / 2 - 84) / Math.max(1e-3, Math.abs(sy))); x = w / 2 + sx * R; Y = h / 2 + sy * R; }
+      // Never over the buttons along the bottom.
+      const low = this.device === 'touch' ? Math.min(120, h * 0.2) : 150; if (!ok || x < 40 || x > w - 40 || Y < 70 || Y > h - low) { const a = -this.rig.bearing({ x: m.x, y: 0, z: m.z }), sx = Math.sin(a), sy = -Math.cos(a), R = Math.min((w / 2 - 44) / Math.max(1e-3, Math.abs(sx)), (h / 2 - (sy > 0 ? low + 16 : 84)) / Math.max(1e-3, Math.abs(sy))); x = w / 2 + sx * R; Y = h / 2 + sy * R; }
+      // Nor over his health and what he is meant to be doing.
+      const [cw, ch] = this.device === 'touch' ? [Math.min(310, w * 0.66), 142] : [410, 172]; if (!document.body.classList.contains('swap') && x < cw && Y < ch) Y = ch;
       q.e.style.display = d < 3 ? 'none' : 'block'; q.e.style.transform = `translate(${x}px,${Y}px)`; q.d.textContent = `${Math.round(d)} m`;
     });
     const sea = MAP?.sea, t = sea && sea.high > sea.low && p.z > 2 ? (s.tideRising ? 'The tide is coming in' : s.sea < sea.low + 0.05 ? `Low tide for ${Math.ceil(s.tideIn)} s` : 'High tide. Wait for it to turn') : ''; if (t !== this.lastTide) this.tide.textContent = this.lastTide = t; this.tide.classList.toggle('soon', s.tideRising || s.tideIn < 12 && s.sea < 0);

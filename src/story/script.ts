@@ -114,7 +114,7 @@ const MEADOW: Step[] = [
 
 const AMBERWOOD: Step[] = [
   { id: 'arrive', goal: '', do: 'scene', scene: say(
-    ['pip', 'WHO GOES THERE!', { cam: [2.6, 0.75, -50.5, 0, 0.7, -54, 0, 0, 0.1, 40], do: 'sign', put: { pip: [0, 4.4] }, hero: 'startle' }],
+    ['pip', 'WHO GOES THERE!', { cam: [2.6, 0.75, -50.5, 0, 0.72, -58.3, 0, 0, -0.1, 34], do: 'sign', put: { pip: [0, 4.4] }, hero: 'startle' }],
     ['pip', 'Are you a moth? You have to say if you are. It\'s the rule.', { shot: 'close', do: 'point' }],
     { show: { shot: 'hero', hero: 'shake', secs: 1.2 } },
     ['pip', 'It\'s a NO! OPEN THE GATE!', { shot: 'close', do: 'cheer' }],
@@ -308,25 +308,25 @@ const LOWTIDE: Step[] = [
     ['bristle', 'Mind the tide. Out for a minute, in for less. If you\'re standing in it, it\'ll put you back where it found you.', { shot: 'two', do: 'point', hero: 'startle' }]) } },
   { id: 'pages', goal: 'Find the pages at low tide', do: 'take', spots: ['page1', 'page2', 'page3', 'page4'], scenes: {
     page1: say(
-      { show: { shot: 'wide', put: { 'g-cat': [-0.9, 1.4], 'g-moth': [0.8, 1.4] }, also: { 'g-cat': 'offer', 'g-moth': 'offer' }, hero: 'down', secs: 2.2, sfx: 'lint' } },
+      { show: { shot: 'wide', put: { 'g-cat': [-0.9, 1.4], 'g-moth': [0.8, 1.4] }, also: { 'g-cat': 'offer', 'g-moth': 'offer' }, hero: 'read', secs: 2.2, sfx: 'lint' } },
       ['g-cat', '"To the moths of Orrin\'s house: sixty jars of plum. And thanks."', { shot: 'close', do: 'offer' }],
       ['g-moth', '"To the cats of the coast: forty lengths of night-silk. And thanks."', { shot: 'close', do: 'bow' }],
       ['flicker', 'So it runs in the family! Liking jam. In CATS. I mean cats.', { shot: 'moth', do: 'hop', out: ['g-cat', 'g-moth'], hero: 'tilt' }]),
     page2: say(
-      { show: { shot: 'wide', put: { 'g-kit': [-0.4, 1.3], 'g-mothkit': [0.25, 1.3], 'g-cat': [1.7, 2] }, also: { 'g-kit': 'curl', 'g-mothkit': 'curl', 'g-cat': 'down' }, hero: 'down', secs: 2.6, sfx: 'cloth' } },
+      { show: { shot: 'wide', put: { 'g-kit': [-0.4, 1.3], 'g-mothkit': [0.25, 1.3], 'g-cat': [1.7, 2] }, also: { 'g-kit': 'curl', 'g-mothkit': 'curl', 'g-cat': 'down' }, hero: 'read', secs: 2.6, sfx: 'cloth' } },
       ['g-cat', '"Our kittens and theirs fell asleep in the one hammock. It took an hour to work out which was whose."', { shot: 'over', do: 'none', on: 'g-kit' }],
       ['g-cat', '"We did not hurry."', { shot: 'close', do: 'none' }],
       ['flicker', 'Somebody made that up.', { shot: 'moth', do: 'away', out: ['g-cat', 'g-kit', 'g-mothkit'] }],
       ['flicker', '...Read it again.', { shot: 'moth', do: 'look' }]),
     page3: say(
-      { show: { shot: 'wide', put: { 'g-queen': [0, 1.8], 'g-cat': [1.9, 2.6] }, also: { 'g-queen': 'away', 'g-cat': 'sad' }, hero: 'down', secs: 2.4, sfx: 'lint' } },
+      { show: { shot: 'wide', put: { 'g-queen': [0, 1.8], 'g-cat': [1.9, 2.6] }, also: { 'g-queen': 'away', 'g-cat': 'sad' }, hero: 'read', secs: 2.4, sfx: 'lint' } },
       ['g-cat', '"The Queen\'s two kittens went out in the dark, past the point. The sea had them."', { shot: 'over', on: 'g-queen', do: 'sad' }],
       ['g-cat', '"She has stood on the sand since Tuesday. All bells tied."', { shot: 'close', on: 'g-queen' }],
       { show: { shot: 'low', on: 'g-queen', also: { 'g-queen': 'proud' }, secs: 2.2 } },
       ['g-cat', '"She has spoken."', { shot: 'close', do: 'startle' }],
       { show: { shot: 'hero', hero: 'sad', out: ['g-queen', 'g-cat'], secs: 1.6 } }),
     page4: say(
-      { show: { shot: 'wide', put: { 'g-cat': [-1.6, 1], 'g-moth': [0.5, 1.6], 'g-mothkit': [1.3, 1.7] }, also: { 'g-moth': 'up', 'g-mothkit': 'up', 'g-cat': 'up' }, hero: 'down', secs: 2.4 } },
+      { show: { shot: 'wide', put: { 'g-cat': [-1.6, 1], 'g-moth': [0.5, 1.6], 'g-mothkit': [1.3, 1.7] }, also: { 'g-moth': 'up', 'g-mothkit': 'up', 'g-cat': 'up' }, hero: 'read', secs: 2.4 } },
       ['g-cat', '"A light went up over Clover Vale tonight. Then another."', { shot: 'close', do: 'up', also: { 'g-moth': 'up', 'g-mothkit': 'up' } }],
       ['g-cat', '"The moths aboard went to the rail. And then over it."', { shot: 'wide', put: { 'g-moth': [3, 7], 'g-mothkit': [3.8, 7.6] }, do: 'reach' }],
       ['g-cat', '"All of them. They did not even take their hats."', { shot: 'close', do: 'cover' }],
@@ -347,7 +347,7 @@ const LOWTIDE: Step[] = [
   { id: 'kindle', goal: 'Light the Fourth Lantern', do: 'kindle' },
   { id: 'choose', goal: 'Set the lantern\'s shutters', do: 'choose' },
   { id: 'ledger', goal: 'Take the pages to Captain Bristle', do: 'talk', npcs: ['bristle'], scenes: { bristle: say(
-    { show: { shot: 'wide', also: { bristle: 'write' }, hero: 'offer', secs: 2.2, sfx: 'cloth' } },
+    { show: { shot: 'wide', also: { bristle: 'write' }, hero: 'give', secs: 2.2, sfx: 'cloth' } },
     { show: { shot: 'close', on: 'bristle', also: { bristle: 'down' }, secs: 2 } },
     ['bristle', 'So we were friends.', { shot: 'close', do: 'sit' }],
     ['bristle', 'Three hundred years of nailing the shutters closed. And we were friends.', { shot: 'over', do: 'cover' }],

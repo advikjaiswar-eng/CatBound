@@ -476,9 +476,11 @@ export class Story {
       return;
     }
     if (r.kind === 'spot') {
-      const q = this.step, j = this.job; this.s.taken.push(r.spot.id);
-      if (q.do === 'take' && q.scenes[r.spot.id]) { this.meet(r.spot, 1.1, () => this.open(q.scenes[r.spot.id]!(this.s), () => this.hooks.save())); return; }
-      if (r.spot.id === 'm-cache') { this.earn(15); this.meet(r.spot, 1.1, () => this.open([{ show: { shot: 'thing', hero: 'kneel', secs: 1.6 } }, ['*', 'Moon petals, wrapped in silk. And under them, one kitten\'s mitten.', { shot: 'hero', hero: 'tilt' }]])); }
+      const q = this.step, j = this.job, got = () => { if (!this.s.taken.includes(r.spot.id)) this.s.taken.push(r.spot.id); };
+      // It stays where it is until it has been looked at. Leaving halfway leaves it there too.
+      if (q.do === 'take' && q.scenes[r.spot.id]) { this.meet(r.spot, 1.1, () => this.open(q.scenes[r.spot.id]!(this.s), () => { got(); this.hooks.save(); })); return; }
+      if (r.spot.id === 'm-cache') { this.meet(r.spot, 1.1, () => this.open([{ show: { shot: 'thing', hero: 'kneel', secs: 1.6 } }, ['*', 'Moon petals, wrapped in silk. And under them, one kitten\'s mitten.', { shot: 'hero', hero: 'tilt' }]], () => { got(); this.earn(15); this.hooks.save(); })); return; }
+      got();
       if (j) this.sim.emit({ type: 'petals', pos: { ...this.sim.player.pos }, amount: 0 });
       this.hooks.save(); return;
     }

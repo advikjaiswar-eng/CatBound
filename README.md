@@ -126,3 +126,20 @@ The lamp-keeper's body, the court and its textures are made in code, written by 
 - Low quality keeps the glow and the focus, and drops the corner shade.
 - The moth ship in `src/duel/ashes.ts` floats at `SEA`, the same height as the town's shore. Anything else put out there has to use it too.
 - "Test: the ending" in the pause menu runs from the last blow through the lamp and the ash into the journey, and saves nothing. Temporary.
+
+## The five places
+
+Each chapter has its own ground, trees, air and sky. The looks are in `src/data/regions.ts`, the ground patterns in `src/world/turf.ts`, what drifts in the air in `src/world/ambient.ts`, and what stands about in the tables at the top of `src/world/place.ts`.
+
+| Chapter | Place | Ground | In the air |
+| --- | --- | --- | --- |
+| 1 | Lantern Meadow, a spring morning | grass and flowers under chalk cliffs | petals, pollen |
+| 2 | Amberwood, late autumn | fallen leaves, pumpkins, low open hills | leaves, chimney smoke |
+| 3 | The Hollows, deep forest | moss, ferns, glowing mushrooms, giant trees | fireflies, mist |
+| 4 | Saltwhisker Coast | dunes, shells, whale ribs, coral stacks | blown sand, gulls |
+| 5 | Bristle Harbour, before a storm | wet cobbles, painted houses, firs | drizzle |
+
+Nothing a player can bump into was moved for this, so old saves stand where they stood. All of it is built in code; no new files or sources were added.
+
+- "Test: go to" in the pause menu visits any chapter, or the boat. "Change the light" turns the lantern there. Nothing is saved until "Back to my game". Temporary: `WARPS` in `src/ui/menu.ts` and `visit()` in `src/main.ts`.
+- `node tools/audit/warp.cjs <out>` checks those buttons and that the save comes back as it was. `node tools/audit/sweep.cjs <out> <region> [from] [to]` starts every step of a chapter, uses what it points at, and photographs both.

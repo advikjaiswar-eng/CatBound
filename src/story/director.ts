@@ -48,7 +48,7 @@ export class Director {
     if (h && who === 'flicker' && !this.story.thief) { const t = this.story.talk; if (t?.who === 'flicker' || t?.cue.shot === 'moth') { const { ux, uz } = this.face2(), r = 0.78 * this.side; return V(wick.x + ux * 0.2 - uz * r, wick.y + 1.32, wick.z + uz * 0.2 + ux * r); } }
     if (h && put && who !== 'sable') { const lift = h.y - this.ground(h.x, h.z); return V(put.x, this.ground(put.x, put.z) + lift, put.z); }
     if (h) return h;
-    const f = this.story.facing; if (f) return V(f.x, this.ground(f.x, f.z) + (f === LANTERN ? 3.4 : 0.55), f.z);
+    const f = this.story.facing; if (f) return V(f.x, this.ground(f.x, f.z) + (f === LANTERN ? 3.4 : 'look' in f && (f.look === 'jam' || f.look === 'wax') ? 0.08 : 0.55), f.z);
     const { ux, uz } = this.story.frame; return V(wick.x + ux * 2, wick.y + 1, wick.z + uz * 2);
   }
   /** Which way Wick is really looking. */

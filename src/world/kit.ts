@@ -4,6 +4,7 @@ import { LAYER } from '../assets/craft';
 import type { KitModel, SpotLook } from '../data/regions';
 import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 import { valueNoise as vn } from './terrain';
+import { paperBoat } from '../story/paper';
 
 type V = [number, number, number];
 type Layer = keyof typeof LAYER;
@@ -103,10 +104,10 @@ export class Kit {
 
 const LIME = 0xb09cc0, PLASTER = 0xf1e2c4, BEAM = 0x7a5444, PALE = 0xb98f68, IRON = 0x6a6c80, INK = 0x4a3a50, SILK = 0xb9dcc6, ROPE = 0xcdb083;
 
-function house(k: Kit, w: number, d: number, roof: number, wall: number) {
+function house(k: Kit, w: number, d: number, roof: number, wall: number, foot = LIME) {
   const h = 1.75, pitch = 0.86, over = 0.42, ridge = h + 0.35 + Math.tan(pitch) * (d / 2), slope = (d / 2 + over) / Math.cos(pitch);
   // Stone foot, one course, each stone its own size.
-  for (const [ax, L, z] of [[0, w, d / 2], [0, w, -d / 2], [1, d, w / 2], [1, d, -w / 2]] as const) for (let x = -L / 2; x < L / 2 - 0.05;) { const s = Math.min(k.rng.range(0.36, 0.7), L / 2 - x); const m = x + s / 2; k.box(s * 0.97, 0.52, 0.26, LIME, 'rock', { p: ax ? [z, 0.2, m] : [m, 0.2, z], r: [0, ax ? Math.PI / 2 : 0, 0], wonk: 0.05 }); x += s; }
+  for (const [ax, L, z] of [[0, w, d / 2], [0, w, -d / 2], [1, d, w / 2], [1, d, -w / 2]] as const) for (let x = -L / 2; x < L / 2 - 0.05;) { const s = Math.min(k.rng.range(0.36, 0.7), L / 2 - x); const m = x + s / 2; k.box(s * 0.97, 0.52, 0.26, foot, 'rock', { p: ax ? [z, 0.2, m] : [m, 0.2, z], r: [0, ax ? Math.PI / 2 : 0, 0], wonk: 0.05 }); x += s; }
   k.box(w - 0.1, h, d - 0.1, wall, 'linen', { p: [0, h / 2 + 0.38, 0], relief: 0.55, wonk: 0.03 });
   // Gable ends.
   const g = new THREE.BufferGeometry(), y0 = h + 0.3, hw = w / 2 - 0.05, hd = d / 2 - 0.05, top = ridge - 0.12;
@@ -160,16 +161,87 @@ function barrel(k: Kit, x = 0, z = 0, h = 0.92, color = 0xa87c5a) {
   k.cyl(0.29, 0.29, 0.05, BEAM, 'wood', { p: [x, h - 0.06, z] }); for (const y of [0.18, 0.74]) k.add(new THREE.TorusGeometry(0.4, 0.028, 5, 20), IRON, 'metal', { p: [x, y * h / 0.92, z], r: [Math.PI / 2, 0, 0] });
 }
 
-/** Trees the regions swap in for the amber ones. */
-type Extra = 'oakFar' | 'oakA' | 'oakB' | 'oakC' | 'skiff' | 'tealA' | 'tealB' | 'saltA';
+/** The same two houses stand in every village, built out of what that village has. */
+function cottage(k: Kit, roof: number, wall: number, paint: number, foot = LIME) { const { ridge } = house(k, 5, 3.4, roof, wall, foot); door(k, 0.9, 1.72, paint); glass(k, -1.1, 1.25, 1.68, 0); glass(k, 2.5, 1.25, 0.1, Math.PI / 2); glass(k, -0.4, 1.25, -1.68, Math.PI);
+    for (let i = 0; i < 9; i++) k.box(0.5 - i * 0.012, 0.34, 0.5 - i * 0.012, foot, 'rock', { p: [-1.6, 1.6 + i * 0.3, -0.85], r: [0, i * 0.2 - 0.7, 0], wonk: 0.05 }); k.cyl(0.13, 0.16, 0.34, 0xa9765e, 'soil', { p: [-1.6, ridge + 0.75, -0.85] }); }
+function cottageB(k: Kit, roof: number, wall: number, paint: number, foot = LIME) { house(k, 4.6, 3.6, roof, wall, foot); door(k, -0.8, 1.82, paint); glass(k, 1.05, 1.25, 1.78, 0); glass(k, -2.3, 1.25, 0, -Math.PI / 2); glass(k, 0.5, 1.25, -1.78, Math.PI);
+    k.box(1.7, 0.1, 0.34, BEAM, 'wood', { p: [1.05, 0.72, 1.95] }); for (let i = 0; i < 5; i++) k.leaves([0.4 + i * 0.32, 0.86, 1.97], [0.17, 0.15, 0.15], 16, 0.1, [0xe98aa6, 0xf6d56a, 0x79b35a], 0x4d7a45); }
+
+type Leaf = readonly number[];
+/** Tall and pale, with the bark coming off in rings. */
+function birch(k: Kit, seed: number, leaf: Leaf, under: number, full = 1) {
+  const r = new Rng(seed), lean = r.range(-0.3, 0.3), H = r.range(3.5, 4.1), big = 0.27 / Math.sqrt(full), X = (y: number) => lean * (y / H) ** 1.5;
+  k.tube([[0, -0.3, 0], [X(1.2), 1.2, 0.03], [X(2.6), 2.6, -0.03], [X(H + 1), H + 1, 0]], (t) => lerp(0.21, 0.06, t) + 0.1 * Math.max(0, 1 - t * 9), 0xf0e6d6, 'linen', { sides: 9, seg: 14, relief: 0.5 });
+  for (let i = 0; i < 9; i++) { const y = 0.35 + i * 0.38 + r.range(-0.1, 0.1), a = r.next() * TAU, q = lerp(0.2, 0.1, y / H); k.box(q * 1.3, 0.05 + 0.05 * r.next(), 0.05, 0x4a3c3c, 'bark', { p: [X(y) + Math.sin(a) * q * 0.86, y, Math.cos(a) * q * 0.86], r: [0, a, 0] }); }
+  for (let i = 0; i < 5; i++) { const a = i * 2.3 + r.next(), y = H * 0.62 + i * 0.42, R = 0.95 - i * 0.1; k.tube([[X(y), y - 0.5, 0], [X(y) + Math.sin(a) * R * 0.6, y, Math.cos(a) * R * 0.6], [X(y) + Math.sin(a) * R, y + 0.25, Math.cos(a) * R]], (t) => lerp(0.06, 0.025, t), 0xd9ccba, 'linen', { sides: 4, seg: 4 }); k.leaves([X(y) + Math.sin(a) * R * 0.8, y + 0.2, Math.cos(a) * R * 0.8], [0.78, 0.55, 0.78], Math.round(78 * full), big, leaf, under); }
+  k.leaves([X(H + 1), H + 1, 0], [0.72, 0.85, 0.72], Math.round(96 * full), big, leaf, under);
+}
+/** So big that only the trunk is ever in view. The roof of the Hollows. */
+function giant(k: Kit, seed: number, leaf: Leaf, under: number, full = 1) {
+  const r = new Rng(seed), H = 7.4, N = 14, M = 10, g = new THREE.CylinderGeometry(1, 1, 1, N, M, true), p = g.getAttribute('position'), ph = r.next() * 6;
+  for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), v = p.getY(i) + 0.5, q = lerp(0.46, 0.2, v) + 0.75 * Math.exp(-v * 15) * (0.45 + 0.55 * Math.cos(a * 4 + ph)) + (vn(a * 2 + 9 + ph, v * 7) - 0.5) * 0.12; p.setXYZ(i, Math.sin(a) * q + 0.4 * Math.sin(v * 3 + ph) * v, v * H - 0.4, Math.cos(a) * q + 0.3 * Math.cos(v * 2.6 + ph) * v); }
+  g.computeVertexNormals(); k.add(g, 0x5c5560, 'bark', { relief: 1 }); const tx = 0.4 * Math.sin(3 + ph), tz = 0.3 * Math.cos(2.6 + ph);
+  for (let i = 0; i < 5; i++) { const a = i * 1.26 + ph, R = r.range(1.7, 2.3), y = H + r.range(-0.9, 0.5); k.tube([[tx * 0.8, H - 1.7, tz * 0.8], [tx + Math.sin(a) * R * 0.5, y - 0.7, tz + Math.cos(a) * R * 0.5], [tx + Math.sin(a) * R, y, tz + Math.cos(a) * R]], (t) => lerp(0.17, 0.05, t), 0x5c5560, 'bark', { sides: 5, seg: 5 }); k.leaves([tx + Math.sin(a) * R, y + 0.2, tz + Math.cos(a) * R], [1.5, 0.6, 1.5], Math.round(64 * full), 0.46 / Math.sqrt(full), leaf, under);
+    // What hangs down where the light is.
+    if (i % 2) k.tube([[tx + Math.sin(a) * R * 0.9, y - 0.1, tz + Math.cos(a) * R * 0.9], [tx + Math.sin(a) * R * 0.95, y - 1.5, tz + Math.cos(a) * R * 0.92], [tx + Math.sin(a) * R * 0.9, y - r.range(2.4, 3.6), tz + Math.cos(a) * R * 0.9]], (t) => 0.03 * (1 - 0.6 * t), 0x3f7a62, 'linen', { sides: 3, seg: 5 }); }
+  k.leaves([tx, H + 0.9, tz], [1.7, 0.75, 1.7], Math.round(80 * full), 0.46 / Math.sqrt(full), leaf, under);
+  k.leaves([0.3, 0.9, 0.36], [0.34, 0.8, 0.24], 24, 0.13, [0x3f8a5c, 0x57a86e], 0x2c5f48);
+}
+/** A pine that has had the wind in its face all its life. */
+function windpine(k: Kit, seed: number) {
+  const r = new Rng(seed), a = 0.3; k.tube([[0, -0.3, 0], [0.12, 0.8, 0], [0.6, 1.8, a * 0.2], [1.5, 2.5, a]], (t) => lerp(0.24, 0.08, t), 0xa08a7c, 'bark', { sides: 8, seg: 12 }); k.tube([[0.35, 1.35, 0], [0.5, 2.1, -0.3], [0.9, 2.5, -0.7]], (t) => lerp(0.09, 0.04, t), 0xa08a7c, 'bark', { sides: 5, seg: 5 });
+  for (const [x, y, z, w] of [[1.7, 2.75, a, 1.1], [1, 2.95, -0.75, 0.8], [2.5, 2.6, 0.5, 0.75], [0.8, 2.45, 0.6, 0.55]] as const) k.leaves([x, y, z], [w * 1.15, 0.24, w * 0.8], 70, 0.2 * r.range(0.9, 1.1), [0x4f9a86, 0x6fb496, 0x3f8478, 0x8cc4a0], 0x35685f);
+}
+/** Dark, narrow, and made for bad weather. */
+function fir(k: Kit, seed: number, full = 1) {
+  const r = new Rng(seed); k.tube([[0, -0.3, 0], [0, 1.4, 0], [0.04, 5, 0]], (t) => lerp(0.19, 0.03, t), 0x6a5a5c, 'bark', { sides: 7, seg: 8 });
+  for (let i = 0; i < 6; i++) { const t = i / 5; k.leaves([0.02 * i, 1.15 + i * 0.72, 0], [lerp(1.2, 0.26, t), 0.42, lerp(1.2, 0.26, t)], Math.round(lerp(80, 26, t) * full), 0.28 / Math.sqrt(full) * r.range(0.9, 1.1), [0x2f6a66, 0x3f7f74, 0x28585c, 0x57917e], 0x204648); }
+}
+/** Everything that glows here is the same cold green. */
+function caps(k: Kit, list: readonly (readonly [number, number, number, number])[], cap: number | null, stem: number) {
+  for (const [x, z, h, w] of list) { k.tube([[x, -0.05, z], [x + h * 0.08, h * 0.6, z], [x + h * 0.04, h, z]], (t) => w * lerp(0.24, 0.15, t), stem, 'linen', { sides: 6, seg: 5, relief: 0.2 }); const dome = new THREE.SphereGeometry(w, 14, 6, 0, TAU, 0, Math.PI * 0.52); if (cap === null) { k.lamp(dome, { p: [x + h * 0.04, h - w * 0.15, z], s: [1, 0.72, 1] }); } else { k.add(dome, cap, 'linen', { p: [x + h * 0.04, h - w * 0.15, z], s: [1, 0.8, 1], relief: 0.15 }); for (let i = 0; i < 5; i++) k.ball(w * 0.13, 0xfff2e0, 'linen', { p: [x + h * 0.04 + Math.sin(i * 1.3) * w * 0.62, h + w * 0.38, z + Math.cos(i * 1.3) * w * 0.62], s: [1, 0.5, 1] }); }
+    { const u = new THREE.CircleGeometry(w * 0.98, 14); u.rotateX(Math.PI / 2); k.add(u, cap === null ? 0x9fe8d0 : 0xf2e2cc, 'linen', { p: [x + h * 0.04, h - w * 0.17, z] }); } }
+}
+function frond(k: Kit, n: number, L: number, colors: Leaf) {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], sf: number[] = [], c = new THREE.Color();
+  for (let i = 0; i < n; i++) { const a = (i / n) * TAU + k.rng.range(-0.2, 0.2), l = L * k.rng.range(0.75, 1.1), up = k.rng.range(0.6, 0.95), at = (t: number) => [Math.sin(a) * l * t * 0.85, l * up * Math.sin(t * 2.3) * 0.62, Math.cos(a) * l * t * 0.85] as const; c.set(colors[i % colors.length]!);
+    for (let j = 1; j < 9; j++) { const t = j / 9, P = at(t), Q = at(t + 0.1), w = l * 0.3 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) * (1.06 - t) * 1.25; for (const s of [-1, 1]) { const ex = P[0] + Math.cos(a) * w * s + Math.sin(a) * w * 0.35, ez = P[2] - Math.sin(a) * w * s + Math.cos(a) * w * 0.35, ey = P[1] - w * 0.16; for (const o of [0, 1]) { const T = [[P[0], P[1], P[2]], [ex, ey, ez], [Q[0], Q[1], Q[2]]]; if (o) T.reverse(); for (const q of T) { pos.push(q[0]!, q[1]!, q[2]!); nor.push(0, 1, 0); const sh = 0.55 + 0.6 * t; col.push(c.r * sh, c.g * sh, c.b * sh); sf.push(LAYER.fur / 16, 0.9, 0, 0.3); } } } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('_surf', new THREE.Float32BufferAttribute(sf, 4)); g.setIndex(pos.length / 3 ? Array.from({ length: pos.length / 3 }, (_, i) => i) : []); k.push(g);
+}
+const GOLD = [0xf2c23a, 0xe8a42e, 0xf6d860, 0xdc8a2c], TEAL = [0x1f6a5c, 0x2f8a70, 0x185048, 0x4aa886];
+
+/** What each region has that no other does. */
+type Extra = 'oakFar' | 'oakA' | 'oakB' | 'oakC' | 'skiff' | 'birchA' | 'birchB' | 'birchFar' | 'giantA' | 'giantB' | 'giantFar' | 'windpine' | 'fir' | 'firFar' | 'thatch' | 'thatchB' | 'townA' | 'townB' | 'townC' | 'townD'
+  | 'leafpile' | 'pumpkin' | 'logs' | 'toadstool' | 'goldfern' | 'fern' | 'glowcap' | 'glowbig' | 'root' | 'shells' | 'starfish' | 'drift' | 'stack' | 'ribs' | 'marram' | 'lamp' | 'bunting' | 'pots' | 'seapink' | 'sheets';
 export type ModelName = KitModel | Extra | `spot-${SpotLook}`;
 const BUILD: Partial<Record<KitModel | Extra, (k: Kit) => void>> = {
-  oakFar: (k) => tree(k, 11, [0x6a9a3c, 0x84b04a, 0x4f8636, 0xa0bf58], 0x3f6a30, 0.4), oakA: (k) => tree(k, 11, [0x6a9a3c, 0x84b04a, 0x4f8636, 0xa0bf58], 0x3f6a30, 0.72), oakB: (k) => tree(k, 29, [0xe8a4b4, 0xf2c2c8, 0xd98a9e, 0xf7dad6], 0xa86f7c, 0.72), oakC: (k) => tree(k, 17, [0xd8a83e, 0xe6c25a, 0xc98f3a, 0xa9ae4a], 0x94702e, 0.72),
-  tealA: (k) => tree(k, 11, [0x5fb088, 0x7cc48c, 0x4f9f92, 0xa9cf86], 0x4a8a72), tealB: (k) => tree(k, 29, [0x8f8fd6, 0xa8a2e2, 0x7fa6cc, 0xc4b2e6], 0x6a6aa8), saltA: (k) => tree(k, 17, [0xa6c26a, 0xc6d286, 0x86b078], 0x7a9a58),
-  cottage: (k) => { const { ridge } = house(k, 5, 3.4, 0x96607c, PLASTER); door(k, 0.9, 1.72, 0x4f8f8c); glass(k, -1.1, 1.25, 1.68, 0); glass(k, 2.5, 1.25, 0.1, Math.PI / 2); glass(k, -0.4, 1.25, -1.68, Math.PI);
-    for (let i = 0; i < 9; i++) k.box(0.5 - i * 0.012, 0.34, 0.5 - i * 0.012, LIME, 'rock', { p: [-1.6, 1.6 + i * 0.3, -0.85], r: [0, i * 0.2 - 0.7, 0], wonk: 0.05 }); k.cyl(0.13, 0.16, 0.34, 0xa9765e, 'soil', { p: [-1.6, ridge + 0.75, -0.85] }); },
-  cottageB: (k) => { house(k, 4.6, 3.6, 0x4f7d86, 0xe9d6bb); door(k, -0.8, 1.82, 0xb8697a); glass(k, 1.05, 1.25, 1.78, 0); glass(k, -2.3, 1.25, 0, -Math.PI / 2); glass(k, 0.5, 1.25, -1.78, Math.PI);
-    k.box(1.7, 0.1, 0.34, BEAM, 'wood', { p: [1.05, 0.72, 1.95] }); for (let i = 0; i < 5; i++) k.leaves([0.4 + i * 0.32, 0.86, 1.97], [0.17, 0.15, 0.15], 16, 0.1, [0xe98aa6, 0xf6d56a, 0x79b35a], 0x4d7a45); },
+  oakFar: (k) => tree(k, 11, [0x6a9a3c, 0x84b04a, 0x4f8636, 0xa0bf58], 0x3f6a30, 0.4), oakA: (k) => tree(k, 11, [0x6a9a3c, 0x84b04a, 0x4f8636, 0xa0bf58], 0x3f6a30, 0.72), oakB: (k) => tree(k, 29, [0xe8a4b4, 0xf2c2c8, 0xd98a9e, 0xf7dad6], 0xa86f7c, 0.72), oakC: (k) => tree(k, 17, [0xfff6f0, 0xffe8ec, 0xf6f4e0, 0xffffff], 0xd8b8c0, 0.72),
+  birchA: (k) => birch(k, 11, GOLD, 0xb87c28), birchB: (k) => birch(k, 23, [0xe87a2c, 0xf29a3c, 0xd85c2c, 0xf4b84c], 0x9c4a24), birchFar: (k) => birch(k, 11, GOLD, 0xb87c28, 0.4),
+  giantA: (k) => giant(k, 11, TEAL, 0x143c3a), giantB: (k) => giant(k, 31, [0x2a5c7c, 0x3a7a94, 0x1f4664, 0x4f9ab0], 0x16324a), giantFar: (k) => giant(k, 11, TEAL, 0x143c3a, 0.5),
+  windpine: (k) => windpine(k, 5), fir: (k) => fir(k, 9), firFar: (k) => fir(k, 9, 0.5),
+  thatch: (k) => cottage(k, 0xb5542e, 0xf0d8a8, 0x7a8a3c, 0xb08868), thatchB: (k) => cottageB(k, 0x8a5a34, 0xe2b878, 0xa8402c, 0xb08868),
+  townA: (k) => cottage(k, 0x3a4660, 0xd0523e, 0xf2e8d2, 0x77879a), townB: (k) => cottageB(k, 0x3f4a66, 0xecb23e, 0x2f6f8c, 0x77879a), townC: (k) => cottage(k, 0x454a5c, 0x3f8fae, 0xf0c04a, 0x77879a), townD: (k) => cottageB(k, 0x384a58, 0xf0e8e0, 0xc8483c, 0x77879a),
+  leafpile: (k) => { k.leaves([0, 0.06, 0], [0.9, 0.26, 0.8], 90, 0.2, [0xe8a42e, 0xd85c2c, 0xb83c2c, 0xf2c23a], 0x8a4424); },
+  pumpkin: (k) => { for (const [x, z, R] of [[0, 0, 0.34], [0.55, 0.2, 0.22], [-0.3, 0.5, 0.16]] as const) { const g = new THREE.SphereGeometry(R, 24, 12), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), q = 1 - 0.1 * Math.abs(Math.cos(a * 5)) ** 4; p.setXYZ(i, p.getX(i) * q, p.getY(i) * 0.78, p.getZ(i) * q); } g.computeVertexNormals(); k.add(g, 0xee7a22, 'leather', { p: [x, R * 0.7, z], relief: 0.3, rough: 0.6 }); k.tube([[x, R * 1.35, z], [x + 0.03, R * 1.65, z], [x + 0.1, R * 1.8, z]], 0.03, 0x6f7f3c, 'bark', { sides: 5 }); } },
+  logs: (k) => { for (const [x, y] of [[-0.5, 0.2], [0, 0.2], [0.5, 0.2], [-0.25, 0.55], [0.25, 0.55], [0, 0.9]] as const) { k.cyl(0.21, 0.21, 1.5, 0xe4d8c6, 'linen', { p: [x, y, 0], r: [Math.PI / 2, 0, 0], relief: 0.5 }); for (const z of [-0.76, 0.76]) k.cyl(0.17, 0.17, 0.02, 0xd9a868, 'wood', { p: [x, y, z], r: [Math.PI / 2, 0, 0] }); } },
+  toadstool: (k) => caps(k, [[0, 0, 0.34, 0.2], [0.28, 0.12, 0.2, 0.13], [-0.2, 0.22, 0.15, 0.1]], 0xd8382c, 0xf4ead8), goldfern: (k) => frond(k, 9, 0.75, [0xd8923a, 0xc86a2c, 0xe4b04a]), fern: (k) => frond(k, 11, 1.05, [0x3f9a72, 0x2f7f62, 0x57b488]),
+  glowcap: (k) => caps(k, [[0, 0, 0.3, 0.15], [0.24, 0.14, 0.2, 0.1], [-0.2, 0.16, 0.16, 0.09], [0.06, -0.24, 0.12, 0.07]], null, 0xcfe8dc), glowbig: (k) => caps(k, [[0, 0, 1.25, 0.52], [0.7, 0.35, 0.8, 0.34], [-0.55, 0.4, 0.5, 0.24], [0.2, -0.6, 0.34, 0.17]], null, 0xbfe0d6),
+  root: (k) => { k.tube([[-1.8, -0.25, 0], [-0.9, 0.35, 0.2], [0, 0.55, 0], [0.9, 0.28, -0.25], [1.8, -0.25, 0]], (t) => 0.09 + 0.1 * Math.sin(t * Math.PI), 0x5c5560, 'bark', { seg: 18 }); k.leaves([0.1, 0.6, 0], [0.7, 0.12, 0.2], 26, 0.12, [0x3f8a5c, 0x57a86e], 0x2c5f48); },
+  shells: (k) => { for (let i = 0; i < 6; i++) { const a = i * 2.1, q = 0.1 + i * 0.09, g = new THREE.ConeGeometry(0.09 + 0.02 * (i % 3), 0.07, 9); k.add(g, [0xffe6da, 0xf7b8a4, 0xfff6ea, 0xe8c8dc][i % 4]!, 'linen', { p: [Math.sin(a) * q, 0.035, Math.cos(a) * q], r: [0.3 * Math.sin(a), a, 0], relief: 0.6, rough: 0.5 }); } },
+  starfish: (k) => { for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; k.tube([[0, 0.05, 0], [Math.sin(a) * 0.14, 0.055, Math.cos(a) * 0.14], [Math.sin(a + 0.1) * 0.27, 0.02, Math.cos(a + 0.1) * 0.27]], (t) => 0.065 * (1 - t * 0.75), 0xf0653c, 'knit', { sides: 6, seg: 5 }); } },
+  drift: (k) => { k.tube([[-1.5, 0.1, 0.1], [-0.5, 0.24, -0.1], [0.5, 0.2, 0.08], [1.5, 0.42, -0.1]], (t) => 0.15 - 0.08 * t, 0xe2d6c6, 'bark', { seg: 14 }); k.tube([[0.4, 0.22, 0], [0.8, 0.6, 0.3], [0.9, 0.95, 0.5]], (t) => 0.07 - 0.045 * t, 0xe2d6c6, 'bark'); k.tube([[-0.5, 0.24, 0], [-0.8, 0.5, -0.4], [-1.1, 0.55, -0.7]], (t) => 0.06 - 0.04 * t, 0xd8cab8, 'bark'); },
+  // The sea has been at these from underneath.
+  stack: (k) => { const N = 18, M = 22, g = new THREE.CylinderGeometry(1, 1, 1, N, M), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z), a = Math.atan2(x, z), v = p.getY(i) + 0.5, q = rr * (1.5 + 0.55 * smooth(0.12, 0.3, v) - 0.75 * smooth(0.45, 1, v) + 0.14 * Math.sin(v * 46) * (1 - v * 0.4) + (vn(a * 1.6 + 7, v * 6) - 0.5) * 0.9); p.setXYZ(i, Math.sin(a) * q + 0.5 * v * v, v * 9 - 1.5, Math.cos(a) * q); } g.computeVertexNormals(); k.add(g, 0xe89a80, 'rock', { relief: 1, vary: 0.05 }); k.leaves([0.5, 7.5, 0], [0.95, 0.25, 0.9], 50, 0.24, [0x9cc08a, 0xc4cc84], 0x6a8a5c); },
+  ribs: (k) => { for (let i = 0; i < 8; i++) { const z = -4 + i * 1.15, h = 3.1 * Math.sin(0.5 + (i / 8) * 2.2); for (const s of [-1, 1]) k.tube([[s * 0.15, -0.3, z], [s * h * 0.62, h * 0.35, z], [s * h * 0.6, h * 0.85, z + 0.1], [s * h * 0.16, h * 1.12, z + 0.2]], (t) => 0.17 - 0.1 * t, 0xfaf2e4, 'linen', { seg: 14, relief: 0.5 }); } k.tube([[0, 0.05, -4.6], [0, 0.18, 0], [0, 0.02, 5]], 0.24, 0xf2e8d8, 'linen', { seg: 20 }); },
+  marram: (k) => { for (let i = 0; i < 26; i++) { const a = k.rng.next() * TAU, r = k.rng.next() * 0.22, h = k.rng.range(0.5, 1.05), x = Math.sin(a) * r, z = Math.cos(a) * r; k.tube([[x, -0.1, z], [x * 1.4 + 0.1, h * 0.65, z * 1.4], [x * 2.2 + 0.42, h * 0.95, z * 2.2]], (t) => 0.016 * (1 - t * 0.85), [0xc8cc80, 0xa4b878, 0xe0d690][i % 3]!, 'linen', { sides: 3, seg: 4 }); } },
+  lamp: (k) => { k.tube([[0, -0.3, 0], [0, 1.4, 0], [0, 2.7, 0], [0.16, 3.02, 0], [0.5, 3.05, 0]], (t) => 0.075 - 0.03 * t, 0x3c4658, 'metal', { seg: 14 }); k.cyl(0.16, 0.13, 0.22, 0x59677c, 'rock', { p: [0, 0.06, 0] }); k.lamp(new THREE.SphereGeometry(0.15, 12, 8), { p: [0.5, 2.72, 0], s: [1, 1.2, 1] }); k.add(new THREE.ConeGeometry(0.22, 0.16, 8), 0x3c4658, 'metal', { p: [0.5, 2.96, 0] }); k.cyl(0.11, 0.13, 0.05, 0x3c4658, 'metal', { p: [0.5, 2.53, 0] }); },
+  bunting: (k) => { for (const s of [-1, 1]) k.pole([s * 3.6, -0.2, 0], [s * 3.6, 3.7, 0], 0.07, 0xf2e8d2, 'wood'); const y = (x: number) => 3.55 - 0.75 * (1 - (x / 3.6) ** 2); k.tube([-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6].map((x) => [x, y(x), 0] as V), 0.018, ROPE, 'linen', { sides: 4, seg: 24 });
+    for (let i = 0; i < 13; i++) { const x = -3.3 + i * 0.55; if (i % 4 === 2) { k.lamp(new THREE.SphereGeometry(0.1, 10, 7), { p: [x, y(x) - 0.17, 0] }); continue; } const g = new THREE.BufferGeometry(), a = [x - 0.19, y(x - 0.19), 0], b = [x + 0.19, y(x + 0.19), 0], c = [x + 0.03, y(x) - 0.44, 0.06]; g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...c, ...b, ...a, ...b, ...c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0.5, 0.8, 0, 0.5, 0.8, 0, 0.5, 0.8, 0, 0.5, -0.8, 0, 0.5, -0.8, 0, 0.5, -0.8], 3)); k.add(g, [0xe0503c, 0xf4c040, 0x3f9ab8, 0xf6efe0, 0xe8809c][i % 5]!, 'linen', { vary: 0 }); } },
+  pots: (k) => { for (const [x, y, z, a] of [[0, 0, 0, 0], [0.95, 0, 0.1, 0.3], [0.45, 0.52, 0.05, 0.1]] as const) { k.box(0.84, 0.07, 0.56, PALE, 'wood', { p: [x, y + 0.05, z], r: [0, a, 0] }); for (const q of [-0.36, 0, 0.36]) k.tube([[x + q, y + 0.06, z - 0.26], [x + q, y + 0.42, z - 0.18], [x + q, y + 0.5, z], [x + q, y + 0.42, z + 0.18], [x + q, y + 0.06, z + 0.26]], 0.025, BEAM, 'wood', { sides: 5, seg: 12 }); for (let i = 1; i < 7; i++) { const t = (i / 7) * Math.PI; k.pole([x - 0.38, y + 0.06 + Math.sin(t) * 0.44, z + Math.cos(t) * 0.26], [x + 0.38, y + 0.06 + Math.sin(t) * 0.44, z + Math.cos(t) * 0.26], 0.012, 0x4f9a8c, 'linen'); } } k.ball(0.17, 0xe0503c, 'leather', { p: [1.35, 0.15, 0.5], rough: 0.5 }); k.ball(0.14, 0xf4c040, 'leather', { p: [1.1, 0.13, 0.72], rough: 0.5 }); },
+  seapink: (k) => { k.leaves([0, 0.06, 0], [0.34, 0.13, 0.32], 34, 0.13, [0x5f9a72, 0x7ab088], 0x3f6a54); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.06 + 0.026 * i, h = 0.26 + 0.05 * (i % 3); k.tube([[Math.sin(a) * r, 0.05, Math.cos(a) * r], [Math.sin(a) * r * 1.2, h, Math.cos(a) * r * 1.2]], 0.009, 0x7ab088, 'linen', { sides: 3, seg: 2 }); k.ball(0.055, i % 2 ? 0xf08cb4 : 0xf8b4cc, 'fur', { p: [Math.sin(a) * r * 1.2, h, Math.cos(a) * r * 1.2], s: [1, 0.75, 1] }); } },
+  sheets: (k) => { leaf(k, 0.34, 0.44, [0, 0, 0.012], [-0.9, 0, 0]); leaf(k, 0.34, 0.44, [0.03, -0.01, 0], [-0.9, 0.05, 0.1]); },
+  cottage: (k) => cottage(k, 0x96607c, PLASTER, 0x4f8f8c),
+  cottageB: (k) => cottageB(k, 0x4f7d86, 0xe9d6bb, 0xb8697a),
   barn: (k) => { const { h, ridge } = house(k, 6.6, 4.6, 0x7a6a94, 0xc98f7c); k.box(2.5, 2, 0.16, INK, 'wood', { p: [0, 1.05, 2.27], relief: 0.4 });
     for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) k.box(0.25, 1.95, 0.08, 0x9a6257, 'wood', { p: [s * 1.95 + (i - 2) * 0.26, 1.08, 2.44] }); k.pole([s * 1.4, 0.3, 2.52], [s * 2.5, 1.85, 2.52], 0.06, PALE, 'wood'); }
     k.pole([0, ridge - 0.7, 1.4], [0, ridge - 0.7, 3.3], 0.1, BEAM, 'wood'); k.tube([[0, ridge - 0.75, 3.1], [0.03, h + 0.3, 3.1], [0, h - 0.2, 3.14]], 0.025, ROPE, 'linen'); k.box(1.1, 0.75, 0.1, INK, 'wood', { p: [0, ridge - 1.35, 1.32], relief: 0.4 }); for (let i = 0; i < 3; i++) k.leaves([2.9 - i * 0.5, 0.3, 2.9], [0.42, 0.32, 0.34], 46, 0.24, [0xe0c069, 0xcfa953], 0xb08c46); },
@@ -226,9 +298,18 @@ const BUILD: Partial<Record<KitModel | Extra, (k: Kit) => void>> = {
     // A frame with no wall. It only looks like a door in the evening.
     for (const s of [-1, 1]) k.tube([[s * 1.1, -0.3, 0], [s * 1.25, 1, 0.04], [s * 0.95, 2.1, 0], [s * 0.1, 2.9, 0], [s * -0.35, 2.66, 0.05]], (t) => 0.13 - 0.07 * t, 0x9aa79a, 'bark', { seg: 16 }); for (let i = 0; i < 7; i++) { const a = -1.15 + i * 0.38; k.tube([[a, 2.55 - Math.abs(a) * 0.75, 0], [a + 0.03, 2, 0.04], [a, 1.62 - (i % 3) * 0.2, 0]], 0.012, 0xc9ddcf, 'linen', { sides: 3 }); k.ball(0.07, SILK, 'linen', { p: [a, 1.56 - (i % 3) * 0.2, 0] }); } for (const s of [-1, 1]) k.leaves([s * 1.15, 0.1, 0.1], [0.34, 0.2, 0.32], 26, 0.14, [0x8fbf9a, 0xb7d6b0], 0x4f7f60); },
 };
+/** One written page, both sides, with a curl in it. */
+function leaf(k: Kit, w: number, h: number, p: V, r: V) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...r, 'YXZ')), o = new THREE.Vector3(...p), put = (g: THREE.BufferGeometry, c: number) => { g.applyQuaternion(q); g.translate(o.x, o.y, o.z); k.add(g, c, 'linen', { relief: 0.25, vary: 0 }); }, bend = (x: number, y: number) => 0.1 * w * Math.sin((x / w) * 3.4) + 0.5 * h * Math.max(0, y / h - 0.2) ** 2 + 0.35 * h * Math.max(0, -y / h - 0.22) ** 2;
+  const g = new THREE.BoxGeometry(w, h, 0.012, 7, 8, 1), a = g.getAttribute('position'); for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + bend(a.getX(i), a.getY(i))); g.computeVertexNormals(); put(g, 0xfff6de);
+  for (const s of [1, -1]) for (let i = 0; i < 7; i++) { const L = w * (i === 6 ? 0.42 : 0.74 - (i % 3) * 0.07), y = h * (0.34 - i * 0.105), b = new THREE.BoxGeometry(L, h * 0.026, 0.004, 5, 1, 1), e = b.getAttribute('position'); for (let j = 0; j < e.count; j++) { const x = e.getX(j) - (w * 0.78 - L) / 2; e.setXYZ(j, x, e.getY(j) + y, e.getZ(j) + bend(x, e.getY(j) + y) + s * 0.0085); } b.computeVertexNormals(); put(b, 0x4a4468); }
+}
 const SPOT: Record<SpotLook, (k: Kit) => void> = {
+  wax: (k) => { SPOT.jam(k); const g = paperBoat(); g.scale(1.5, 1.5, 1.5); const back = g.clone(); back.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i, n = g.getAttribute('position').count) => n - 1 - i)); { const q = back.getAttribute('normal'); for (let i = 0; i < q.count; i++) q.setXYZ(i, -q.getX(i), -q.getY(i), -q.getZ(i)); } for (const o of [g, back]) k.add(o, 0xfff3da, 'linen', { p: [0.1, 0.06, 0.34], r: [0, 0.8, 0], relief: 0.2, vary: 0 }); },
   jam: (k) => { for (const [x, z, r] of [[0, 0, 0.2], [0.25, 0.1, 0.09], [0.36, 0.22, 0.05], [-0.18, 0.14, 0.07]] as const) k.ball(r, 0x8f2f52, 'metal', { p: [x, 0.02, z], s: [1, 0.14, 1], rough: 0.2, relief: 0.1 }); k.cyl(0.12, 0.12, 0.24, 0xd7cfe0, 'metal', { p: [-0.12, 0.12, -0.22], r: [0, 0, 1.45], rough: 0.2, relief: 0.1 }); },
-  page: (k) => { const g = new THREE.BoxGeometry(0.62, 0.02, 0.46, 8, 1, 6), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.06 + 0.07 * Math.sin(p.getX(i) * 5 + 1) + 0.05 * p.getZ(i)); g.computeVertexNormals(); k.add(g, 0xf4e8c8, 'linen', { relief: 0.4, vary: 0 }); for (let i = 0; i < 6; i++) k.box(0.4 - (i % 3) * 0.06, 0.012, 0.022, 0x5a5078, 'linen', { p: [-0.02, 0.115 + 0.02 * Math.sin(i), -0.16 + i * 0.06], r: [0, 0, 0.12] }); },
+  // Three leaves of a log book, caught on a stick of driftwood with a stone at its foot, so they can be seen over the sand.
+  page: (k) => { k.tube([[0.04, -0.25, -0.1], [0, 0.4, -0.06], [-0.05, 0.98, -0.02]], (t) => 0.045 - 0.018 * t, 0xa88a70, 'bark', { sides: 6 }); k.ball(0.17, 0x8a8ca0, 'rock', { p: [0.14, 0.05, 0.02], s: [1.2, 0.7, 1] }); k.ball(0.12, 0x9a98aa, 'rock', { p: [-0.16, 0.04, 0.06], s: [1.1, 0.7, 1] });
+    leaf(k, 0.56, 0.68, [0, 0.62, 0.03], [-0.16, 0, 0.08]); leaf(k, 0.5, 0.6, [0.1, 0.5, -0.05], [0.1, 0.45, -0.22]); leaf(k, 0.46, 0.5, [-0.32, 0.05, 0.3], [-1.42, 0.6, 0]); },
   ear: () => {}, door: () => {},
   herb: (k) => { for (let i = 0; i < 7; i++) { const a = i * 0.9, h = 0.34 + (i % 3) * 0.09; k.tube([[0, 0, 0], [Math.sin(a) * 0.08, h * 0.6, Math.cos(a) * 0.08], [Math.sin(a) * 0.19, h, Math.cos(a) * 0.19]], 0.014, 0x7fa88a, 'linen', { sides: 4 }); k.ball(0.075, 0xdcefe2, 'linen', { p: [Math.sin(a) * 0.2, h + 0.03, Math.cos(a) * 0.2], s: [0.8, 1.3, 0.4], r: [0.4, a, 0] }); } },
   cache: (k) => { k.box(0.5, 0.26, 0.34, 0x8f98ad, 'metal', { p: [0, 0.12, 0] }); k.box(0.52, 0.1, 0.36, 0xa7b0c2, 'metal', { p: [0, 0.29, 0] }); k.box(0.12, 0.38, 0.38, SILK, 'linen', { p: [0.04, 0.17, 0] }); k.box(0.9, 0.16, 0.7, LIME, 'rock', { p: [-0.55, 0.08, -0.25], r: [0, 0.4, 0.16] }); },

@@ -10,7 +10,7 @@ import { clamp, damp, lerp, smooth } from './core/math';
 import { Sim } from './core/sim';
 import type { SimEvent } from './core/events';
 import { mapOf, placeOf } from './data/regions';
-import { CAMPS, LANTERN, MAP, setMap, START } from './data/world';
+import { CAMPS, LANTERN, MAP, REGION_IDS, setMap, START, type RegionId } from './data/world';
 import { TEXT } from './data/text';
 import { HIT } from './data/tuning';
 import { EnemyViews } from './enemies/enemyView';
@@ -26,6 +26,8 @@ import { ClimbView } from './story/climbView';
 import type { ClimbSign } from './story/climb';
 import { CrossingView } from './story/crossingView';
 import { Story, type Arrive } from './story/story';
+import { STEPS } from './story/script';
+import { freshStory, type StoryState } from './story/state';
 import { Journey } from './road/journey';
 import { JourneyView } from './road/journeyView';
 import { Hud } from './ui/hud';
@@ -55,6 +57,9 @@ async function boot() {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!, hudRoot = document.querySelector<HTMLElement>('#hud')!, curtain = document.querySelector<HTMLElement>('#curtain')!;
   await Promise.all([initPhysics(), assets.preload()]);
   const save = loadSave();
+  /** While looking round from the test buttons, the real story waits here, and nothing done meanwhile is written down. */
+  let home: StoryState | null = null;
+  const keep = () => { writeSave(home ? { ...save, story: home, progress: homeDone } : save); }; let homeDone = save.progress;
 
   /** Seconds left of a title that belongs to a scene, so it shows over the picture. */
   let titled = 0;
@@ -70,11 +75,11 @@ async function boot() {
     const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => writeSave(save), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;
-      if (arrive === 'lantern') { const a = Math.atan2(START.x - LANTERN.x, START.z - LANTERN.z); x = LANTERN.x + Math.sin(a) * 3.8; z = LANTERN.z + Math.cos(a) * 3.8; yaw = a; }
+      if (arrive === 'lantern') { const a = Math.atan2(START.x - LANTERN.x, START.z - LANTERN.z); x = LANTERN.x + Math.sin(a) * 3.8; z = LANTERN.z + Math.cos(a) * 3.8; /* Side on, or the lantern stands between him and the camera. */ yaw = a + 1.9; }
       else if (arrive === 'gate') { const g = placeOf(region).gates.find((q) => !q.back); if (g) { const d = Math.hypot(g.x, g.z), k = (d - 6.5) / d; x = g.x * k; z = g.z * k; yaw = Math.atan2(-g.x, -g.z); } }
       // Chapter 1 opens with a cat climbing out of a lantern.
       else if (region === 'meadow' && st.step.meadow === 0) { x = LANTERN.x; z = LANTERN.z - 3; yaw = Math.PI; }
@@ -130,7 +135,7 @@ async function boot() {
     cinema.quality = high ? 'high' : 'low'; world.grassScale = high ? 1 : 0.4; world.grassRange = high ? 62 : 36;
     const size = high ? 2048 : 1024;
     if (world.sun.shadow.mapSize.x !== size) { world.sun.shadow.mapSize.set(size, size); world.sun.shadow.map?.dispose(); world.sun.shadow.map = null; }
-    rig.shakeScale = s.shake; hud.showNumbers = s.damageNumbers; audio.applyVolumes(); resize(); hud.device = input.device; hud.refreshKeys(); writeSave(save);
+    rig.shakeScale = s.shake; hud.showNumbers = s.damageNumbers; audio.applyVolumes(); resize(); hud.device = input.device; hud.refreshKeys(); keep();
   };
   addEventListener('resize', resize);
   // Phones report the new size late when they are turned.
@@ -158,12 +163,12 @@ async function boot() {
   const pause = () => { if (!playing || travelling || leaving) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
   const openLoadout = () => { if (travelling || L.story?.scene) return; if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
   input.onLoadout = openLoadout;
-  menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; writeSave(save); };
+  menu.onGear = () => { L.sim.player.setWeapon(save.gear.weapon); L.sim.player.loadout = [...save.gear.spells]; keep(); };
   input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout') document.querySelector<HTMLElement>('#resume')?.click(); };
   input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); resize(); L.hud.device = input.device; L.hud.refreshKeys(); };
   input.onFirstGesture = () => { if (!away) audio.unlock(); menu.wake(); };
   menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
-  menu.onReset = () => { const f = freshSave(); save.progress = f.progress; save.story = f.story; writeSave(save); location.reload(); };
+  menu.onReset = () => { const f = freshSave(); save.progress = f.progress; save.story = f.story; keep(); location.reload(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   const connect = () => {
@@ -182,12 +187,12 @@ async function boot() {
     try {
       const [{ mount }] = await Promise.all([import('./duel/mount'), wait(720)]); audio.away(true); const s = save.settings, touch = input.device === 'touch';
       return await new Promise<{ how: 'won' | 'left'; light: 'blaze' | 'ember' | null }>((done, bad) => { mount({ arm: save.gear.weapon, volume: s.master * (0.35 + 0.65 * s.sfx), music: Math.min(1, s.music * 1.6), shake: Math.min(1, s.shake), sens: s.sensitivity, quality: s.quality === 'low' ? 'low' : 'medium', touch, swap: touch && s.pad === 'right', size: () => VIEW, film, met, resume, felled, last: blow, chose, set, past: L.story ? { blaze: Object.values(L.story.s.lanterns).filter((l) => l?.now === 'blaze').length, ship: L.story.has('helped') ? 'helped' : L.story.has('silent') ? 'silent' : 'spoke' } : undefined, sea: recording('amb-sea'),
-        done: (how, arm, light) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } writeSave(save); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done({ how, light }); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
+        done: (how, arm, light) => { if (save.gear.weapon !== arm) { save.gear.weapon = arm; L.sim.player.setWeapon(arm); } keep(); curtain.classList.add('on'); void wait(720).then(() => { away?.close(); away = null; done({ how, light }); }); } }).then((r) => { away = r; curtain.classList.remove('on'); r.enter(); }, bad); });
     } finally { leaving = false; audio.away(false); last = performance.now(); curtain.classList.remove('on'); }
   };
   /** The lamp at the top, and who is standing beside it. He is met once: after that the player goes straight to the fight. */
   const top = async () => {
-    const s = L.story!; try { const r = await fight(!s.has('faced') && !s.has('felled'), () => { s.s.flags.faced = true; writeSave(save); }, s.has('felled'), () => { s.s.flags.faced = s.s.flags.felled = true; writeSave(save); }, false, (l) => { delete s.s.flags['mount-blaze']; delete s.s.flags['mount-ember']; s.s.flags[`mount-${l}`] = true; writeSave(save); }, s.has('mount-blaze') ? 'blaze' : s.has('mount-ember') ? 'ember' : null), won = r?.how === 'won'; s.fought(won, r?.light ?? null); if (won) { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); await embark(); } } catch (e) { console.error(e); s.fought(false); } play();
+    const s = L.story!; try { const r = await fight(!s.has('faced') && !s.has('felled'), () => { s.s.flags.faced = true; keep(); }, s.has('felled'), () => { s.s.flags.faced = s.s.flags.felled = true; keep(); }, false, (l) => { delete s.s.flags['mount-blaze']; delete s.s.flags['mount-ember']; s.s.flags[`mount-${l}`] = true; keep(); }, s.has('mount-blaze') ? 'blaze' : s.has('mount-ember') ? 'ember' : null), won = r?.how === 'won'; s.fought(won, r?.light ?? null); if (won) { L.rig.snap(L.sim.player.pos, L.sim.player.yaw); await embark(); } } catch (e) { console.error(e); s.fought(false); } play();
   };
   /** The road to Act 2, over whatever is standing behind it. It starts in the dark, so the curtain can go up on nothing. */
   let trip: { J: Journey; view: JourneyView; /** From the test button: nothing is kept. */ test: boolean } | null = null;
@@ -211,6 +216,20 @@ async function boot() {
   // The test button touches nothing in the story: no flag is set, and the choice made there is thrown away. Seen through, it goes on into the journey, the way the story does.
   menu.onEnding = () => { fight(false, undefined, false, undefined, true).then((r) => (r?.how === 'won' ? embark(true) : undefined)).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
+  // Test buttons: stand in any chapter, see it in each light, and go home to find nothing changed.
+  const visit = (to: RegionId, how: Arrive = 'start', light: 'blaze' | 'ember' | null = null, at = 0) => {
+    if (travelling || trip || away) return; if (!home) { home = save.story; homeDone = structuredClone(save.progress); } const k = REGION_IDS.indexOf(to), s = freshStory(); s.region = to; s.petals = 60; s.upgrades = { ...home.upgrades };
+    REGION_IDS.forEach((r, i) => { s.step[r] = i < k ? 99 : 0; s.flags[`seen-${r}`] = true; if (i < k) s.lanterns[r] = { now: i % 2 ? 'ember' : 'blaze', first: 'ember' }; }); if (k > 1) s.flags.joined = true;
+    // The very first step is the opening film, and the steps after the lamp are for walking about in.
+    s.step[to] = light ? 99 : at || (to === 'meadow' ? 1 : 0); if (light) { s.lanterns[to] = { now: light, first: light }; if (k > 0) s.flags.joined = true; } save.story = s; play(); void travel(how);
+  };
+  menu.onWarp = (w) => {
+    if (w === 'home') { if (!home || travelling) return; save.story = home; save.progress = homeDone; home = null; play(); void travel(Story.litIn(save.story, save.story.region) ? 'lantern' : 'start'); }
+    else if (w === 'light') { const r = save.story.region, now = save.story.lanterns[r]?.now; visit(r, 'lantern', !now ? 'blaze' : now === 'blaze' ? 'ember' : null); }
+    else if (w === 'sail') visit('harbour', 'start', null, STEPS.harbour.findIndex((q) => q.id === 'sail'));
+    else visit(w);
+  };
+  menu.visiting = () => !!home;
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
     if (travelling) return;
@@ -241,12 +260,12 @@ async function boot() {
       case 'shatter': case 'blast': case 'phase': rig.shake(0.5); break;
       case 'starLand': rig.shake(1); break;
       case 'spell': case 'dazzle': case 'lift': rig.shake(0.15); break;
-      case 'weapon': if (save.gear.weapon !== e.id) { save.gear.weapon = e.id; writeSave(save); } break;
+      case 'weapon': if (save.gear.weapon !== e.id) { save.gear.weapon = e.id; keep(); } break;
       // `progress` is what older versions of the game read, and it only ever meant the meadow.
-      case 'campCleared': if (!MAP) { const id = CAMPS[e.index]!.id; if (!save.progress.camps.includes(id)) save.progress.camps.push(id); writeSave(save); } break;
+      case 'campCleared': if (!MAP) { const id = CAMPS[e.index]!.id; if (!save.progress.camps.includes(id)) save.progress.camps.push(id); keep(); } break;
       case 'respawn': rig.snap(e.pos, sim.player.yaw); break;
       case 'swept': rig.snap(sim.player.pos, sim.player.yaw); break;
-      case 'lanternLit': rig.shake(0.6); world.ignite(); if (!MAP) save.progress.lanternLit = true; writeSave(save); break;
+      case 'lanternLit': rig.shake(0.6); world.ignite(); if (!MAP) save.progress.lanternLit = true; keep(); break;
     }
   };
 
@@ -453,7 +472,7 @@ async function boot() {
   // Compile shaders before the first frame, including hidden pooled models.
   await renderer.compileAsync(L.scene, L.rig.camera).catch(() => {});
   if (import.meta.env.DEV || FLAGS.includes('debug')) {
-    const wb = { renderer, cinema, input, arrival, enter: play, embark, get trip() { return trip; }, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
+    const wb = { renderer, cinema, input, arrival, enter: play, pause, embark, get trip() { return trip; }, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
     for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film', 'water', 'wall'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });

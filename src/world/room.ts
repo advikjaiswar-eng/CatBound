@@ -6,7 +6,7 @@ import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 import { gust, valueNoise as vn, type Terrain } from './terrain';
 
 const C = (h: number) => new THREE.Color(h);
-const MOSS = C(0x5f8a55), LIME = C(0xb09cc0), LIME_DARK = C(0x8a74a6), TURF = C(0x5f9a3c), TURF_DRY = C(0xa9b04a), SOOT = C(0x4a3a50), SOIL = C(0xbb8c5c);
+const MOSS = C(0x5f8a55), LIME = C(0xe6dcc8), LIME_DARK = C(0xb4a890), TURF = C(0x58a83c), TURF_DRY = C(0x9cc44c), SOOT = C(0x4a3a50), SOIL = C(0xd2ac78);
 const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
 
 /** Everything that exists only at Kettle Rise. */
@@ -111,7 +111,7 @@ export class RoomView {
     if (nor.getY(Math.floor(NA / 2) + (NY + 2) * W) < 0) { for (let i = 0; i < idx.length; i += 3) { const q = idx[i]!; idx[i] = idx[i + 1]!; idx[i + 1] = q; } g.setIndex(idx); g.computeVertexNormals(); }
     for (let k = 0; k < depth.length; k++) {
       const x = pos[k * 3]!, y = pos[k * 3 + 1]!, z = pos[k * 3 + 2]!, s = Math.atan2(x, z) * 80, up = g.getAttribute('normal').getY(k), low = y - t.heightAt(x * 0.98, z * 0.98);
-      c.copy(LIME).lerp(LIME_DARK, smooth(0.35, 0.75, fbm(s / 6, y / 4)) * 0.4).multiplyScalar(1.38);
+      c.copy(LIME).lerp(LIME_DARK, smooth(0.35, 0.75, fbm(s / 6, y / 4)) * 0.4).multiplyScalar(1.0);
       // Water runs down from the turf and leaves black streaks, always vertical, always from above.
       const run = smooth(0.62, 0.78, vn(s / 1.7, 3.3)) * smooth(0.35, 0.65, vn(s / 9, 8 + y / 13)); c.lerp(SOOT, run * 0.4 * (1 - smooth(0.35, 0.7, up)));
       c.lerp(MOSS, smooth(0.5, 0.85, up + (vn(s, y) - 0.5) * 0.7) * 0.7); c.lerp(SOOT, 0.45 * (1 - smooth(-1, 2.2, low)));

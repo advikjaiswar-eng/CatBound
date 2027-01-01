@@ -215,9 +215,11 @@ export class Actors {
   private readonly cast = new Map<string, Member>(); /** Wick, while a scene is on. */ readonly wick = new Acting(2); private readonly missions: MissionView; private readonly items = new Map<string, THREE.Mesh>();
   readonly flicker = new Moth('flicker'); private fPos = V(0, 0, 0); private fVel = V(); private perch = 0; private perchT = 3; private shown = false; /** Which side the talk camera is not on. */ aside = 1; private readonly to = V(); private readonly fBlob: THREE.Mesh;
   private readonly decoy: THREE.Object3D; private readonly decoyFx: ReturnType<typeof personalise>;
+  /** The pages, while they are in his hands. */ private readonly letter: THREE.Mesh; private readonly glint: THREE.SpriteMaterial;
   private readonly snow: THREE.InstancedMesh; private readonly snowMat: THREE.ShaderMaterial; private snowW = 0; private line = ''; private readonly gateMat = craft();
 
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story) {
+    { const k = kitModel('sheets')!; this.letter = new THREE.Mesh(k.solid, this.gateMat); this.letter.castShadow = true; this.letter.visible = false; scene.add(this.letter); } this.glint = new THREE.SpriteMaterial({ map: spark(), color: 0xfff4cc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
     this.decoy = assets.create('hero'); this.decoyFx = personalise(this.decoy); this.decoyFx.tint(0.82, 0.98, 0.86, 0.9); this.decoy.visible = false; scene.add(this.decoy);
     // Ash. It falls slower than snow and does not melt.
@@ -271,7 +273,7 @@ export class Actors {
     const saying = !!talk && !!talk.text && !talk.options && talk.age < 0.35 + talk.text.length / 17, speaker = talk?.text ? this.headOf(talk.who) : null;
     if (!this.hide) for (const [key2, c] of this.cast) {
       const guest = !c.home, spot = put.get(c.id), here = !guest || !!spot && !c.gone; if (!guest && !live.has(key2)) { this.scene.remove(c.body.root, c.blob); this.cast.delete(key2); continue; }
-      c.k += ((here ? 1 : 0) - c.k) * damp(here ? 2.6 : 3.4, dt); if (guest) { c.body.fade?.(clamp(c.k, 0, 1) * (c.id.startsWith('g-') || c.id === 'tam' ? 0.9 : 1)); if (!here) c.gone = true; if (c.gone && c.k < 0.04) { this.scene.remove(c.body.root, c.blob); this.cast.delete(key2); continue; } }
+      c.k += ((here ? 1 : 0) - c.k) * damp(here ? 2.6 : 3.4, dt); if (guest) { c.body.fade?.(clamp(c.k, 0, 1) * (c.id.startsWith('g-') || c.id === 'tam' ? 0.995 : 1)); if (!here) c.gone = true; if (c.gone && c.k < 0.04) { this.scene.remove(c.body.root, c.blob); this.cast.delete(key2); continue; } }
       // Walk to the mark, or home again.
       const to = spot ?? c.home ?? c, dx = to.x - c.x, dz = to.z - c.z, d = Math.hypot(dx, dz), run = c.id === 'pip' || c.id === 'button' || d > 7 ? 5.2 : 2.7; let yaw = c.home?.yaw ?? c.yaw; c.body.pace = 0;
       if (spot && d > 9 && fresh) { const f = st.frame; c.x = spot.x + f.ux * 2.6; c.z = spot.z + f.uz * 2.6; }
@@ -288,7 +290,10 @@ export class Actors {
     this.flicker.acting.talking = talk?.who === 'flicker' && saying; this.wick.update(dt); this.missions.update(dt, time, hero);
     // --- things to pick up ---
     const spots = new Set<string>();
-    for (const s of st.spots) { spots.add(s.id); if (this.items.has(s.id)) continue; const m = kitModel(`spot-${s.look as SpotLook}`); if (!m) continue; const o = new THREE.Mesh(m.solid, this.gateMat); o.castShadow = o.receiveShadow = true; o.scale.setScalar(1.25); o.position.set(s.x, t.heightAt(s.x, s.z) + 0.02, s.z); o.rotation.y = s.x * 1.7; this.scene.add(o); this.items.set(s.id, o); }
+    for (const s of st.spots) { spots.add(s.id); if (this.items.has(s.id)) continue; const m = kitModel(`spot-${s.look as SpotLook}`); if (!m) continue; const o = new THREE.Mesh(m.solid, this.gateMat); o.castShadow = o.receiveShadow = true; const big = s.look === 'page' ? 1.35 : 1.25; o.scale.setScalar(big); o.position.set(s.x, t.heightAt(s.x, s.z) + 0.02, s.z); o.rotation.y = s.look === 'page' ? Math.atan2(hero.x - s.x, hero.z - s.z) : s.x * 1.7; const g = new THREE.Sprite(this.glint); g.name = 'glint'; g.position.y = (s.look === 'page' ? 1.2 : 0.62) / big; o.add(g); this.scene.add(o); this.items.set(s.id, o); }
+    // A catch of light on each, so they are not lost against the ground. It stops while anyone is looking at them. Paper lifts in the wind.
+    for (const [k, o] of this.items) { const g = o.children[0]!, ph = k.length * 1.7 + o.position.x, on = Math.max(0, Math.sin(time * 1.5 + ph)) ** 6; g.visible = !talk && !st.staging; g.scale.setScalar(0.1 + 0.42 * on); if (k.startsWith('page')) { o.rotation.z = 0.05 * Math.sin(time * 2.3 + ph) * (0.4 + wind); o.rotation.x = 0.07 * (vn(time * 1.4, ph) - 0.5) * (0.5 + wind); o.visible = this.wick.emote !== 'read'; } }
+    { const held = !!talk && (this.wick.emote === 'read' || this.wick.emote === 'give'), p = this.sim.player, n = Math.sin(p.yaw), c = Math.cos(p.yaw), reach = this.wick.emote === 'give' ? 0.56 : 0.43; this.letter.visible = held; if (held) { this.letter.position.set(hero.x + n * reach, hero.y + 0.72 + 0.008 * Math.sin(time * 2.1), hero.z + c * reach); this.letter.rotation.set(0, p.yaw + Math.PI, 0.03 * Math.sin(time * 1.3)); } }
     for (const [k, o] of this.items) if (!spots.has(k)) { this.scene.remove(o); this.items.delete(k); }
 
     this.moth(dt, time, hero, wind, fresh);
@@ -323,4 +328,6 @@ export class Actors {
     const g = t.heightAt(this.fPos.x, this.fPos.z); this.fBlob.position.set(this.fPos.x, g + 0.05, this.fPos.z); (this.fBlob.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - smooth(0.5, 3, this.fPos.y - g));
   }
 }
+/** Four points of light. */
+function spark() { const N = 64, d = new Uint8Array(N * N * 4); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = Math.abs((i + 0.5) / N * 2 - 1), y = Math.abs((j + 0.5) / N * 2 - 1), r = Math.hypot(x, y), v = Math.max(0, 1 - r) * (0.055 / (x * y * 6 + 0.055)) * (1 - smooth(0.7, 1, r)) + 0.5 * Math.max(0, 1 - r * 5); d.set([255, 255, 255, 255 * clamp(v, 0, 1)], (j * N + i) * 4); } const t = new THREE.DataTexture(d, N, N); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 const tv = V(), RAFTER_END = 4;

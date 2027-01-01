@@ -62,6 +62,8 @@ export interface MapDef {
   /** Tides. Ground below the water sweeps the hero back to dry land. */
   sea?: { low: number; high: number; ebb: number; flood: number; turn: number; shore: number; /** Average seabed. */ floor: number; /** Where the seabed falls away for good, so there is always a sea to look at. `side` is how far out to left and right. */ shelf?: { from: number; to: number; side: number; depth: number } };
   hills?: number;
+  /** How high the land stands round the edge. Nobody walks there. */
+  rim?: number;
 }
 
 /** What the running game is built from. `setMap` swaps these; everything reads them live. */

@@ -12,16 +12,21 @@ export interface Dressing { model: KitModel; x: number; z: number; yaw: number; 
 
 export type NpcId = 'tansy' | 'marrow' | 'quince' | 'bristle' | 'pip' | 'dov' | 'ros' | 'moss' | 'sable' | 'flicker';
 export interface NpcSpot { id: NpcId; x: number; z: number; yaw: number; when?: (s: StoryState) => boolean }
-export type SpotLook = 'jam' | 'page' | 'ear' | 'door' | 'herb' | 'cache' | 'parcel' | 'rope' | 'wick';
+export type SpotLook = 'jam' | 'page' | 'wax' | 'ear' | 'door' | 'herb' | 'cache' | 'parcel' | 'rope' | 'wick';
 export interface SpotDef { id: string; x: number; z: number; look: SpotLook; label: string }
 export interface GateDef { to: RegionId; x: number; z: number; name: string; back?: boolean }
 
-export interface Mood { top: number; mid: number; low: number; fog: number; far: number; sun: number; sunI: number; sky: number; ground: number; hemi: number; dir: [number, number, number] }
+export interface Mood { top: number; mid: number; low: number; fog: number; far: number; sun: number; sunI: number; sky: number; ground: number; hemi: number; dir: [number, number, number];
+  /** Where the haze starts, what colour the clouds are, and how much of the sky they take. */ near?: number; cloud?: number; cover?: number }
+/** What lies on the ground where nobody walks, and what the worn places are made of. */
+export type Cover = 'meadow' | 'leaves' | 'moss' | 'dune' | 'setts';
 export interface Look {
   turf: number; dry: number; soil: number; rock: number; rockDark: number; grass: number;
   /** Before the lantern, after Blaze, after Ember. */
   dark: Mood; blaze: Mood; ember: Mood;
-  water?: [number, number];
+  water?: [number, number]; cover: Cover;
+  /** How much grass, and how tall. */ sward: [number, number];
+  /** Hills beyond the edge: how high, how broken, what colour. */ range?: [number, number, number];
 }
 export interface RegionDef extends MapDef {
   name: string; chapter: string; sub: string; look: Look;
@@ -52,10 +57,9 @@ export const MEADOW: Pick<RegionDef, 'name' | 'chapter' | 'npcs' | 'spots' | 'ga
   night: { id: 'night', name: 'Night walkers', x: -18, z: 40, radius: 8, spawns: [at('dustbunny', 0, 0), at('snagmole', 4, 2), at('fizzbug', -3, 3)] },
 };
 
-const SUN: Mood['dir'] = [0.72, 0.52, -0.62], LOW_SUN: Mood['dir'] = [0.86, 0.3, -0.42];
 
 const AMBERWOOD: RegionDef = {
-  id: 'amberwood', name: 'Amberwood', chapter: 'Chapter 2: A Moth in the Rafters', sub: 'A village that smells of hot iron and plums.', seed: 4127, hills: 0.75,
+  id: 'amberwood', name: 'Amberwood', chapter: 'Chapter 2: A Moth in the Rafters', sub: 'A village that smells of hot iron and plums.', seed: 4127, hills: 0.75, rim: 12,
   start: { x: 0, z: -62, yaw: 0 }, lantern: { x: 4, z: 16 },
   camps: [
     { id: 'orchard', name: 'Windfall Orchard', x: 38, z: 12, radius: 10, done: 'The plums are safe. Mostly.', spawns: [at('puffspitter', 0, 5), at('puffspitter', -5, 2), at('dustbunny', 2, -1), at('fluffmite', 5, -3)] },
@@ -69,22 +73,23 @@ const AMBERWOOD: RegionDef = {
     { id: 'moss', x: -30, z: -48, yaw: 0.9, when: ember('amberwood') },
   ],
   spots: [
-    { id: 'jam1', x: 8.6, z: -31, look: 'jam', label: 'Look at the sticky mark' }, { id: 'jam2', x: 4.4, z: -22.6, look: 'jam', label: 'Look at the sticky mark' }, { id: 'jam3', x: 10.6, z: -20.4, look: 'jam', label: 'Look at the sticky mark' },
+    { id: 'jam1', x: 8.6, z: -31, look: 'jam', label: 'Look at the sticky mark' }, { id: 'jam2', x: 4.4, z: -22.6, look: 'wax', label: 'Look at the sticky mark' }, { id: 'jam3', x: 10.6, z: -20.4, look: 'jam', label: 'Look at the sticky mark' },
     { id: 'a-iron1', x: 38, z: 12, look: 'parcel', label: 'Take the iron' }, { id: 'a-iron2', x: -36, z: 18, look: 'parcel', label: 'Take the iron' }, { id: 'a-iron3', x: -16, z: 46, look: 'parcel', label: 'Take the iron' },
     { id: 'a-bell1', x: 26, z: -46, look: 'cache', label: 'Take the small bell' }, { id: 'a-bell2', x: 42, z: 40, look: 'cache', label: 'Take the small bell' }, { id: 'a-bell3', x: -46, z: -14, look: 'cache', label: 'Take the small bell' },
   ],
   gates: [{ to: 'meadow', x: 0, z: -69, name: 'Lantern Meadow', back: true }, { to: 'hollows', x: 0, z: 68, name: 'the deep wood' }],
   night: { id: 'night', name: 'Night walkers', x: -14, z: 46, radius: 8, spawns: [at('dustbunny', 0, 0), at('dustbunny', 4, 2), at('hushbell', -4, 3)] },
+  // Late autumn, late afternoon. Everything that can fall has fallen.
   look: {
-    turf: 0x86a83e, dry: 0xd0a53c, soil: 0xb98055, rock: 0xb09cc0, rockDark: 0x8a74a6, grass: 0xa8b044,
-    dark: { top: 0x6a6fb4, mid: 0xc7a9cc, low: 0xffc79a, fog: 0xcfa9b4, far: 150, sun: 0xffcf9c, sunI: 3.3, sky: 0xc4bcff, ground: 0x96785a, hemi: 1.8, dir: SUN },
-    blaze: { top: 0x3f8ee2, mid: 0x9ad2f2, low: 0xfff0c8, fog: 0xe6d6c0, far: 200, sun: 0xffe9bc, sunI: 4.7, sky: 0xd2deff, ground: 0xb09a62, hemi: 2.2, dir: SUN },
-    ember: { top: 0x4c4f96, mid: 0xb98cb0, low: 0xffb27a, fog: 0xb890a8, far: 140, sun: 0xffb478, sunI: 3.4, sky: 0xa8a6ea, ground: 0x8a6a5c, hemi: 1.7, dir: LOW_SUN },
+    cover: 'leaves', sward: [0.34, 1.15], range: [0.2, 9, 0xb8764c], turf: 0xb8702c, dry: 0xd89a38, soil: 0x7c5440, rock: 0xc89468, rockDark: 0x94603f, grass: 0xd2a648,
+    dark: { top: 0x6c86b8, mid: 0xe6c49a, low: 0xffc27a, fog: 0xe4b283, near: 26, far: 150, sun: 0xffb060, sunI: 4, sky: 0xe6d2c4, ground: 0xa0643c, hemi: 1.6, dir: [0.84, 0.34, -0.46], cloud: 0xffe2c4 },
+    blaze: { top: 0x4a8ad4, mid: 0xc4d8dc, low: 0xffe4ac, fog: 0xf0d2a0, near: 34, far: 190, sun: 0xffd898, sunI: 4.9, sky: 0xe4e2e0, ground: 0xb8804c, hemi: 1.9, dir: [0.76, 0.5, -0.52] },
+    ember: { top: 0x5a4f86, mid: 0xd88a6c, low: 0xff9a4e, fog: 0xc87e5c, near: 22, far: 130, sun: 0xffa060, sunI: 3.6, sky: 0xc4a8c4, ground: 0x80503c, hemi: 1.6, dir: [0.88, 0.24, -0.4], cloud: 0xffb890 },
   },
 };
 
 const HOLLOWS: RegionDef = {
-  id: 'hollows', name: 'The Hollows', chapter: 'Chapter 3: What the Trees Heard', sub: 'The old trees keep what is said beside them.', seed: 7351, hills: 1.15,
+  id: 'hollows', name: 'The Hollows', chapter: 'Chapter 3: What the Trees Heard', sub: 'The old trees keep what is said beside them.', seed: 7351, hills: 1.15, rim: 34,
   start: { x: 0, z: -64, yaw: 0 }, lantern: { x: 2, z: -4 },
   camps: [
     { id: 'rootknot', name: 'Rootknot', x: 22, z: -46, radius: 9, done: 'The roots let go.', spawns: [at('snagmole', 0, 0), at('snagmole', 4, 3), at('fluffmite', -3, 2), at('fluffmite', -1, -4)] },
@@ -103,16 +108,17 @@ const HOLLOWS: RegionDef = {
   ],
   gates: [{ to: 'amberwood', x: 0, z: -71, name: 'Amberwood', back: true }, { to: 'lowtide', x: 0, z: 70, name: 'Saltwhisker Coast' }],
   night: { id: 'night', name: 'Night walkers', x: 26, z: 48, radius: 8, spawns: [at('snagmole', 0, 0), at('knitwitch', -3, 4), at('fizzbug', 4, 0)] },
+  // Under trees so old that it is always late. What light there is comes off the ground.
   look: {
-    turf: 0x4f8a4c, dry: 0x9a9a44, soil: 0x9a7058, rock: 0xa08cb8, rockDark: 0x7a669c, grass: 0x64984c,
-    dark: { top: 0x4c5aa0, mid: 0x9c96cc, low: 0xe8b8b4, fog: 0x9c92bc, far: 110, sun: 0xffd0a8, sunI: 3, sky: 0xb4b8ff, ground: 0x6c7460, hemi: 1.75, dir: SUN },
-    blaze: { top: 0x3c8ade, mid: 0x98d0ee, low: 0xf2f2d0, fog: 0xc0d8cc, far: 170, sun: 0xfff0c4, sunI: 4.6, sky: 0xc8e0ff, ground: 0x86a066, hemi: 2.2, dir: SUN },
-    ember: { top: 0x3a4488, mid: 0x8c80bc, low: 0xf6a886, fog: 0x8a80b0, far: 105, sun: 0xffa878, sunI: 3.1, sky: 0x9ea6f2, ground: 0x5e6858, hemi: 1.65, dir: LOW_SUN },
+    cover: 'moss', sward: [0.5, 0.95], turf: 0x1f5a48, dry: 0x3f7a4c, soil: 0x47404a, rock: 0x5a7884, rockDark: 0x324858, grass: 0x2f8068,
+    dark: { top: 0x12284a, mid: 0x1f5468, low: 0x3f9490, fog: 0x286470, near: 7, far: 74, sun: 0xa4dcff, sunI: 2.5, sky: 0x78c0d0, ground: 0x2c5248, hemi: 1.95, dir: [0.5, 0.78, -0.4], cloud: 0x5a8c9c },
+    blaze: { top: 0x2a7488, mid: 0x6cb8a0, low: 0xd4eeac, fog: 0x6fac88, near: 12, far: 105, sun: 0xf4f2b0, sunI: 4.2, sky: 0x9cdcc4, ground: 0x4a7c50, hemi: 1.9, dir: [0.5, 0.78, -0.4] },
+    ember: { top: 0x1c1c48, mid: 0x4a4484, low: 0xb0709c, fog: 0x4c4a7c, near: 7, far: 72, sun: 0xffb08c, sunI: 2.5, sky: 0x8c88d0, ground: 0x343c50, hemi: 1.6, dir: [0.7, 0.5, -0.5], cloud: 0x7464a0 },
   },
 };
 
 const LOWTIDE: RegionDef = {
-  id: 'lowtide', name: 'Saltwhisker Coast', chapter: 'Chapter 4: Low Tide', sub: 'The sea goes out twice a cup of tea.', seed: 2203, hills: 0.6,
+  id: 'lowtide', name: 'Saltwhisker Coast', chapter: 'Chapter 4: Low Tide', sub: 'The sea goes out twice a cup of tea.', seed: 2203, hills: 0.6, rim: 7,
   start: { x: 0, z: -62, yaw: 0 }, lantern: { x: -28, z: -20 },
   camps: [
     { id: 'pots', name: 'The Crab Pots', x: 34, z: -14, radius: 9, done: 'No crabs. There were never any crabs.', spawns: [at('snagmole', 0, 0), at('snagmole', -4, 3), at('puffspitter', 3, 5), at('puffspitter', 5, -2)] },
@@ -130,16 +136,17 @@ const LOWTIDE: RegionDef = {
   ],
   gates: [{ to: 'hollows', x: 0, z: -69, name: 'the Hollows', back: true }, { to: 'harbour', x: 62, z: -28, name: 'Bristle Harbour' }],
   night: { id: 'night', name: 'Night walkers', x: 24, z: -38, radius: 8, spawns: [at('snagmole', 0, 0), at('snagmole', 4, 2), at('kettleback', -4, 0)] },
+  // Nothing taller than a sand hill for miles, and a great deal of light.
   look: {
-    turf: 0x7cae58, dry: 0xd8bf72, soil: 0xe4c48e, rock: 0xb8a6c4, rockDark: 0x8e7aa6, grass: 0xa6b45e, water: [0x6fd3c4, 0x4f9fcf],
-    dark: { top: 0x5a72b8, mid: 0xb4b4d8, low: 0xffd0b0, fog: 0xc2b6cc, far: 190, sun: 0xffdcb0, sunI: 3.4, sky: 0xc4ccff, ground: 0xa09478, hemi: 1.9, dir: SUN },
-    blaze: { top: 0x2f86e6, mid: 0x86cdf8, low: 0xf6f8de, fog: 0xc8e6f0, far: 230, sun: 0xfff2d0, sunI: 4.8, sky: 0xcbe9ff, ground: 0xb8b080, hemi: 2.3, dir: SUN },
-    ember: { top: 0x464e9a, mid: 0xb090bc, low: 0xffb48a, fog: 0xb498b4, far: 170, sun: 0xffb884, sunI: 3.5, sky: 0xacaef0, ground: 0x8e7a6c, hemi: 1.8, dir: LOW_SUN },
+    cover: 'dune', sward: [0.3, 1.5], range: [0.085, 5, 0xa8cce0], turf: 0xe6c696, dry: 0xd4b27e, soil: 0xecce9c, rock: 0xf0a88c, rockDark: 0xc07a70, grass: 0x86ac68, water: [0x58e0d0, 0x2aa4d4],
+    dark: { top: 0x3a98cc, mid: 0x96d4e0, low: 0xf4f0dc, fog: 0xbfe2e2, near: 60, far: 290, sun: 0xffecc8, sunI: 3.5, sky: 0xb4def0, ground: 0xc8ac80, hemi: 1.45, dir: [0.5, 0.8, -0.44] },
+    blaze: { top: 0x1f84e4, mid: 0x74ccf4, low: 0xe8faf4, fog: 0xc4ecf4, near: 70, far: 320, sun: 0xfff6dc, sunI: 4.1, sky: 0xbce6ff, ground: 0xd0b484, hemi: 1.6, dir: [0.5, 0.8, -0.44] },
+    ember: { top: 0x4a7cc0, mid: 0xf0b4b0, low: 0xffc890, fog: 0xf0c4b4, near: 50, far: 240, sun: 0xffc48c, sunI: 3.9, sky: 0xe0c8dc, ground: 0xd0a080, hemi: 1.7, dir: [0.84, 0.36, -0.42], cloud: 0xffd4c0 },
   },
 };
 
 const HARBOUR: RegionDef = {
-  id: 'harbour', name: 'Bristle Harbour', chapter: 'Chapter 5: The Harbour Vote', sub: 'Everyone is on the quay. Nobody is fishing.', seed: 8843, hills: 0.5,
+  id: 'harbour', name: 'Bristle Harbour', chapter: 'Chapter 5: The Harbour Vote', sub: 'Everyone is on the quay. Nobody is fishing.', seed: 8843, hills: 0.5, rim: 30,
   start: { x: 0, z: -64, yaw: 0 }, lantern: { x: -24, z: -34 },
   camps: [
     { id: 'ropewalk', name: 'The Ropewalk', x: 36, z: -36, radius: 9, done: 'All that rope and nobody tied up.', spawns: [at('knitwitch', 0, -3), at('kettleback', 0, 3), at('fluffmite', 4, 1), at('fluffmite', -4, 1)] },
@@ -159,11 +166,12 @@ const HARBOUR: RegionDef = {
   ],
   gates: [{ to: 'lowtide', x: 0, z: -71, name: 'the shore road', back: true }],
   night: { id: 'night', name: 'Night walkers', x: 22, z: -50, radius: 8, spawns: [at('kettleback', 0, 0), at('snagmole', 4, 2), at('hushbell', -4, 2)] },
+  // It has just rained, and it is going to again. One strip of clear sky, out past the mountain.
   look: {
-    turf: 0x74a656, dry: 0xcdb76c, soil: 0xcfae86, rock: 0xb09cc0, rockDark: 0x8a74a6, grass: 0x98ae5a, water: [0x62c8c2, 0x458fc4],
-    dark: { top: 0x545ea8, mid: 0xb09cc8, low: 0xffb898, fog: 0xb8a2be, far: 170, sun: 0xffc89a, sunI: 3.3, sky: 0xbcbcff, ground: 0x94806e, hemi: 1.85, dir: LOW_SUN },
-    blaze: { top: 0x2f86e6, mid: 0x8ed0f6, low: 0xfaf6da, fog: 0xcce4ea, far: 220, sun: 0xfff0cc, sunI: 4.8, sky: 0xcde6ff, ground: 0xb2a67c, hemi: 2.3, dir: SUN },
-    ember: { top: 0x3e468e, mid: 0xa684b4, low: 0xffa880, fog: 0xa88cac, far: 150, sun: 0xffac7c, sunI: 3.3, sky: 0xa4a8ee, ground: 0x826e66, hemi: 1.75, dir: LOW_SUN },
+    cover: 'setts', sward: [0.85, 1], turf: 0x3f7f5c, dry: 0x7a9a5c, soil: 0x848c9c, rock: 0x74869a, rockDark: 0x46566a, grass: 0x62a070, water: [0x3f9a9c, 0x28607c],
+    dark: { top: 0x34465f, mid: 0x6c8496, low: 0xf0ae7c, fog: 0x8798a6, near: 32, far: 190, sun: 0xffb47c, sunI: 3, sky: 0xa8bcd4, ground: 0x66687a, hemi: 1.75, dir: [0.8, 0.36, -0.48], cloud: 0x8c9cb0, cover: 1 },
+    blaze: { top: 0x2c7cd8, mid: 0x84c4ec, low: 0xf4f6e6, fog: 0xbcdae6, near: 50, far: 230, sun: 0xfff2d4, sunI: 4.5, sky: 0xc4e0fa, ground: 0x8c9690, hemi: 2, dir: [0.72, 0.52, -0.62], cover: 0.2 },
+    ember: { top: 0x28305c, mid: 0x6a5c90, low: 0xff8c64, fog: 0x7c7094, near: 30, far: 160, sun: 0xff9a6c, sunI: 2.9, sky: 0xa09cd4, ground: 0x5c5468, hemi: 1.65, dir: [0.86, 0.3, -0.42], cloud: 0xa884a0, cover: 0.7 },
   },
 };
 

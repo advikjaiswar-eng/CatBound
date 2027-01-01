@@ -5,24 +5,25 @@ import { shared, toon } from '../assets/materials';
 import { clamp, damp, lerp, Rng, smooth, TAU } from '../core/math';
 import { craft, LAYER } from '../assets/craft';
 import { grassMaterial, makeSky } from './air';
-import { stamp, tuft, turf, type Stamps } from './turf';
+import { stamp, stone, tuft, turf, type Stamps } from './turf';
+import { Motes } from './ambient';
 import { RoomView, roomGrass } from './room';
 import { HEARTH, roomAt } from '../data/room';
 import { valueNoise, type Terrain } from './terrain';
 
 /** Two lighting moods: the dim hour before the lantern is lit, and the bright morning after. */
 const MOODS = {
-  dim: { top: 0x54609e, mid: 0xb7a3c8, low: 0xffc08e, fog: 0xc4a9bb, sun: 0xffc48c, sunI: 3.5, sky: 0xb7b4ec, ground: 0x86735f, hemi: 1.7 },
-  lit: { top: 0x3a7fd0, mid: 0x93c6ea, low: 0xf6ecd2, fog: 0xc9d9de, sun: 0xffe7bd, sunI: 4.5, sky: 0xc9dcff, ground: 0x8f985c, hemi: 1.9 },
+  dim: { top: 0x6a98d4, mid: 0xecccc8, low: 0xffd09c, fog: 0xe6d2c4, sun: 0xffc47c, sunI: 3.8, sky: 0xd0d2f0, ground: 0x94a060, hemi: 1.55 },
+  lit: { top: 0x2c84e0, mid: 0x8ccef4, low: 0xfaf4d8, fog: 0xc6e4ea, sun: 0xffe7bd, sunI: 4.5, sky: 0xc9dcff, ground: 0x8f985c, hemi: 1.9 },
 };
 /** Kettle Rise: the meadow's own bright sky, one warm sun, and blue shade. */
-const ROOM_MOOD = { sky: 0xc6d8ff, ground: 0x9cae6a, hemi: 2.1, sun: 0xffe6b8, sunI: 4.4, fog: 0xbdb6e2 };
+const ROOM_MOOD = { sky: 0xc6d8ff, ground: 0x9cae6a, hemi: 2.1, sun: 0xffe6b8, sunI: 4.4, fog: 0xc4d8e8 };
 const ROOM_SUN = new THREE.Vector3(0.72, 0.52, -0.62).normalize();
 const SUN_DIR = new THREE.Vector3(0.55, 0.72, -0.42).normalize();
 
 const C = (h: number) => new THREE.Color(h);
 /** The same turf as Kettle Rise, which is in the middle of it. */
-const LOOK = { turf: 0x5f9a3c, dry: 0xa9b04a, soil: 0xbb8c5c, rock: 0xa99ab4, rockDark: 0x7f7092, grass: 0x8fb848 }, SPAN = 208;
+const LOOK = { cover: 'meadow' as const, turf: 0x58a83c, dry: 0x9cc44c, soil: 0xd2ac78, rock: 0xece4d2, rockDark: 0xb8ae9c, grass: 0x8fd050 }, SPAN = 208;
 const fbm = (x: number, y: number) => valueNoise(x, y) * 0.55 + valueNoise(x * 2.1 + 9, y * 2.1) * 0.3 + valueNoise(x * 4.3, y * 4.3 + 17) * 0.15;
 
 export class WorldView {
@@ -59,8 +60,9 @@ export class WorldView {
     l.traverse((o) => { if (o.name === 'stone') { (o as THREE.Mesh).material = craft({ surf: [LAYER.rock, 0.9, 0, 0.7], key: 'lantern-stone' }); o.castShadow = true; o.receiveShadow = true; } });
     this.flame = node(l, 'flame'); scene.add(l);
     this.glow.position.set(LANTERN.x, ly + 4.3, LANTERN.z);
-    this.makeBeacons();
+    this.makeBeacons(); this.air = [new Motes(scene, 'petals'), new Motes(scene, 'pollen')];
   }
+  private readonly air: Motes[];
 
   ignite() { this.burst = 1; }
   /** A cut in a film does not wait for the sun. */
@@ -108,9 +110,9 @@ export class WorldView {
   private makeRim() {
     const rng = new Rng(63), q = new THREE.Quaternion(), e = new THREE.Euler(), rocks: Stamps = [], trees: Stamps = [];
     for (let i = 0; i < 120; i++) {
-      const a = (i / 120) * TAU + rng.range(-0.02, 0.02), r = rng.range(78, 81.5), x = Math.sin(a) * r, z = Math.cos(a) * r, s = rng.range(2.2, 5), y = this.terrain.heightAt(x, z); if (roomAt(x, z) > 0.02 || this.terrain.pathAt(x, z) > 0.05 || Math.abs(x) < 9 && z > 0) continue;
+      const a = (i / 120) * TAU + rng.range(-0.02, 0.02), r = 78 + rng.range(0, 1.8), x = Math.sin(a) * r, z = Math.cos(a) * r, s = rng.range(2.2, 5), f = (r - (i % 3 === 2 ? 0.7 : s * 0.55)) / r, y = Math.min(this.terrain.heightAt(x, z), this.terrain.heightAt(x * f, z * f) + s * 0.1); if (roomAt(x, z) > 0.02 || this.terrain.pathAt(x, z) > 0.05 || Math.abs(x) < 9 && z > 0) continue;
       if (i % 3 === 2) trees.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), q.setFromEuler(e.set(0, rng.next() * TAU, 0)), new THREE.Vector3(1, 1.1, 1).multiplyScalar(rng.range(1.3, 2.1))).clone(), c: C(0xf6ece2) });
-      else rocks.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - s * 0.42, z), q.setFromEuler(e.set(rng.range(-0.3, 0.3), rng.next() * TAU, rng.range(-0.3, 0.3))), new THREE.Vector3(s, s * rng.range(0.9, 1.7), s)).clone(), c: C(0xffffff).multiplyScalar(rng.range(0.8, 1.05)) });
+      else rocks.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - s * 0.42, z), q.setFromEuler(e.set(rng.range(-0.3, 0.3), rng.next() * TAU, rng.range(-0.3, 0.3))), new THREE.Vector3(s, s * rng.range(0.9, 1.7), s)).clone(), c: stone(LOOK.rock).multiplyScalar(rng.range(0.8, 1.05)) });
     }
     stamp(this.scene, this.solid, this.solid, 'rockA', rocks); stamp(this.scene, this.solid, this.solid, 'oakFar', trees, false);
   }
@@ -119,14 +121,14 @@ export class WorldView {
     const t = this.terrain, rng = new Rng(31), petals: number[] = [];
     for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, b = ((i + 1) / 5) * TAU, m = (a + b) / 2; petals.push(0, 0.33, 0, Math.sin(a) * 0.05, 0.36, Math.cos(a) * 0.05, Math.sin(m) * 0.14, 0.38, Math.cos(m) * 0.14, 0, 0.33, 0, Math.sin(m) * 0.14, 0.38, Math.cos(m) * 0.14, Math.sin(b) * 0.05, 0.36, Math.cos(b) * 0.05); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(petals, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(petals.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const N = 1500, mesh = new THREE.InstancedMesh(g, toon({ doubleSide: true, rim: 0, emissive: 0x141414, relief: 0.2 }), N), colors = [0xffffff, 0xffe46b, 0xff9ec4, 0xb9a5ff].map(C), m = new THREE.Matrix4();
+    const N = 5200, mesh = new THREE.InstancedMesh(g, toon({ doubleSide: true, rim: 0, emissive: 0x141414, relief: 0.2 }), N), colors = [0xffffff, 0xffd93b, 0xff6f8e, 0x8fb4ff, 0xffffff, 0xff8f5c].map(C), m = new THREE.Matrix4();
     let i = 0;
     for (let tries = 0; i < N && tries < N * 12; tries++) {
       const x = rng.range(-76, 76), z = rng.range(-76, 76), patch = valueNoise(x / 7 + 11, z / 7);
-      if (patch < 0.6 || Math.hypot(x, z) > 76 || t.pathAt(x, z) > 0.1 || (roomAt(x, z) > 0.05 && Math.hypot(x - HEARTH.x, z - HEARTH.z) < 4)) continue;
+      if (patch < 0.5 || rng.next() > (patch - 0.44) * 4 || Math.hypot(x, z) > 76 || t.pathAt(x, z) > 0.1 || (roomAt(x, z) > 0.05 && Math.hypot(x - HEARTH.x, z - HEARTH.z) < 4)) continue;
       const s = rng.range(0.8, 1.4);
       mesh.setMatrixAt(i, m.makeRotationY(rng.next() * TAU).scale(new THREE.Vector3(s, s, s)).setPosition(x, t.heightAt(x, z) - 0.24 * roomAt(x, z), z));
-      mesh.setColorAt(i++, colors[Math.floor(valueNoise(x / 12, z / 12 + 5) * 3.99)]!);
+      mesh.setColorAt(i++, colors[Math.floor(valueNoise(x / 12, z / 12 + 5) * 3.3 + rng.next() * 2.6)]!);
     }
     mesh.count = i; mesh.frustumCulled = false; this.scene.add(mesh);
   }
@@ -191,7 +193,7 @@ export class WorldView {
       this.fog.color.lerp(tmp.set(ROOM_MOOD.fog), w); this.sun.color.lerp(tmp.set(ROOM_MOOD.sun), w); this.hemi.color.lerp(tmp.set(ROOM_MOOD.sky), w); this.hemi.groundColor.lerp(tmp.set(ROOM_MOOD.ground), w);
       this.sun.intensity += (ROOM_MOOD.sunI - this.sun.intensity) * w; this.hemi.intensity += (ROOM_MOOD.hemi - this.hemi.intensity) * w;
     }
-    this.kettle.update(dt, time, w);
+    this.kettle.update(dt, time, w); for (const m of this.air) m.update(hero, this.sun.color, this.grassScale < 0.7 ? 0.5 : 1);
 
     // Snap the shadow frustum to texels so edges do not crawl while running.
     const texel = 60 / this.sun.shadow.mapSize.x, sx = Math.round(hero.x / texel) * texel, sz = Math.round(hero.z / texel) * texel;

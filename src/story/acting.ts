@@ -1,7 +1,7 @@
 import { damp, smooth } from '../core/math';
 
 /** Everything a cat or a moth can do in a scene. Named for what it looks like, not what it means. */
-export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'prone', 'clutch', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'climb', 'brace', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
+export const EMOTES = ['none', 'nod', 'shake', 'hop', 'cheer', 'dance', 'laugh', 'sad', 'cover', 'point', 'shrug', 'lean', 'startle', 'sit', 'bow', 'think', 'angry', 'wave', 'tilt', 'lick', 'look', 'away', 'proud', 'offer', 'read', 'give', 'up', 'down', 'catch', 'kneel', 'shiver', 'curl', 'sprawl', 'prone', 'clutch', 'stern', 'reach', 'sweep', 'hammer', 'haul', 'row', 'seaward', 'climb', 'brace', 'write', 'jars', 'wring', 'sign', 'hide'] as const;
 export type Emote = (typeof EMOTES)[number];
 
 /** These stay until something else happens. The rest finish by themselves after so many seconds. */
@@ -49,6 +49,9 @@ function strike(e: Emote, t: number, q: Pose) {
     case 'away': q.hy = -0.75; q.twist = -0.42; q.hx = 0.16; q.ear = -0.15; q.eye = 0.8; break;
     case 'proud': both(0.3, 0.5, 0.05); q.pitch = -0.12; q.hx = -0.12; q.tail = 0.5; break;
     case 'offer': both(0.11, 0.62, 0.46); q.pitch = 0.1; q.hx = 0.12; break;
+    // Something made of paper, held where it can be read, or held out to somebody.
+    case 'read': both(0.13, 0.66, 0.36); q.pitch = 0.05; q.hx = 0.34 + 0.05 * Math.sin(t * 1.1); q.hy = 0.05 * Math.sin(t * 0.7); q.eye = 0.9; break;
+    case 'give': both(0.12, 0.68, 0.5); q.pitch = 0.12; q.hx = 0.08; break;
     case 'reach': L(0.08, 0.72, 0.56); q.pitch = 0.2; q.z = 0.1; break;
     case 'up': q.hx = -0.58; q.pitch = -0.1; q.ear = 0.15; q.eye = 1.15; break;
     case 'down': q.hx = 0.46; q.pitch = 0.08; break;

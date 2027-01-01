@@ -114,7 +114,9 @@ export function craft(o: CraftOptions = {}): CraftMaterial {
           ${o.dissolve ? `vec3 ab = uHero - cameraPosition, ap = vWPos - cameraPosition;
           float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
           keep = min(keep, t > 0.93 ? 1.0 : smoothstep(0.35, 1.1, distance(ap, ab * t)));
-          keep = min(keep, smoothstep(0.6, 1.8, length(ap)));` : ''}
+          keep = min(keep, smoothstep(0.6, 1.8, length(ap)));
+          // A crown of leaves beside the lens goes too, but not the trunk under it.
+          if (vWPos.y > uHero.y + 1.9) keep = min(keep, smoothstep(2.6, 5.4, length(ap)));` : ''}
           if (keep < 0.995 && keep < bayer(gl_FragCoord.xy)) discard; }
         vec4 sf = SURF; float cLayer = floor(sf.x * 16.0 + 0.5);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
