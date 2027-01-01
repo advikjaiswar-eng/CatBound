@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { shared } from '../assets/materials';
+import { Rng } from '../core/math';
 
 const C = (h: number) => new THREE.Color(h);
 
@@ -31,24 +32,39 @@ export function grassMaterial(): THREE.MeshLambertMaterial {
   return mat;
 }
 
+/** One square of cloud that joins up with itself on every side. Worked out once and shared. */
+let puffMap: THREE.DataTexture | null = null;
+function puffs() {
+  if (puffMap) return puffMap; const N = 512, data = new Uint8Array(N * N), f = new Float32Array(N * N), rng = new Rng(77); let lo = 9, hi = -9;
+  for (let o = 0, n = 5, amp = 1; o < 6; o++, n *= 2, amp *= 0.5) {
+    const g = Float32Array.from({ length: n * n }, () => rng.next()), e = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+    for (let y = 0; y < N; y++) { const v = (y / N) * n, j = Math.floor(v), q = e(v - j), j0 = j * n, j1 = ((j + 1) % n) * n; for (let x = 0; x < N; x++) { const u = (x / N) * n, i = Math.floor(u), p = e(u - i), i1 = (i + 1) % n, a = g[j0 + i]!, b = g[j0 + i1]!, c = g[j1 + i]!, d = g[j1 + i1]!, r = a + (b - a) * p + (c - a) * q + (a - b - c + d) * p * q; f[y * N + x]! += amp * (o < 3 ? 1 - Math.abs(r * 2 - 1) : r); } }
+  }
+  for (const v of f) { lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < f.length; i++) data[i] = 255 * ((f[i]! - lo) / (hi - lo));
+  puffMap = new THREE.DataTexture(data, N, N, THREE.RedFormat); puffMap.wrapS = puffMap.wrapT = THREE.RepeatWrapping; puffMap.magFilter = THREE.LinearFilter; puffMap.minFilter = THREE.LinearMipmapLinearFilter; puffMap.generateMipmaps = true; puffMap.needsUpdate = true; return puffMap;
+}
+
 export function makeSky(sunDir: THREE.Vector3): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: sunDir }, uTime: shared.uTime, uMood: { value: 0 }, uEve: { value: 0 }, uCloud: { value: new THREE.Color(1, 1, 1) } },
+      uniforms: { uTop: { value: C(0) }, uMid: { value: C(0) }, uLow: { value: C(0) }, uSun: { value: sunDir }, uTime: shared.uTime, uMood: { value: 0 }, uEve: { value: 0 }, uCloud: { value: new THREE.Color(1, 1, 1) }, uPuff: { value: puffs() } },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun, uCloud; uniform float uTime, uMood, uEve;
+      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uLow, uSun, uCloud; uniform float uTime, uMood, uEve; uniform sampler2D uPuff;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-        float fbm(vec2 p){ return n(p)*0.55 + n(p*2.1+3.0)*0.28 + n(p*4.3+7.0)*0.17; }
+        float puff(vec2 p){ return texture2D(uPuff, p).r * 0.68 + texture2D(uPuff, p * 3.7 + 0.31).r * 0.23 + texture2D(uPuff, p * 11.3 + 0.7).r * 0.09; }
         void main(){
           vec3 d = normalize(vD); float y = d.y;
           vec3 c = mix(uLow, uMid, smoothstep(-0.02, 0.24, y)); c = mix(c, uTop, smoothstep(0.18, 0.8, y));
-          float s = max(0.0, dot(d, uSun)); c += mix(vec3(1.0, 0.85, 0.6), vec3(1.0, 0.66, 0.36), uEve) * (pow(s, 22.0) * 0.22 + uEve * pow(s, 300.0) * 0.35 + smoothstep(mix(0.9976, 0.99862, uEve), mix(0.9982, 0.9992, uEve), s) * mix(1.6, 0.9, uEve));
-          if (y > 0.02) {
-            vec2 u = d.xz / (y + 0.28) * 1.25 + vec2(uTime * 0.006, 0.0);
-            float f = fbm(u * 1.6), a = smoothstep(0.52, 0.565, f) * smoothstep(0.03, 0.22, y);
-            float lit = smoothstep(0.02, 0.07, f - fbm(u * 1.6 + uSun.xz * 0.12));
-            c = mix(c, mix(mix(uMid, vec3(1.0), 0.45), vec3(1.0, 0.985, 0.95), 0.35 + 0.65 * lit) * uCloud, a * 0.9);
+          float s = max(0.0, dot(d, uSun)); c += mix(vec3(1.0, 0.85, 0.6), vec3(1.0, 0.66, 0.36), uEve) * (pow(s, 6.0) * 0.07 + pow(s, 22.0) * 0.2 + uEve * pow(s, 300.0) * 0.35 + smoothstep(mix(0.9976, 0.99862, uEve), mix(0.9982, 0.9992, uEve), s) * mix(1.6, 0.9, uEve));
+          if (y > 0.01) {
+            vec2 u = d.xz / (y + 0.2), w = vec2(uTime * 0.0011, uTime * 0.0003), t = normalize(uSun.xz + 1e-4) * 0.016; float low = smoothstep(0.015, 0.16, y);
+            // Thin ice, a long way up.
+            float ice = texture2D(uPuff, vec2(u.x * 0.05 + u.y * 0.03, u.y * 0.19 - u.x * 0.04) + w * 0.6).r * texture2D(uPuff, u * 0.43 + w).r; c = mix(c, mix(uMid, vec3(1.0), 0.55) * uCloud, smoothstep(0.24, 0.52, ice) * 0.34 * low);
+            // Heaped cloud: thick in the middle, torn at the edge, and lit from the side the sun is on.
+            vec2 q = u * 0.085 + w; float f = puff(q), a = smoothstep(0.525, 0.64, f) * low;
+            if (a > 0.003) { float f1 = puff(q + t), f2 = puff(q + t * 2.6), thick = max(0.0, f - 0.53), sh = exp(-(max(0.0, f1 - 0.50) * 5.0 + max(0.0, f2 - 0.50) * 3.4)), edge = 1.0 - smoothstep(0.0, 0.10, thick);
+              vec3 shade = mix(uMid, uTop, 0.35) * 0.82 + 0.13, sun = mix(vec3(1.0, 0.985, 0.95), vec3(1.0, 0.80, 0.62), uEve) * 1.12; vec3 k = mix(shade, sun, clamp(sh * 1.15 - thick * 0.7, 0.0, 1.0)); k += vec3(1.0, 0.9, 0.72) * edge * pow(s, 9.0) * 0.55;
+              c = mix(c, mix(mix(uLow, uMid, 0.5), k, smoothstep(0.0, 0.3, y)) * uCloud, a * 0.94); }
           }
           float star = step(0.9965, h(floor(d.xz / (abs(y) + 0.3) * 90.0))) * smoothstep(0.35, 0.7, y) * (1.0 - uMood);
           c += star * 0.6 * (0.6 + 0.4 * sin(uTime * 3.0 + d.x * 90.0));

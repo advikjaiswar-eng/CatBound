@@ -21,6 +21,7 @@ export class Director {
   private readonly aim = V(); private readonly q0 = new THREE.Quaternion(); private readonly q1 = new THREE.Quaternion(); private readonly p = V();
 
   constructor(private readonly sim: Sim, private readonly story: Story, private readonly actors: Actors) {}
+  /** Where it is looking, while it is. */ get aiming() { return this.cur ? this.aim : null; }
   reset() { this.k = 0; this.n = -1; this.scene = false; this.cur = null; }
 
   update(dt: number, wick: THREE.Vector3, cam: THREE.PerspectiveCamera) {

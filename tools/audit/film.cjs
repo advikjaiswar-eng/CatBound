@@ -9,14 +9,14 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
 const R = ['meadow', 'amberwood', 'hollows', 'lowtide', 'harbour'];
 (async () => {
   await new Promise((r) => server.listen(0, r)); const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: 800, height: 450 } }); p.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 300)); });
+  const p = await b.newPage({ viewport: { width: Number(process.env.W ?? 800), height: Number(process.env.W ?? 800) * 9 / 16 } }); p.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 300)); });
   const [region, step, flags] = what.split(':'), url = `http://localhost:${server.address().port}/#debug`, name = what.replace(/:/g, '-');
   if (what !== 'film') await p.addInitScript(([region, step, flags, R]) => {
     const i = R.indexOf(region), F = { joined: i > 1 }, st = { v: 4, region, step: {}, camps: {}, lanterns: {}, flags: F, taken: [], petals: 60 }; R.forEach((r, k) => { st.step[r] = k < i ? 99 : 0; if (k < i) st.lanterns[r] = { now: k % 2 ? 'blaze' : 'ember', first: 'ember' }; });
     for (const f of (flags ?? '').split(',').filter(Boolean)) { if (f === 'blaze' || f === 'ember') st.lanterns[region] = { now: f, first: f }; else F[f] = true; } st.step[region] = window.__n = Number(step); localStorage.setItem('whiskerbound.save', JSON.stringify({ version: 1, story: st }));
   }, [region, step, flags, R]);
   await p.goto(url); await p.waitForFunction('window.wb', null, { timeout: 90000 });
-  await p.evaluate(() => { const draw = wb.renderer.render; wb.renderer.render = () => {}; wb.step(16.7); wb.play(); wb.input.onPause = () => {}; window.run = (s) => { for (let i = 0; i < Math.round(s * 30); i++) wb.step(33.3); }; window.shoot = () => { wb.renderer.render = draw; wb.step(0.01); wb.renderer.render = () => {}; }; });
+  await p.evaluate(() => { const draw = wb.renderer.render; wb.renderer.render = () => {}; wb.step(16.7); wb.play(); wb.input.onPause = () => {}; window.run = (s) => { for (let i = 0; i < Math.round(s * 60); i++) wb.step(16.6); }; window.shoot = () => { wb.renderer.render = draw; wb.step(0.01); wb.renderer.render = () => {}; }; });
   let k = 0; const shot = async (tag) => { await p.evaluate('shoot()'); await p.screenshot({ path: path.join(out, `${name}-${String(k++).padStart(2, '0')}.png`), timeout: 90000 }); console.log(k - 1, tag); };
   if (what === 'film') { let at = 0; await p.evaluate('run(0.4)'); at = await p.evaluate('wb.story.film.t'); for (const s of arg.split(',').map(Number)) { await p.evaluate(`run(${s - at})`); at = (await p.evaluate('wb.story.film?.t')) ?? s; await shot(`${s}s`); } }
   else {

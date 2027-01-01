@@ -1,9 +1,5 @@
 import { Bells } from './story/missions';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './ui/style.css';
 import { shared } from './assets/materials';
 import { assets } from './assets/registry';
@@ -35,6 +31,7 @@ import { JourneyView } from './road/journeyView';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 import { TalkBox } from './ui/talk';
+import { Cinema } from './vfx/cinema';
 import { Vfx } from './vfx/vfx';
 import { PHONE } from './core/device';
 import { measure, VIEW } from './core/view';
@@ -114,9 +111,8 @@ async function boot() {
   const audio = new Audio(() => save.settings, L.sim);
   const menu = new Menu(document.querySelector('#menu')!, save, input), talkBox = new TalkBox(document.querySelector('#talk')!, () => save.bindings);
 
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.45, 1.0), pass = new RenderPass(L.scene, L.rig.camera);
-  composer.addPass(pass); composer.addPass(bloom); composer.addPass(new OutputPass());
+  /** Everything on these pages goes through one lens, whether it is being played or watched. */
+  const cinema = new Cinema(renderer), stage0 = { scene: L.scene as THREE.Scene, camera: L.rig.camera as THREE.PerspectiveCamera };
 
   // --- quality and dynamic resolution ---
   let scale = 1;
@@ -126,12 +122,12 @@ async function boot() {
     const { w, h } = VIEW, high = save.settings.quality === 'high', cap = PHONE ? (high ? 2 : 1.5) : high ? 1.5 : 1;
     const ratio = Math.min(devicePixelRatio, cap) * scale, cam = L.rig.camera;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
-    composer.setPixelRatio(ratio); composer.setSize(w, h);
+    cinema.size(w, h, ratio);
     cam.aspect = w / h; cam.updateProjectionMatrix();
   };
   const applySettings = () => {
     const s = save.settings, high = s.quality === 'high', { world, rig, hud } = L;
-    bloom.enabled = high; world.grassScale = high ? 1 : 0.4; world.grassRange = high ? 62 : 36;
+    cinema.quality = high ? 'high' : 'low'; world.grassScale = high ? 1 : 0.4; world.grassRange = high ? 62 : 36;
     const size = high ? 2048 : 1024;
     if (world.sun.shadow.mapSize.x !== size) { world.sun.shadow.mapSize.set(size, size); world.sun.shadow.map?.dispose(); world.sun.shadow.map = null; }
     rig.shakeScale = s.shake; hud.showNumbers = s.damageNumbers; audio.applyVolumes(); resize(); hud.device = input.device; hud.refreshKeys(); writeSave(save);
@@ -197,24 +193,23 @@ async function boot() {
   let trip: { J: Journey; view: JourneyView; /** From the test button: nothing is kept. */ test: boolean } | null = null;
   const embark = async (test = false) => {
     if (trip || !L.story) return; leaving = true; curtain.classList.add('on'); await wait(400);
-    try { const view = new JourneyView(); view.calm = save.settings.shake === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches; view.onStep = () => audio.foley('soil', 0.16, 0.9 + Math.random() * 0.2); void audio.score?.load('journey'); view.scene.traverse((o) => { o.userData.was = o.visible; o.visible = true; }); await renderer.compileAsync(view.scene, view.camera).catch(() => {}); view.scene.traverse((o) => { o.visible = o.userData.was as boolean; }); L.hud.setVisible(false); trip = { J: new Journey(), view, test }; pass.scene = view.scene; pass.camera = view.camera; }
+    try { const view = new JourneyView(); view.calm = save.settings.shake === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches; view.onStep = () => audio.foley('soil', 0.16, 0.9 + Math.random() * 0.2); void audio.score?.load('journey'); view.scene.traverse((o) => { o.userData.was = o.visible; o.visible = true; }); await renderer.compileAsync(view.scene, view.camera).catch(() => {}); view.scene.traverse((o) => { o.visible = o.userData.was as boolean; }); L.hud.setVisible(false); trip = { J: new Journey(), view, test }; stage0.scene = view.scene; stage0.camera = view.camera; }
     finally { leaving = false; last = performance.now(); curtain.classList.add('cut'); curtain.classList.remove('on'); void curtain.offsetWidth; curtain.classList.remove('cut'); }
   };
   /** Home again, and it is still coming down. */
   const ashore = () => {
-    const t = trip; if (!t) return; trip = null; audio.trip = null; if (!t.test) { L.story!.sailed(); if (L.story!.region === 'harbour') L.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); } pass.scene = L.scene; pass.camera = L.rig.camera; t.view.dispose(); input.clear(); L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.rig.update(0, pos.set(L.sim.player.pos.x, L.sim.player.pos.y, L.sim.player.pos.z), null, 0, 0); arrival.corner(L.story!.place.name); audio.score?.sting('s_place', 0.5, 5);
+    const t = trip; if (!t) return; trip = null; audio.trip = null; if (!t.test) { L.story!.sailed(); if (L.story!.region === 'harbour') L.sim.player.spawn(8, 12, Math.atan2(LANTERN.x - 8, LANTERN.z - 12)); } stage0.scene = L.scene; stage0.camera = L.rig.camera; t.view.dispose(); input.clear(); L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); L.rig.update(0, pos.set(L.sim.player.pos.x, L.sim.player.pos.y, L.sim.player.pos.z), null, 0, 0); arrival.corner(L.story!.place.name); audio.score?.sting('s_place', 0.5, 5);
   };
   /** One frame of it. The islands stand still underneath. */
   const passage = (dt: number) => {
     const { J, view, test } = trip!; input.talking = playing; input.asking = false; input.poll(dt, 0, false); menu.pad(input.menuPressed.any); const held = input.talk.held;
     if (playing) { if (J.card) { if (!test && !L.story!.after) L.story!.sailed(); if (input.talk.go) J.go(); } else if (held > 0.75) J.skip(); J.update(dt); for (const c of J.cues) audio.foley(c.cut, c.gain, c.rate); if (J.done) { ashore(); return; } }
-    view.update(J, playing ? dt : 0); view.camera.aspect = VIEW.w / VIEW.h; view.camera.updateProjectionMatrix(); fit(view.camera, dt, false); bloom.strength = 0.3; audio.trip = J.heard; view.camera.getWorldDirection(face); audio.listen(view.camera.position, face); audio.update({ ...mood(0), over: playing && J.t < 94 && !J.card ? 'journey' : null, from: J.t, combat: false, talk: false, room: 0 }, dt, J.t, playing);
-    talkBox.update(null, input.device, playing, J.card ? 0 : clamp(held / 0.75, 0, 1), { line: '', dark: J.dark, alone: true, card: J.card, title: J.card ? { big: 'Act 2 is coming', small: 'The islands are still there.' } : J.title ? { big: 'ACT TWO: ASH', small: '' } : false }); hudRoot.classList.add('talking'); document.body.classList.remove('rowing', 'climbing'); thumbs.update(false, input.touch.held, false); composer.render(dt);
+    view.update(J, playing ? dt : 0); view.camera.aspect = VIEW.w / VIEW.h; view.camera.updateProjectionMatrix(); fit(view.camera, dt, false); audio.trip = J.heard; view.camera.getWorldDirection(face); audio.listen(view.camera.position, face); audio.update({ ...mood(0), over: playing && J.t < 94 && !J.card ? 'journey' : null, from: J.t, combat: false, talk: false, room: 0 }, dt, J.t, playing);
+    talkBox.update(null, input.device, playing, J.card ? 0 : clamp(held / 0.75, 0, 1), { line: '', dark: J.dark, alone: true, card: J.card, title: J.card ? { big: 'Act 2 is coming', small: 'The islands are still there.' } : J.title ? { big: 'ACT TWO: ASH', small: '' } : false }); hudRoot.classList.add('talking'); document.body.classList.remove('rowing', 'climbing'); thumbs.update(false, input.touch.held, false); aimTrip(view, J, dt); cinema.render(stage0.scene, stage0.camera, dt);
   };
   menu.canSkip = () => !!trip && !trip.J.card || L.story?.cross?.steering === true || L.story?.climb?.steering === true; menu.skipName = () => (trip ? 'Skip the journey' : L.story?.climb ? 'Skip to the next ledge' : 'Skip the crossing'); menu.onSkip = () => { trip?.J.skip(); L.story?.cross?.skip(); L.story?.climb?.skip(); play(); };
-  // Neither test button touches the story: no flag is set, and the choice made there is thrown away.
-  menu.onEnding = () => { fight(false, undefined, false, undefined, true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
-  menu.onJourney = () => { void embark(true).catch((e: unknown) => { console.error(e); }).then(play); };
+  // The test button touches nothing in the story: no flag is set, and the choice made there is thrown away. Seen through, it goes on into the journey, the way the story does.
+  menu.onEnding = () => { fight(false, undefined, false, undefined, true).then((r) => (r?.how === 'won' ? embark(true) : undefined)).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   /** The save already says where we are going. Draw the curtain, build it, and open again. */
   const travel = async (arrive: Arrive) => {
@@ -223,7 +218,7 @@ async function boot() {
     curtain.classList.add('on'); const music = audio.score?.ready(to);
     try {
       await wait(720);
-      const old = L; L = build(arrive); connect(); pass.scene = L.scene; pass.camera = L.rig.camera; applySettings();
+      const old = L; L = build(arrive); connect(); stage0.scene = L.scene; stage0.camera = L.rig.camera; applySettings();
       L.rig.snap(L.sim.player.pos, L.sim.player.yaw); line = -1; voice = '';
       L.world.update(0, time, new THREE.Vector3().copy(L.sim.player.pos), L.rig.camera, camp, false);
       await renderer.compileAsync(L.scene, L.rig.camera).catch(() => {});
@@ -325,6 +320,26 @@ async function boot() {
   const planks = document.createElement('div'); planks.id = 'hull'; planks.setAttribute('aria-label', 'Boat'); planks.innerHTML = '<b>Boat</b><i></i><i></i><i></i><i></i><i></i>'; document.querySelector('#touch')!.before(planks); let hullKey = '';
   const hull = (c: Story['cross']) => { const on = !!c && playing && (c.phase === 'row' || c.phase === 'wash') && c.along > 0.1, key = `${on}|${c?.hull}`; if (key === hullKey) return; const was = Number(hullKey.split('|')[1]); hullKey = key; planks.classList.toggle('on', on); if (!c) return; planks.querySelectorAll('i').forEach((e, i) => e.classList.toggle('off', i >= c.hull)); planks.classList.remove('hit'); if (c.hull < was) { void planks.offsetWidth; planks.classList.add('hit'); } };
   let shown: unknown = null, turnX = 0, turnY = 0, afloat = false;
+  /** What is in focus. While somebody is playing, everything is. In a scene, whoever is in it. */
+  const sharp = { near: 0, far: 60, blur: 0, film: 0 }, sunAt = new THREE.Vector3(), eye = new THREE.Vector3(), ahead = new THREE.Vector3();
+  const focus = (near: number, far: number, blur: number, film: number, dt: number, cut = false) => {
+    const k = cut ? 1 : damp(6, dt), L0 = cinema.look; sharp.near = lerp(sharp.near, near, k); sharp.far = lerp(sharp.far, far, k); sharp.blur = lerp(sharp.blur, blur, k); sharp.film = lerp(sharp.film, film, cut ? 1 : damp(4, dt)); L0.near = sharp.near; L0.far = sharp.far; L0.blur = sharp.blur; L0.film = sharp.film;
+  };
+  let seenCut = -1;
+  const aimLens = (dt: number) => {
+    const { world, story, rig, film, actors, director } = L, l = cinema.look, cam = rig.camera; cam.getWorldPosition(eye); cam.getWorldDirection(ahead); const room = world.room;
+    sunAt.copy(world.sun.position).sub(world.sun.target.position).normalize(); l.sun = sunAt; l.tint.copy(world.sun.color); l.rays = 0.34 * (1 - 0.6 * room); l.glow = 0.34 * (1 - 0.7 * room);
+    if (film?.on) { const d = film.aim.distanceTo(eye), cut = film.cut !== seenCut; seenCut = film.cut; focus(d * 0.62, d * 1.3 + 0.4, 0.95 * (1 - smooth(9, 16, d)), 1, dt, cut); l.glow = 0.5; l.rays = 0.6; return; }
+    seenCut = -1; const k = director?.k ?? 0; if (k <= 0 || !actors) { focus(Math.min(sharp.near, 2), Math.max(sharp.far, 30), 0, arrival.on && !intro ? 0.7 : 0, dt); return; }
+    let a = 1e9, b = 0; const see = (p: THREE.Vector3) => { const d = face.copy(p).sub(eye).dot(ahead), out = face.length(); if (d > 0.3 && d > out * 0.8 && d < 14) { a = Math.min(a, d); b = Math.max(b, d); } };
+    for (const h of actors.heads()) see(h.at); see(pos2.set(pos.x, pos.y + 0.9, pos.z)); if (b > 0 && director!.aiming) see(director!.aiming);
+    if (b > 0 && story?.talk) focus(a * 0.72 - 0.2, b * 1.16 + 0.5, 0.9 * k * (1 - smooth(7, 13, b)), k, dt); else focus(sharp.near, sharp.far, 0, k, dt); l.glow = lerp(l.glow, 0.45 * (1 - 0.5 * room), k);
+  };
+  const pos2 = new THREE.Vector3(); let placeWas = '';
+  const aimTrip = (view: JourneyView, J: Journey, dt: number) => {
+    const s = J.shot, l = cinema.look, d = Math.hypot(s.ax - s.x, s.ay - s.y, s.az - s.z), cut = J.place !== placeWas; placeWas = J.place; l.sun = J.place === 'sand' ? view.sun0 : null; l.tint.setRGB(1, 0.82, 0.55); l.rays = 0.5; l.glow = J.place === 'deep' ? 0.3 : 0.5;
+    focus(J.place === 'deep' ? 0.3 : d * 0.55, J.place === 'deep' ? 1.1 : d * 1.35 + 0.4, 0.85 * (1 - smooth(5, 12, d)), 1, dt, cut);
+  };
   const frame = (now: number) => {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
@@ -420,8 +435,7 @@ async function boot() {
     audio.update(mood(dt), dt, time, playing);
     hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : water && (apart || water.dark > 0) ? { line: '', dark: Math.max(rowing || !apart ? water.dark : 0, wall!.dark), title: false, hint: tips(dt) } : null); hull(rowing); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);
     thumbs.job(up ? 'Grip' : rowing ? 'Pull' : 'Dodge'); thumbs.update(input.device === 'touch' && playing && !input.talking && (!story?.scene || !!rowing?.steering || !!up?.steering) && !arrival.on, input.touch.held, sim.lockEnemy !== null); document.body.classList.toggle('rowing', afloat); document.body.classList.toggle('climbing', !!up);
-    bloom.strength = 0.26 * (1 - world.room);
-    composer.render(dt);
+    aimLens(dt); cinema.render(stage0.scene, stage0.camera, dt);
 
     // Step resolution down after a sustained slow spell; creep back up only when there is headroom.
     pace(real, dt);
@@ -439,7 +453,7 @@ async function boot() {
   // Compile shaders before the first frame, including hidden pooled models.
   await renderer.compileAsync(L.scene, L.rig.camera).catch(() => {});
   if (import.meta.env.DEV || FLAGS.includes('debug')) {
-    const wb = { renderer, input, arrival, enter: play, embark, get trip() { return trip; }, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
+    const wb = { renderer, cinema, input, arrival, enter: play, embark, get trip() { return trip; }, /** Straight in, without the arrival. */ play: () => { play(); if (arrival.on) { arrival.finish(); if (intro) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); } L.hud.setVisible(true); } }, audio, save, travel, scale: () => scale, THREE,
       step: (ms: number, view?: (c: THREE.Camera) => void) => { manual = true; debugView = view ?? null; frame(last + ms); }, resume: () => { manual = false; debugView = null; last = performance.now(); requestAnimationFrame(frame); } };
     // Regions are rebuilt when travelling, so these always point at the current one.
     for (const k of ['sim', 'rig', 'hero', 'loop', 'world', 'story', 'actors', 'scene', 'director', 'film', 'water', 'wall'] as const) Object.defineProperty(wb, k, { get: () => L[k], enumerable: true });

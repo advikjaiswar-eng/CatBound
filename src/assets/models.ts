@@ -135,13 +135,13 @@ export function kettleback() {
     .ring(DARK, 0.79, 0.06, { p: [0, 0.5, -0.08], r: [Math.PI / 2, 0, 0] }).tube(DARK, 0.3, 0.36, 0.1, { p: [0, 1.32, -0.08] }, 18).ball(BRASS, 0.11, { p: [0, 1.44, -0.08] }, 12)
     .ring(DARK, 0.4, 0.055, { p: [0, 1.28, -0.08], r: [0, Math.PI / 2, 0] }, Math.PI)
     .tube(COPPER, 0.08, 0.17, 0.62, { p: [0.86, 0.95, -0.08], r: [0, 0, -0.8] }, 12)
-    .mesh('shell', { rim: 0.3 });
+    .mesh('shell', { rim: 0.3, of: 'metal', rough: 0.36, relief: 0.5 });
   const h = new Shape().ball(0x8e6bb5, 0.34, { s: [1.1, 0.9, 1] }, 18)
     .cone(0xf6e3b4, 0.075, 0.3, { p: [0.17, 0.3, 0.08], r: [0.3, 0, -0.35] }, 8).cone(0xf6e3b4, 0.075, 0.3, { p: [-0.17, 0.3, 0.08], r: [0.3, 0, 0.35] }, 8);
   face(h, 0.06, 0.29, 0.14, 0.09);
   const lid = new Shape()
     .tube(0xe9a566, 0.62, 0.66, 0.08, { r: [Math.PI / 2, 0, 0] }, 24).ring(DARK, 0.64, 0.055, {}).ring(DARK, 0.34, 0.035, { p: [0, 0, 0.05] })
-    .ball(BRASS, 0.13, { p: [0, 0, 0.1] }, 12).mesh('lid', { rim: 0.35 });
+    .ball(BRASS, 0.13, { p: [0, 0, 0.1] }, 12).mesh('lid', { rim: 0.35, of: 'metal', rough: 0.34, relief: 0.5 });
   const leg = (n: string) => new Shape().ball(0x6c4f92, 0.17, { s: [1, 0.8, 1.2] }, 10).mesh(n);
   return group('kettleback', group('body', shell, at(group('head', h.mesh('face')), 0, 0.52, 0.72)), at(lid, 0, 0.55, 1.12),
     at(leg('footL'), 0.42, 0.1, 0.3), at(leg('footR'), -0.42, 0.1, 0.3), at(leg('footBL'), 0.42, 0.1, -0.5), at(leg('footBR'), -0.42, 0.1, -0.5));
@@ -172,14 +172,14 @@ export function yarn() {
     s.ring(i % 2 ? 0xffffff : 0xededed, r, 0.06, { p: [n.x * h, 0.7 + n.y * h, n.z * h], r: [e[0]!, e[1]!, e[2]!] }, Math.PI * 2, 20);
   }
   s.ring(0xffffff, 0.5, 0.05, { p: [1.05, 0.05, 0.5], r: [Math.PI / 2, 0, 0.4] }, 4, 20);
-  return group('yarn', s.mesh('ball', { rim: 0.2 }));
+  return group('yarn', s.mesh('ball', { of: 'knit', relief: 1, rough: 0.96 }));
 }
 
 /** Ancient scratching post, much loved. */
 export function post() {
   const s = new Shape().tube(0xb9a48c, 0.62, 0.72, 0.3, { p: [0, 0.1, 0] }, 10).tube(0xd2bfa4, 0.34, 0.36, 2.7, { p: [0, 1.5, 0] }, 12).tube(0xb9a48c, 0.52, 0.42, 0.28, { p: [0, 2.95, 0] }, 10);
   for (let i = 0; i < 13; i++) s.ring(i % 2 ? 0xe2c893 : 0xcfae74, 0.35, 0.062, { p: [0, 0.6 + i * 0.125, 0], r: [Math.PI / 2 + (i % 3 - 1) * 0.05, 0, 0] }, Math.PI * 2, 14);
-  return group('post', s.mesh('column', { dissolve: true }));
+  return group('post', s.mesh('column', { dissolve: true, of: 'knit', relief: 1, rough: 0.95 }));
 }
 
 /** First Lantern: a stone paw holding a cage. `flame` is shown when lit. */

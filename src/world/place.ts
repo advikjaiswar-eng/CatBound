@@ -3,6 +3,7 @@ import { LANTERN, MAP } from '../data/world';
 import { REGIONS, type Dressing, type KitModel, type Mood, type RegionDef } from '../data/regions';
 import { assets, node } from '../assets/registry';
 import { craft, LAYER } from '../assets/craft';
+import { stamp, tuft, turf } from './turf';
 import { shared } from '../assets/materials';
 import { clamp, damp, lerp, Rng, smooth, TAU } from '../core/math';
 import type { Sim } from '../core/sim';
@@ -87,33 +88,13 @@ export class PlaceView implements Scenery {
     const n = t.n, pos = new Float32Array(n * n * 3), idx: number[] = [], look = this.def.look;
     for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) { const i = iz * n + ix; pos.set([ix * t.cell - t.half, t.heights[i]!, iz * t.cell - t.half], i * 3); if (ix < n - 1 && iz < n - 1) idx.push(i, i + n, i + 1, i + 1, i + n, i + n + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = craft({
-      surf: [LAYER.soil, 0.96, 0, 1], world: true, color: 0xffffff, key: 'place-ground',
-      uniforms: { uMask: { value: mask }, uTurf: { value: C(look.turf) }, uDry: { value: C(look.dry) }, uSoil: { value: C(look.soil) }, uRock: { value: C(look.rock) }, uRockD: { value: C(look.rockDark) }, uWet: this.wet },
-      fragmentHead: 'uniform sampler2D uMask; uniform vec3 uTurf, uDry, uSoil, uRock, uRockD; uniform float uWet;',
-      fragment: `vec4 mk = texture2D(uMask, vWPos.xz / ${SPAN.toFixed(1)} + 0.5); vec3 gn = normalize(vCN);
-        float g1 = grain(vWPos, vec3(0.0, 1.0, 0.0), 6.0), g2 = grain(vWPos * 0.21 + 3.0, vec3(0.0, 1.0, 0.0), 5.0), g3 = grain(vWPos * 1.7, vec3(0.0, 1.0, 0.0), 0.0);
-        float bare = smoothstep(0.42, 0.56, max(mk.r, mk.a) + (g1 - 0.5) * 0.75 + (g2 - 0.5) * 0.12);
-        vec3 turf = mix(uTurf, uDry, smoothstep(0.35, 0.95, g2 + (g3 - 0.5) * 0.35) * 0.7) * (0.8 + 0.5 * g3);
-        vec3 soil = mix(uSoil, uSoil * 0.76, smoothstep(0.35, 0.65, g2)); soil = mix(soil, uRock * 0.95, smoothstep(0.7, 0.8, g1) * 0.7 * (1.0 - mk.a));
-        // Ripples the last tide left.
-        soil *= 1.0 - 0.13 * mk.a * smoothstep(0.1, 0.9, sin(vWPos.z * 5.2 + sin(vWPos.x * 0.7) * 1.4 + g2 * 9.0));
-        vec3 gc = mix(turf, soil, bare); gc *= 1.0 - 0.8 * bare * (1.0 - bare);
-        float steep = smoothstep(0.80, 0.66, gn.y + (g2 - 0.5) * 0.16), bed = smoothstep(0.25, 0.6, sin(vWPos.y * 2.3 + sin(vWPos.x * 0.21) * 1.7 + sin(vWPos.z * 0.17) * 1.9 + g2 * 2.6) * 0.5 + 0.5);
-        gc = mix(gc, mix(uRockD, uRock, bed) * (0.72 + 0.62 * grain(vWPos * 0.23 + 1.7, gn, 5.0)), steep);
-        gc = mix(gc, gc * 0.62, mk.b * 0.7); gc *= 1.0 - mk.g; gc *= 1.0 - 0.34 * smoothstep(0.5, 0.05, vWPos.y - uWet);
-        diffuseColor.rgb = gc;`,
-    });
+    const m = turf(mask, SPAN, look, this.wet);
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; return mesh;
   }
 
   private makeGrass(t: Terrain) {
-    const rng = new Rng(58), p: number[] = [], h: number[] = [], look = this.def.look, turf = C(look.turf), tip = C(look.grass), dry = C(look.dry), c = new THREE.Color();
-    for (let i = 0; i < 8; i++) {
-      const a = rng.next() * TAU, r = Math.sqrt(rng.next()) * 0.2, x = Math.sin(a) * r, z = Math.cos(a) * r, f = rng.next() * TAU, w = 0.013, cx = Math.cos(f) * w, cz = Math.sin(f) * w, ht = rng.range(0.12, 0.28), lx = Math.sin(f) * ht * 0.45 + ht * 0.3, lz = Math.cos(f) * ht * 0.45, m = [x + lx * 0.3, ht * 0.6, z + lz * 0.3], e = [x + lx, ht * 0.92, z + lz];
-      p.push(x - cx, 0, z - cz, x + cx, 0, z + cz, m[0]! + cx * 0.7, m[1]!, m[2]! + cz * 0.7, x - cx, 0, z - cz, m[0]! + cx * 0.7, m[1]!, m[2]! + cz * 0.7, m[0]! - cx * 0.7, m[1]!, m[2]! - cz * 0.7, m[0]! - cx * 0.7, m[1]!, m[2]! - cz * 0.7, m[0]! + cx * 0.7, m[1]!, m[2]! + cz * 0.7, e[0]!, e[1]!, e[2]!); h.push(0, 0, 0.5, 0, 0.5, 0.5, 0.5, 0.5, 1);
-    }
-    const base = new THREE.BufferGeometry(); base.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); base.setAttribute('normal', new THREE.Float32BufferAttribute(h.flatMap(() => [0, 1, 0]), 3)); base.setAttribute('aTip', new THREE.Float32BufferAttribute(h, 1));
+    const rng = new Rng(58), look = this.def.look, green = C(look.turf), tip = C(look.grass), dry = C(look.dry), c = new THREE.Color();
+    const base = tuft(rng);
     const mat = grassMaterial(), size = 10, n = 8, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), solid = t.props.filter((o) => o.radius > 0.25);
     for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) {
       const ms: THREE.Matrix4[] = [], cs: THREE.Color[] = [], X = (i + 0.5) * size, Z = (j + 0.5) * size, by = solid.filter((o) => Math.hypot(o.x - X, o.z - Z) < size + o.radius);
@@ -124,7 +105,7 @@ export class PlaceView implements Scenery {
         let long = smooth(0.62, 0.8, vn(x / 7 + 3, z / 7)) * 0.75, gap = 9; for (const o of by) gap = Math.min(gap, Math.hypot(x - o.x, z - o.z) - o.radius); if (gap < 0) continue; if (gap < 0.6) long = Math.max(long, 1 - gap / 0.6);
         const s = lerp(0.5, 0.8, rng.next()) + long * rng.range(0.6, 1.4);
         ms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.015, z), q.setFromAxisAngle(up, rng.range(-0.9, 0.9)), new THREE.Vector3(s, s * rng.range(0.75, 1.25), s)));
-        cs.push(c.copy(turf).lerp(tip, smooth(0.3, 0.7, vn(x / 6 + 4, z / 6))).lerp(dry, clamp(smooth(0.4, 0.8, vn(x / 4, z / 4)) * 0.6 + long * 0.35 * rng.next(), 0, 1)).multiplyScalar(rng.range(0.7, 0.98)).clone());
+        cs.push(c.copy(green).lerp(tip, smooth(0.3, 0.7, vn(x / 6 + 4, z / 6))).lerp(dry, clamp(smooth(0.4, 0.8, vn(x / 4, z / 4)) * 0.6 + long * 0.35 * rng.next(), 0, 1)).multiplyScalar(rng.range(0.7, 0.98)).clone());
       }
       if (!ms.length) continue;
       const mesh = new THREE.InstancedMesh(base, mat, ms.length); ms.forEach((m, k) => { mesh.setMatrixAt(k, m); mesh.setColorAt(k, cs[k]!); }); mesh.receiveShadow = true; mesh.computeBoundingSphere(); this.scene.add(mesh); this.chunks.push({ mesh, x: X, z: Z, full: ms.length });
@@ -132,18 +113,7 @@ export class PlaceView implements Scenery {
   }
 
   private readonly mat = craft({ dissolve: true, key: 'piece-solid' });
-  /** Draw many copies of one model, split by map sector so what is behind you costs nothing. */
-  private stamp(model: ModelName, list: { m: THREE.Matrix4; c: THREE.Color }[], shadow = true) {
-    const kit = kitModel(model), parts: { g: THREE.BufferGeometry; mat: THREE.Material; at?: THREE.Matrix4 }[] = [];
-    if (kit) { parts.push({ g: kit.solid, mat: this.mat }); if (kit.lit) parts.push({ g: kit.lit, mat: this.windows }); }
-    else { const o = assets.room()?.getObjectByName(model); if (!o) return; o.updateWorldMatrix(true, true); o.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) parts.push({ g: m.geometry, mat: this.mat, at: new THREE.Matrix4().copy(o.matrix).setPosition(0, o.position.y, 0) }); }); }
-    const S = 34, sectors = new Map<string, typeof list>(), v = new THREE.Vector3();
-    for (const e of list) { v.setFromMatrixPosition(e.m); const k = `${Math.floor(v.x / S)},${Math.floor(v.z / S)}`; (sectors.get(k) ?? sectors.set(k, []).get(k)!).push(e); }
-    for (const l of sectors.values()) for (const part of parts) {
-      const mesh = new THREE.InstancedMesh(part.g, part.mat, l.length); l.forEach((e, i) => { mesh.setMatrixAt(i, part.at ? e.m.clone().multiply(part.at) : e.m); if (part.mat === this.mat) mesh.setColorAt(i, e.c); });
-      mesh.castShadow = shadow && part.mat === this.mat; mesh.receiveShadow = true; mesh.computeBoundingSphere(); this.scene.add(mesh);
-    }
-  }
+  private stamp(model: ModelName, list: { m: THREE.Matrix4; c: THREE.Color }[], shadow = true) { stamp(this.scene, this.mat, this.windows, model, list, shadow); }
   private makeDressing(t: Terrain) {
     const by = new Map<KitModel, { m: THREE.Matrix4; c: THREE.Color }[]>(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), wood = [0xffffff, 0xf4e8dc, 0xffeae4, 0xe6eedc], swap: Partial<Record<KitModel, ModelName>> = this.def.id === 'hollows' ? { amber: 'tealA', amberB: 'tealB' } : this.def.id === 'harbour' ? { amber: 'saltA' } : {};
     const floor = (d: Dressing) => { if (!['cottage', 'cottageB', 'barn', 'forge', 'kiln'].includes(d.model)) return t.heightAt(d.x, d.z); let y = 99; for (const s of d.solids ?? []) { const c = Math.cos(d.yaw), n = Math.sin(d.yaw); y = Math.min(y, t.heightAt(d.x + s[0] * c + s[1] * n, d.z + s[1] * c - s[0] * n)); } return y; };
@@ -206,6 +176,8 @@ export class PlaceView implements Scenery {
           vec2 p = vW.xz; float d = vW.y - ground(p), dist = distance(vW, cameraPosition), calm = 1.0 / (1.0 + dist * 0.013);
           // Small waves fade with distance, so the far sea is smooth and does not flicker.
           float c0 = chop(p); vec2 slope = vec2(chop(p + vec2(0.3, 0.0)) - c0, chop(p + vec2(0.0, 0.3)) - c0) * 1.3 * calm + swell(p).yz * smoothstep(0.3, 2.6, d) * 1.6;
+          // And smaller ones again on top of those, which is what breaks the light up.
+          float r1 = n(p * vec2(3.1, 4.6) + vec2(uTime * 0.9, uTime * 1.3)), r2 = n(p.yx * vec2(4.1, 3.3) + vec2(-uTime * 1.1, uTime * 0.7)), r3 = n(p * vec2(9.3, 11.7) - uTime * 1.9); vec2 fine = (vec2(r1, r2) - 0.5) * 0.30 + (r3 - 0.5) * vec2(0.13, -0.11); slope += fine * 0.55 * calm * smoothstep(0.1, 0.8, d);
           vec3 nn = normalize(vec3(-slope.x, 1.0, -slope.y)), v = normalize(cameraPosition - vW);
           // Clear over sand, then green, then a blue with nothing under it.
           vec3 c = mix(uShallow, uDeep, smoothstep(0.15, 2.4, d + (c0 - 0.43) * 0.8)); c = mix(c, uDeep * vec3(0.42, 0.6, 0.82), smoothstep(1.8, 6.0, d));
@@ -214,11 +186,11 @@ export class PlaceView implements Scenery {
           // Lines of surf walk up the beach, break up, and leave lace behind them.
           float ragged = n(p * 0.55 + 7.0), lace = n(p * vec2(1.5, 1.7) + vec2(0.0, uTime * 0.25)), roll = fract(d * 0.85 + uTime * 0.11 + ragged * 0.55 + p.x * 0.012);
           float surf = smoothstep(0.72, 0.97, roll) * smoothstep(1.0, 0.985, roll) * smoothstep(1.7, 0.25, d) * smoothstep(0.28, 0.6, lace + 0.25 * ragged);
-          float edge = smoothstep(0.17 + 0.12 * lace, 0.05, d), caps = smoothstep(0.62, 0.69, c0 + vSwell * 0.9) * smoothstep(1.4, 3.0, d) * smoothstep(0.35, 0.6, lace) * smoothstep(130.0, 40.0, dist);
+          float edge = smoothstep(0.17 + 0.12 * lace, 0.05, d), caps = smoothstep(0.62, 0.69, c0 + vSwell * 0.9) * smoothstep(1.4, 3.0, d) * smoothstep(0.35, 0.6, lace) * smoothstep(0.34, 0.72, r1 * 0.55 + r3 * 0.45) * smoothstep(130.0, 40.0, dist);
           float foam = clamp(max(max(surf * 0.9, edge), caps * 0.75), 0.0, 1.0); c = mix(c, vec3(0.97, 0.98, 0.95), foam * 0.9);
           c *= uLight;
           // The sun, scattered over the ripples in a path towards you.
-          float glint = max(0.0, dot(reflect(-v, normalize(nn + vec3((lace - 0.5) * 0.12, 0.0, (ragged - 0.5) * 0.1))), uSun)); c += vec3(1.0, 0.92, 0.74) * (0.55 * smoothstep(0.984, 0.995, glint) + 0.1 * pow(glint, 24.0)) * step(0.25, d) * uGlint;
+          float glint = max(0.0, dot(reflect(-v, normalize(nn + vec3((lace - 0.5) * 0.12, 0.0, (ragged - 0.5) * 0.1))), uSun)); c += vec3(1.0, 0.92, 0.74) * (0.9 * smoothstep(0.975, 0.999, glint) + 0.1 * pow(glint, 24.0)) * step(0.25, d) * uGlint;
           float a = max(smoothstep(0.0, 1.6, d) * 0.46 + 0.5, foam) * smoothstep(0.0, 0.04, d);
           gl_FragColor = vec4(mix(c, uFog, 0.6 * smoothstep(60.0, uFar * 1.5, dist)), a);
           #include <tonemapping_fragment>

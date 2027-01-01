@@ -117,3 +117,12 @@ The fight stands in the Court of the First Lantern. Nothing in this list can cha
 - `node tools/audit/views.cjs <folder>` takes the same five pictures every time, `python3 tools/audit/readable.py <folder>` scores how clearly the fighters stand out in grey, and `node tools/audit/court.cjs candles | timing | edges <out.jpg> | gauge` checks the rest.
 
 The lamp-keeper's body, the court and its textures are made in code, written by an AI. Every sound is a recording already listed in `SOUND-CREDITS.md`.
+
+## The picture, outside the fight
+
+- `src/vfx/cinema.ts` is the one lens for playing, scenes, the opening film and the journey: shade in corners, glow from things that really are bright, sun through the trees, focus, and a film curve instead of a hard cut to white. `look` says what is in focus; `aimLens` and `aimTrip` in `main.ts` set it. While somebody is playing nothing is ever out of focus.
+- `src/world/turf.ts` is the ground, grass and stamped trees that all five chapters share.
+- `makeSky` in `src/world/air.ts` has clouds that shade themselves, from one noise picture made at the start.
+- Low quality keeps the glow and the focus, and drops the corner shade.
+- The moth ship in `src/duel/ashes.ts` floats at `SEA`, the same height as the town's shore. Anything else put out there has to use it too.
+- "Test: the ending" in the pause menu runs from the last blow through the lamp and the ash into the journey, and saves nothing. Temporary.

@@ -44,7 +44,7 @@ export class SeaView {
   lift(c: Crossing, z: number) { let y = 0; for (const r of c.rollers) { const d = z - r.z; y += 1.45 * smooth(0, 1.6, r.age) * Math.exp(-((d / (d < 0 ? 1.7 : 3)) ** 2)); } return y; }
 
   private beast(f: Swimmer): Beast {
-    let b = this.beasts.find((q) => q.of === f) ?? this.beasts.find((q) => !q.of && q.kind === f.kind); if (!b) { const o = assets.create(f.kind), root = new THREE.Group(); root.add(o); this.scene.add(root); b = { kind: f.kind, root, fx: personalise(o, true), feet: ['footL', 'footR', 'handL', 'handR'].map((n) => node(o, n)), body: node(o, 'body'), of: null, flash: 0 }; this.beasts.push(b); }
+    let b = this.beasts.find((q) => q.of === f) ?? this.beasts.find((q) => !q.of && q.kind === f.kind); if (!b) { const o = assets.create(f.kind), root = new THREE.Group(); root.add(o); this.scene.add(root); b = { kind: f.kind, root, fx: personalise(o), feet: ['footL', 'footR', 'handL', 'handR'].map((n) => node(o, n)), body: node(o, 'body'), of: null, flash: 0 }; this.beasts.push(b); }
     b.of = f; b.root.visible = true; return b;
   }
   update(dt: number, time: number, c: Crossing, boat: THREE.Vector3, camera: THREE.Camera) {

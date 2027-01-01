@@ -132,11 +132,13 @@ function glass(k: Kit, x: number, y: number, z: number, yaw: number, w = 0.56, h
   for (const dy of [-h / 2, 0, h / 2]) k.box(w + 0.16, dy ? 0.09 : 0.04, dy < 0 ? 0.2 : 0.09, BEAM, 'wood', { p: P(0, dy, 0.05), r: [0, yaw, 0] });
   for (const s of [-1, 1]) k.box(0.27, h + 0.06, 0.05, 0x5f8f8a, 'wood', { p: P(s * (w / 2 + 0.22), 0, 0.09), r: [0, yaw + s * 0.25, 0] });
 }
-function tree(k: Kit, seed: number, leaf: readonly number[], under: number) {
+/** `full` is how many leaves it has, out of one. Trees nobody can walk up to have fewer and larger ones. */
+function tree(k: Kit, seed: number, leaf: readonly number[], under: number, full = 1) {
+  const big = 0.3 / Math.sqrt(full);
   const r = new Rng(seed), lean = r.range(-0.25, 0.25), H = r.range(2, 2.5);
   k.tube([[0, -0.3, 0], [lean * 0.3, 0.7, 0.04], [lean * 1.1, H * 0.66, -0.05], [lean * 1.6, H + 0.7, 0.05]], (t) => lerp(0.3, 0.1, t ** 0.6) + 0.13 * Math.max(0, 1 - t * 7), 0x8a6a62, 'bark', { sides: 9, seg: 12 });
-  for (let i = 0; i < 4; i++) { const a = i * 1.7 + r.next(), R = r.range(0.8, 1.15), y = H + r.range(-0.2, 0.8); k.tube([[lean, H * 0.62, 0], [lean + Math.sin(a) * R * 0.5, y - 0.35, Math.cos(a) * R * 0.5], [lean + Math.sin(a) * R, y, Math.cos(a) * R]], (t) => lerp(0.1, 0.04, t), 0x8a6a62, 'bark', { sides: 5, seg: 5 }); k.leaves([lean + Math.sin(a) * R * 1.05, y + 0.2, Math.cos(a) * R * 1.05], [r.range(0.8, 1.05), r.range(0.55, 0.72), r.range(0.8, 1.05)], 70, 0.3, leaf, under); }
-  k.leaves([lean * 1.6, H + 1.15, 0], [1.05, 0.8, 1], 95, 0.3, leaf, under);
+  for (let i = 0; i < 4; i++) { const a = i * 1.7 + r.next(), R = r.range(0.8, 1.15), y = H + r.range(-0.2, 0.8); k.tube([[lean, H * 0.62, 0], [lean + Math.sin(a) * R * 0.5, y - 0.35, Math.cos(a) * R * 0.5], [lean + Math.sin(a) * R, y, Math.cos(a) * R]], (t) => lerp(0.1, 0.04, t), 0x8a6a62, 'bark', { sides: 5, seg: 5 }); k.leaves([lean + Math.sin(a) * R * 1.05, y + 0.2, Math.cos(a) * R * 1.05], [r.range(0.8, 1.05), r.range(0.55, 0.72), r.range(0.8, 1.05)], Math.round(70 * full), big, leaf, under); }
+  k.leaves([lean * 1.6, H + 1.15, 0], [1.05, 0.8, 1], Math.round(95 * full), big, leaf, under);
 }
 /** Planks bent round ribs. `skip` leaves holes. */
 function hull(k: Kit, L: number, W: number, H: number, color: number, skip = 0, stern = 1.5) {
@@ -159,9 +161,10 @@ function barrel(k: Kit, x = 0, z = 0, h = 0.92, color = 0xa87c5a) {
 }
 
 /** Trees the regions swap in for the amber ones. */
-type Extra = 'skiff' | 'tealA' | 'tealB' | 'saltA';
+type Extra = 'oakFar' | 'oakA' | 'oakB' | 'oakC' | 'skiff' | 'tealA' | 'tealB' | 'saltA';
 export type ModelName = KitModel | Extra | `spot-${SpotLook}`;
 const BUILD: Partial<Record<KitModel | Extra, (k: Kit) => void>> = {
+  oakFar: (k) => tree(k, 11, [0x6a9a3c, 0x84b04a, 0x4f8636, 0xa0bf58], 0x3f6a30, 0.4), oakA: (k) => tree(k, 11, [0x6a9a3c, 0x84b04a, 0x4f8636, 0xa0bf58], 0x3f6a30, 0.72), oakB: (k) => tree(k, 29, [0xe8a4b4, 0xf2c2c8, 0xd98a9e, 0xf7dad6], 0xa86f7c, 0.72), oakC: (k) => tree(k, 17, [0xd8a83e, 0xe6c25a, 0xc98f3a, 0xa9ae4a], 0x94702e, 0.72),
   tealA: (k) => tree(k, 11, [0x5fb088, 0x7cc48c, 0x4f9f92, 0xa9cf86], 0x4a8a72), tealB: (k) => tree(k, 29, [0x8f8fd6, 0xa8a2e2, 0x7fa6cc, 0xc4b2e6], 0x6a6aa8), saltA: (k) => tree(k, 17, [0xa6c26a, 0xc6d286, 0x86b078], 0x7a9a58),
   cottage: (k) => { const { ridge } = house(k, 5, 3.4, 0x96607c, PLASTER); door(k, 0.9, 1.72, 0x4f8f8c); glass(k, -1.1, 1.25, 1.68, 0); glass(k, 2.5, 1.25, 0.1, Math.PI / 2); glass(k, -0.4, 1.25, -1.68, Math.PI);
     for (let i = 0; i < 9; i++) k.box(0.5 - i * 0.012, 0.34, 0.5 - i * 0.012, LIME, 'rock', { p: [-1.6, 1.6 + i * 0.3, -0.85], r: [0, i * 0.2 - 0.7, 0], wonk: 0.05 }); k.cyl(0.13, 0.16, 0.34, 0xa9765e, 'soil', { p: [-1.6, ridge + 0.75, -0.85] }); },

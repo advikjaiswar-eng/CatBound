@@ -110,7 +110,7 @@ export class Villager implements Body {
     this.tunic = o.roomy ? null : new Tunic(this.n.body, this.n.torso as THREE.Mesh, this.limbs.flatMap((l) => (l.leg ? l.limb : [])), over);
     this.tail = new Limb({ r0: 0.05, r1: 0.044, bend: 0.62, pole: V(0.25, -0.9, -0.2), layer: () => LAYER.fur, colors: (t) => (t > 0.85 ? c.set(o.mark) : bars(t, 34)) }, rest); m.add(this.tail.mesh); this.tail.mesh.visible = o.tail !== false;
     this.mouth.position.set(0, -0.118, 0.292); this.mouth.scale.set(0.001, 0.001, 0.001); this.n.head.add(this.mouth);
-    this.root.add(m); if (shade) { this.dust = personalise(this.root, false); this.dust.tint(0.82, 0.98, 0.86, 0.45); this.mouth.visible = false; }
+    this.root.add(m); if (shade) { this.dust = personalise(this.root); this.dust.tint(0.82, 0.98, 0.86, 0.45); this.mouth.visible = false; }
     this.root.scale.set(o.scale * (o.wide ?? 1), o.scale, o.scale * (o.wide ?? 1));
   }
   /** Keeps its eyes on the ground, and off the sky. */ low = false;
@@ -170,7 +170,7 @@ export class Moth implements Body {
     else if (king) { for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; t.ball(0.075, i % 2 ? pal.pale : pal.coat, 'fur', { p: [Math.sin(a) * 0.13, 0.35 + (i % 3) * 0.02, Math.cos(a) * 0.11], s: [1, 1.5, 1] }); } this.body.add(new THREE.Mesh(t.done().solid, skin)); }
     else if (kind === 'button') { t.add(new THREE.ConeGeometry(0.13, 0.13, 4, 1), 0xf6ead2, 'linen', { p: [0, 0.18, 0], r: [0, 0.785, 0], s: [1.3, 1, 0.7] }); this.head.add(new THREE.Mesh(t.done().solid, skin)); }
     else if (kind === 'flicker') { t.box(0.1, 0.09, 0.045, 0x8a5f4c, 'leather', { p: [0.13, 0.11, 0.05], r: [0, 0.5, 0.1], wonk: 0.005 }); t.tube([[0.13, 0.16, 0.06], [0.02, 0.36, 0.13], [-0.13, 0.33, 0], [0, 0.26, -0.14], [0.13, 0.15, 0]], 0.009, 0x6f4a3c, 'leather', { sides: 4 }); this.body.add(new THREE.Mesh(t.done().solid, skin)); }
-    this.body.add(this.head); this.root.add(this.body); const size = king ? 4.4 : old ? 1.75 : kind === 'flicker' ? 0.82 : kind === 'button' ? 1 : 0.9; this.mouth.position.set(0, -0.075, 0.142); this.mouth.scale.setScalar(0.001); this.head.add(this.mouth); this.root.scale.setScalar(size); this.height = size * 0.62; this.fx = personalise(this.root, false); if (this.shade) this.fx.tint(0.82, 0.98, 0.86, 0.45); this.root.traverse((q) => { if (q.name === 'fur') this.hair.includes(q) || this.hair.push(q); });
+    this.body.add(this.head); this.root.add(this.body); const size = king ? 4.4 : old ? 1.75 : kind === 'flicker' ? 0.82 : kind === 'button' ? 1 : 0.9; this.mouth.position.set(0, -0.075, 0.142); this.mouth.scale.setScalar(0.001); this.head.add(this.mouth); this.root.scale.setScalar(size); this.height = size * 0.62; this.fx = personalise(this.root); if (this.shade) this.fx.tint(0.82, 0.98, 0.86, 0.45); this.root.traverse((q) => { if (q.name === 'fur') this.hair.includes(q) || this.hair.push(q); });
   }
   nod() { this.nodV = 3; this.perk = 1; }
   fade(k: number) { this.fx.fade(k); }
@@ -196,7 +196,7 @@ type V3 = [number, number, number];
 /** Sable, when she is not fighting anybody. */
 class Knight implements Body {
   readonly root = new THREE.Group(); readonly height = 2.2; readonly acting = null; pace = 0; private bow = 0; private yaw = 0;
-  constructor() { const m = assets.create('silkblade'); this.root.add(m); this.root.rotation.order = 'YXZ'; this.root.scale.setScalar(1.18); personalise(m, true); }
+  constructor() { const m = assets.create('silkblade'); this.root.add(m); this.root.rotation.order = 'YXZ'; this.root.scale.setScalar(1.18); personalise(m); }
   nod() { this.bow = 1; }
   update(dt: number, time: number, to: THREE.Vector3) { const p = this.root.position; this.yaw = lerpAngle(this.yaw, Math.atan2(to.x - p.x, to.z - p.z), damp(5, dt)); this.bow = Math.max(0, this.bow - dt * 0.5); this.root.rotation.set(0.5 * Math.sin(this.bow * Math.PI), this.yaw, 0.01 * Math.sin(time * 0.9)); }
 }
@@ -219,7 +219,7 @@ export class Actors {
 
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story) {
     this.missions = new MissionView(scene, sim, story, this.gateMat); this.gateMat.name = 'item'; scene.add(this.flicker.root, (this.fBlob = this.blob(0.3))); this.flicker.root.visible = false;
-    this.decoy = assets.create('hero'); this.decoyFx = personalise(this.decoy, false); this.decoyFx.tint(0.82, 0.98, 0.86, 0.9); this.decoy.visible = false; scene.add(this.decoy);
+    this.decoy = assets.create('hero'); this.decoyFx = personalise(this.decoy); this.decoyFx.tint(0.82, 0.98, 0.86, 0.9); this.decoy.visible = false; scene.add(this.decoy);
     // Ash. It falls slower than snow and does not melt.
     const N = 520, g = new THREE.PlaneGeometry(1, 1), rng = new Rng(77); this.snowMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: V() }, uA: { value: 0 }, uAsh: shared.uAsh },
       vertexShader: `attribute vec4 aS; uniform float uT; uniform vec3 uC; varying float vA; varying float vS; varying vec2 vQ; void main(){ vQ = position.xy * 2.0;

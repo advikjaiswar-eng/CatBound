@@ -22,7 +22,7 @@ const cushion = () => model('cushion', (k) => { k.ball(0.42, 0x4f8f93, 'linen', 
 const mug = () => model('mug', (k) => { k.cyl(0.075, 0.06, 0.13, 0xf6ead2, 'linen', { p: [0, 0.065, 0] }); k.cyl(0.06, 0.06, 0.01, 0x8a5a3c, 'linen', { p: [0, 0.128, 0] }); });
 
 /** Old Tansy's knitting is pink, so it can be told from every other ball in the meadow. */
-export const wool = () => { const o = assets.create('yarn'); personalise(o, true).tint(0.95, 0.42, 0.58, 0.72); return o; };
+export const wool = () => { const o = assets.create('yarn'); personalise(o).tint(0.95, 0.42, 0.58, 0.72); return o; };
 
 /** Whatever the current job needs you to see. Built when it starts and thrown away when it is over. */
 export class MissionView {

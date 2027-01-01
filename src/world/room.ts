@@ -6,7 +6,7 @@ import { clamp, lerp, Rng, smooth, TAU } from '../core/math';
 import { gust, valueNoise as vn, type Terrain } from './terrain';
 
 const C = (h: number) => new THREE.Color(h);
-const MOSS = C(0x5f8a55), LIME = C(0xb09cc0), LIME_DARK = C(0x8a74a6), TURF = C(0x58a240), TURF_DRY = C(0xa4c04c), SOOT = C(0x4a3a50), SOIL = C(0xc6935c);
+const MOSS = C(0x5f8a55), LIME = C(0xb09cc0), LIME_DARK = C(0x8a74a6), TURF = C(0x5f9a3c), TURF_DRY = C(0xa9b04a), SOOT = C(0x4a3a50), SOIL = C(0xbb8c5c);
 const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 9, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3 + 17) * 0.15;
 
 /** Everything that exists only at Kettle Rise. */

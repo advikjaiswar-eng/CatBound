@@ -75,10 +75,10 @@ export class HeroView {
 
   constructor(private readonly sim: Sim, scene: THREE.Scene) {
     const model = assets.create('hero');
-    const arm = (id: WeaponId) => { const o = assets.create(id); this.weaponFx.push(personalise(o, false)); return { o, tip: node(o, 'tip'), base: node(o, 'base') }; };
+    const arm = (id: WeaponId) => { const o = assets.create(id); this.weaponFx.push(personalise(o)); return { o, tip: node(o, 'tip'), base: node(o, 'base') }; };
     this.arms = Object.fromEntries(WEAPON_IDS.map((id) => [id, arm(id)])) as typeof this.arms;
     this.offClaw = arm('claws');
-    this.fx.push(personalise(model, false));
+    this.fx.push(personalise(model));
     this.n = Object.fromEntries(['body', 'torso', 'head', 'eyes', 'earL', 'earR', 'handL', 'handR', 'footL', 'footR'].map((k) => [k, node(model, k)])) as typeof this.n;
     this.root.add(this.squash); this.squash.add(this.spin);
     // Rolls pivot around the hero's middle.

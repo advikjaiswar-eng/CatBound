@@ -46,10 +46,11 @@ export class Film {
     this.tansy = bodyFor('tansy')!; this.tansy.root.position.set(TANSY.x, sim.terrain.heightAt(TANSY.x, TANSY.z), TANSY.z); this.root.add(this.tansy.root);
     this.orrin = bodyFor('orrin') as Moth; this.root.add(this.orrin.root);
     for (let i = 0; i < 7; i++) { const m = bodyFor('g-mothkit') as Moth; m.flying = 1; m.root.scale.multiplyScalar(0.8); this.moths.push(m); this.root.add(m.root); }
-    this.kettle = assets.create('kettleback'); this.yarn = wool(); personalise(this.kettle, true); this.root.add(this.kettle, this.yarn);
-    for (let i = 0; i < 2; i++) { const o = assets.create('fluffmite'); personalise(o, false); this.mites.push(o); this.root.add(o); }
+    this.kettle = assets.create('kettleback'); this.yarn = wool(); personalise(this.kettle); this.root.add(this.kettle, this.yarn);
+    for (let i = 0; i < 2; i++) { const o = assets.create('fluffmite'); personalise(o); this.mites.push(o); this.root.add(o); }
     this.root.traverse((o) => { o.frustumCulled = false; }); this.root.visible = false; scene.add(this.root);
   }
+  /** What the camera is looking at, and which shot this is. */ readonly aim = V(); cut = 0;
   get on() { return !!this.story.film; }
 
   /** Runs the clock, places everybody, and aims the camera. */
@@ -91,7 +92,7 @@ export class Film {
     { const b = this.tansy, q = b.acting!, show = n >= 6 || n === 5; b.root.visible = show; if (show) { const want: Emote = t < T.door ? 'sweep' : t < T.look + 0.9 ? 'startle' : t < T.title + 1.6 ? 'lean' : 'sweep'; if (q.emote !== want && (want !== 'startle' || t < T.door + 0.3)) q.play(want); b.update(dt, time, n > 5 ? p.pos as THREE.Vector3 : tv.set(0, 1, 0), Math.atan2(-TANSY.x, -TANSY.z), n > 5, 2); } }
 
     // --- camera ---
-    const shot = (x: number, y: number, z: number, lx: number, ly: number, lz: number, fov: number) => { cam.position.set(x, Math.max(y, g(x, z) + 0.25), z); cam.lookAt(lx, ly, lz); cam.fov = fov; cam.updateProjectionMatrix(); this.focus.set(lx, g(lx, lz), lz); };
+    const shot = (x: number, y: number, z: number, lx: number, ly: number, lz: number, fov: number) => { cam.position.set(x, Math.max(y, g(x, z) + 0.25), z); cam.lookAt(lx, ly, lz); cam.fov = fov; cam.updateProjectionMatrix(); this.focus.set(lx, g(lx, lz), lz); this.aim.set(lx, ly, lz); this.cut = n; };
     const f = floor, q = smooth(0.12, 0.82, k);
     if (n === 0) shot(lerp(3.4, 1.7, q), f + lerp(5.3, 0.85, q), lerp(-8.6, -10.2, q), lerp(0, 0.1, q), f + lerp(4.5, 0.95, q), lerp(0, -5.6, q), lerp(38, 46, q));
     else if (n === 1) shot(-3.4, f + 0.7, -8.6 + e * 0.8, 0.2, f + lerp(5.3, 4.7, e), 0, 50);

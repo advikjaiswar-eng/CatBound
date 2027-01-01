@@ -23,7 +23,7 @@ class View {
 
   constructor(readonly type: EnemyId, scene: THREE.Scene) {
     const m = assets.create(type);
-    this.fx = personalise(m, type !== 'fluffmite');
+    this.fx = personalise(m);
     this.n = Object.fromEntries(PARTS.map((k) => [k, node(m, k)])) as typeof this.n;
     for (const o of Object.values(this.n)) this.rest.set(o, o.position.clone());
     m.traverse((o) => { if (o.name === 'fur') this.hair.push(o); });
