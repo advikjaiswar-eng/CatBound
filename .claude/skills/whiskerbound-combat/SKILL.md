@@ -37,6 +37,11 @@ Each blow has one answer, and says so in colour AND sound: **blue, high chime: p
 - To add a creature: 3-4 moves in `MOVES` with at least two different answers, a pose for each in `company()`, its own `fall()`, then a place in `post()`. `tests/troupe.test.ts` picks up new moves by itself.
 - A body right in front of the camera is hidden; its marker never is.
 
+### The old ones and the weapons
+- `src/data/elites.ts`: one per area, `own` names the move only it has. `src/story/lair.ts` decides when it is home. Beaten for good: `tally['big:<area>']`. Beaten this life: flag `big-<area>`. Prizes are perks in `src/combat/perks.ts`.
+- `WAY` in `src/data/weapons.ts` holds what each weapon does differently. Damage is not a difference. `tests/arms.test.ts` and `tests/elites.test.ts` prove both.
+- "Next big one" in the pause menu goes to each in turn. Temporary, with the other test buttons.
+
 ### Jobs
 Every enemy has one job: rusher, blocker, archer, ambusher, healer, bomber, controller or duellist. Two with the same job means cut or merge one.
 

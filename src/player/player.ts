@@ -1,6 +1,6 @@
 import { ATTACK, DODGE, HERO, MOVE, PARRY, SIM } from '../data/tuning';
 import { DEFAULT_LOADOUT, MAGIC, MANA, SPELLS, type Loadout, type SpellId } from '../data/spells';
-import { WEAPON_IDS, WEAPONS, type AttackMove, type WeaponDef, type WeaponId } from '../data/weapons';
+import { RAKE, RIPOSTE, WAY, WEAPON_IDS, WEAPONS, type AttackMove, type WeaponDef, type WeaponId } from '../data/weapons';
 import { START, WORLD } from '../data/world';
 import { GROUP } from '../data/troupe';
 import { angleDelta, approachAngle, clamp, copy, DEG, EPS, v3, yawOf, type V3 } from '../core/math';
@@ -67,6 +67,10 @@ export class Player {
   released = false;
   purrT = 0;
 
+  /** Seconds left in which a cut answers a parry. */ riposteT = 0;
+  /** Blows the hammer has taken and not yet given back. */ grudge = 0;
+  /** Out of a roll, and where it ends. */ private raking: { x: number; z: number; at: Enemy } | null = null;
+
   private castSlot = -1;
   private castAge = Infinity;
   private pounceTo: Enemy | null = null;
@@ -105,6 +109,7 @@ export class Player {
   }
 
   spawn(x: number, z: number, yaw: number) {
+    this.riposteT = this.grudge = 0; this.raking = null;
     this.pos.x = x; this.pos.z = z;
     this.pos.y = this.sim.terrain.heightAt(x, z) + MOVE.skin;
     copy(this.prev, this.pos);
@@ -136,9 +141,11 @@ export class Player {
   setWeapon(id: WeaponId) {
     if (this.weapon.id === id) return;
     this.weapon = WEAPONS[id];
-    this.nextCombo = 0; this.critStack = 0;
+    this.nextCombo = 0; this.critStack = 0; this.riposteT = this.grudge = 0;
     this.sim.emit({ type: 'weapon', id });
   }
+  /** What this weapon is holding, out of how many, for the pips beside its name. */
+  get held(): [number, number] { const w = this.weapon.id; return w === 'sword' ? [this.riposteT > 0 ? 1 : 0, 1] : w === 'claws' ? [Math.min(5, Math.round(this.critStack * 10)), 5] : w === 'hammer' ? [this.grudge, WAY.grudge.most] : [this.sim.combat.lying, WAY.sparks.most]; }
   get maxMana() { return MANA.max + this.sim.perks.mana; }
   /** What a spell costs this cat. */
   cost(id: SpellId) { return SPELLS[id].mana - (id === 'purr' ? this.sim.perks.purrcost : 0); }
@@ -152,7 +159,7 @@ export class Player {
   tick(i: Intent) {
     copy(this.prev, this.pos);
     this.prevYaw = this.yaw;
-    this.dodgeCd -= DT; this.mercyT -= DT; this.sinceHurt += DT;
+    this.dodgeCd -= DT; this.mercyT -= DT; this.sinceHurt += DT; this.riposteT = Math.max(0, this.riposteT - DT); if (!this.sim.inCombat) this.grudge = 0;
     this.jumpAge = i.jumpPressed ? 0 : this.jumpAge + DT;
     this.dodgeAge = i.dodgePressed ? 0 : this.dodgeAge + DT;
     this.parryAge = i.parryPressed ? 0 : this.parryAge + DT; this.sinceMiss += DT;
@@ -187,7 +194,7 @@ export class Player {
       case 'attack': this.attack(i); break;
       case 'charge': this.charge(i); break;
       case 'dodge': this.dodge(i); break;
-      case 'slam': this.slam(); break;
+      case 'slam': this.slam(); if (this.sim.perks.plug) for (const e of this.sim.combat.inRadius(this.pos, this.weapon.slam.radius * 1.9)) if (!e.def.elite && e.def.mass < MAGIC.freeze.bigMass && Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) > 1.3) e.drag(this.pos, 17 * DT); break;
       case 'cast': this.cast(i); break;
       case 'parry': this.parrying(i); break;
       case 'pounce': this.pounce(); break;
@@ -377,7 +384,7 @@ export class Player {
   }
 
   private dodge(i: Intent) {
-    if (this.stateT >= DODGE.iframeEnd - EPS && this.tryParry()) return;
+    if (this.stateT >= DODGE.iframeEnd - EPS && (this.tryParry() || this.tryRake(i))) return;
     if (this.stateT < DODGE.duration - EPS) { this.setDodgeVelocity(this.stateT); return; }
     this.setState('move');
     const moving = Math.hypot(i.moveX, i.moveZ) > 0.2;
@@ -397,14 +404,24 @@ export class Player {
       return true;
     }
     this.attackQueued = false;
+    if (this.riposteT > 0) { this.riposteT = 0; this.comboIndex = 2; this.sim.emit({ type: 'riposte', pos: { ...this.pos } }); this.beginMove(RIPOSTE, i, 0, true); return true; }
     this.beginMove(this.weapon.light[this.nextCombo]!, i, 0, false);
     this.comboIndex = this.nextCombo;
     this.nextCombo = (this.nextCombo + 1) % 3;
     return true;
   }
 
+  /** Claws, out of a roll: straight past whoever is nearest to where he is going, and round behind them. */
+  private tryRake(i: Intent): boolean {
+    if (this.weapon.id !== 'claws' || !this.attackQueued || !this.grounded) return false; const R = WAY.rake.range, lock = this.sim.lockEnemy, t = lock?.hittable && Math.hypot(lock.pos.x - this.pos.x, lock.pos.z - this.pos.z) < R + lock.def.radius ? lock : this.sim.combat.steerTarget(this.pos, this.dodgeYaw, R, 180); if (!t) return false;
+    const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, past = t.def.radius + HERO.radius + 0.45;
+    // Behind whichever way it is facing, if that is not too far round; otherwise straight through.
+    const bx = t.pos.x - Math.sin(t.yaw) * past, bz = t.pos.z - Math.cos(t.yaw) * past, at = { x: bx, z: bz }; this.sim.terrain.resolveCircle(at, HERO.radius);
+    this.attackQueued = false; this.comboIndex = 0; this.nextCombo = 1; this.beginMove(RAKE, i, 0, true); this.raking = { ...at, at: t }; this.yaw = this.steerYaw = yawOf(dx / d, dz / d); this.sim.emit({ type: 'rake', pos: { ...this.pos } }); return true;
+  }
+
   private beginMove(move: AttackMove, i: Intent, at: number, committed: boolean) {
-    this.setState('attack');
+    this.setState('attack'); this.raking = null;
     this.stateT = at;
     this.move = move;
     this.committed = committed;
@@ -445,6 +462,14 @@ export class Player {
     const active = t >= m.hitStart - EPS && t < m.hitEnd - EPS;
     if (!active && (this.tryDodge(i) || this.tryParry() || this.tryCast(i))) return;
 
+    if (this.raking && t < m.hitEnd - EPS) {
+      // Wherever its back has got to by now.
+      const q = this.raking, o = q.at, b = o.def.radius + HERO.radius + 0.45, w = { x: o.pos.x - Math.sin(o.yaw) * b, z: o.pos.z - Math.cos(o.yaw) * b }; this.sim.terrain.resolveCircle(w, HERO.radius); q.x = w.x; q.z = w.z;
+      const left = Math.max(DT, m.hitEnd - t), x = q.x - this.pos.x, z = q.z - this.pos.z; this.vel.x = x / left; this.vel.z = z / left; this.mercyT = Math.max(this.mercyT, 0.05);
+      // Claws out as he goes by, and facing it when he stops.
+      if (left <= DT * 1.5) { this.yaw = this.steerYaw = yawOf(q.at.pos.x - this.pos.x, q.at.pos.z - this.pos.z); if (active) this.strike(m, t); } this.stopRate = 0; return;
+    }
+    if (this.raking) { this.vel.x = this.vel.z = 0; this.raking = null; }
     if (t < m.hitStart - EPS) {
       if (t < ATTACK.holdThreshold) this.aim(i);
       this.turnToAim();
@@ -477,17 +502,22 @@ export class Player {
     const c = this.sim.combat;
     if (m.shot || m.area) {
       if (this.strikes++ > 0) return;
-      if (m.shot) { this.yaw = this.steerYaw; c.shoot(this, m); return; }
+      if (m.shot) { this.yaw = this.steerYaw; c.shoot(this, m); if (m.heavy) c.fetch(this); return; }
       const x = this.pos.x + Math.sin(this.yaw) * m.area!.ahead, z = this.pos.z + Math.cos(this.yaw) * m.area!.ahead;
       const pos = { x, y: this.sim.terrain.heightAt(x, z), z };
       this.sim.emit({ type: 'areaHit', pos, radius: m.area!.radius, heavy: m.heavy });
-      c.area(pos, m.area!.radius, { mult: m.mult * this.weapon.power, knockback: m.knockback, stagger: m.stagger, heavy: m.heavy, from: this.pos, mana: m.heavy ? 0 : this.weapon.manaPerHit });
+      c.area(pos, m.area!.radius, { mult: m.mult * this.weapon.power * this.owed(), knockback: m.knockback, stagger: m.stagger, heavy: m.heavy, from: this.pos, mana: m.heavy ? 0 : this.weapon.manaPerHit });
       return;
     }
     const hits = m.hits ?? 1;
     if (hits > 1 && Math.floor(((t - m.hitStart) / (m.hitEnd - m.hitStart)) * hits + EPS) > this.strikes) { this.strikes++; this.hitSet.clear(); }
-    c.sweep(this, m, this.hitSet, 1 / hits);
+    c.sweep(this, m, this.hitSet, this.weapon.id === 'hammer' && this.grudge ? this.owing(m) : 1 / hits);
   }
+  /** Everything the hammer has put up with, given back in one go. */
+  private owed() { const k = 1 + WAY.grudge.each * this.grudge; this.grudge = 0; return k; }
+  /** A swing lasts several ticks, so the whole of it is owed until it is over. */ private owing(m: AttackMove) { const k = 1 + WAY.grudge.each * this.grudge; if (this.stateT >= m.hitEnd - DT * 1.5) this.grudge = 0; return k; }
+  /** Charging the hammer, letting it go, or on the third swing of it: not going to be talked out of it. The first two are only swings. */
+  get stubborn() { return this.weapon.id === 'hammer' && (this.state === 'charge' || this.state === 'attack' && (this.move.heavy || this.comboIndex === 2) && this.stateT < this.move.hitEnd - EPS); }
 
   private charge(i: Intent) {
     const was = this.charged;
@@ -542,10 +572,13 @@ export class Player {
     if (this.met) return this.stateT <= PARRY.free ? this.met : null;
     const t = this.stateT; if (t > PARRY.guard + EPS) return null; if (t > this.window + EPS) return 'guard';
     this.met = t <= PARRY.sharp + EPS ? 'sharp' : 'clean'; this.stateT = 0; this.tries = 0; this.sinceMiss = Infinity; this.mercyT = Math.max(this.mercyT, 0.1);
-    if (this.met === 'sharp') this.guaranteedCrit = true; this.gainMana(PARRY.mana[this.met]); return this.met;
+    if (this.met === 'sharp') { this.guaranteedCrit = true; this.feed(this.sim.perks.clapper); } this.gainMana(PARRY.mana[this.met]); if (this.weapon.id === 'sword') this.riposteT = WAY.riposte; return this.met;
   }
   /** Too early. The paw was up but not ready: half of it gets through, and he keeps his feet. */
+  /** Caught on a loop of wool, and pulled in. Not while the hammer is up. */
+  reel(to: V3): boolean { if (!this.alive || this.stubborn) return false; const dx = to.x - this.pos.x, dz = to.z - this.pos.z, d = Math.hypot(dx, dz) || 1, v = Math.min(45, Math.max(0, d - 2.3) * 8); this.setState('hurt'); this.vel.x = dx / d * v; this.vel.z = dz / d * v; return true; }
   guard(damage: number, from: V3) {
+    if (this.sim.perks.lid && this.alive && this.mercyT <= EPS) { this.mercyT = 0.2; this.sim.emit({ type: 'guard', pos: { ...this.pos }, damage: 0 }); return; }
     if (this.mercyT > EPS || !this.alive) return; const d = Math.max(1, Math.round(damage / 2 * this.sim.perks.guard)), x = this.pos.x - from.x, z = this.pos.z - from.z, l = Math.hypot(x, z) || 1;
     if (d >= this.hp) { this.takeHit(damage, from); return; }
     this.hp -= d; this.sinceHurt = 0; this.mercyT = 0.2; this.vel.x = x / l * 4; this.vel.z = z / l * 4; if (this.purrT > 0 && !this.sim.perks.calm) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); }
@@ -562,18 +595,20 @@ export class Player {
         this.guaranteedCrit = true;
         this.sim.slowEnemies(DODGE.slowScale, DODGE.slowTime + this.sim.perks.slow); this.feed(this.sim.perks.nimble); this.sim.flicker.hurry(this.sim.perks.song);
         this.sim.emit({ type: 'perfectDodge', pos: { ...this.pos } });
+        if (this.sim.perks.marbles) for (const e of this.sim.combat.inRadius(this.pos, 4.5)) if (!e.def.elite && e.def.mass < MAGIC.freeze.bigMass) { e.dazzle(0.9); this.sim.emit({ type: 'trip', pos: { ...e.pos } }); }
       }
       return 'dodged';
     }
     if (this.mercyT > EPS) return 'ignored';
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
-    const q = this.sim.perks, guard = q.guard * (this.fresh ? q.first : 1); this.fresh = false; if (guard !== 1) damage = Math.max(1, Math.round(damage * guard));
+    const q = this.sim.perks, guard = q.guard * (this.fresh ? q.first : 1); this.fresh = false; const held = this.stubborn && this.hp > damage * WAY.grudge.hurt + 1; if (guard !== 1 || held) damage = Math.max(1, Math.round(damage * guard * (held ? WAY.grudge.hurt : 1)));
     this.hp = Math.max(0, this.hp - damage);
     if (this.hp < 1 && this.sim.perks.ninth && !this.spared) { this.hp = 1; this.spared = true; this.sim.emit({ type: 'spared', pos: { ...this.pos } }); }
     if (this.hp < 1 && this.sim.fated && this.sim.objective === 'ambush') this.hp = 1;
     if (q.crust && !this.eaten && this.hp >= 1 && this.hp < this.maxHp * 0.3) { this.eaten = true; this.feed(q.crust); this.sim.emit({ type: 'crust', pos: { ...this.pos }, amount: q.crust }); }
     this.mercyT = HERO.mercy + q.mercy;
     this.sinceHurt = 0;
+    if (held) { this.grudge = Math.min(WAY.grudge.most, this.grudge + 1); if (this.purrT > 0 && !q.calm) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); } this.sim.emit({ type: 'shrug', pos: { ...this.pos }, damage, held: this.grudge }); return 'hit'; }
     this.chargeT = 0;
     if (this.purrT > 0 && !q.calm) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); }
     this.galloping = false;

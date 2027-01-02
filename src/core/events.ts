@@ -35,6 +35,15 @@ export type SimEvent =
   | { type: 'parry'; enemy: number; sharp: boolean; bolt: boolean; pos: V3; dx: number; dz: number }
   | { type: 'guard'; pos: V3; damage: number }
   | { type: 'brace' }
+  /** What a weapon does that the others do not: a cut after a parry, a scratch out of a roll, a blow not minded, sparks called home. */
+  | { type: 'riposte' | 'rake'; pos: V3 }
+  | { type: 'shrug'; pos: V3; damage: number; held: number }
+  | { type: 'fetch'; pos: V3; n: number }
+  | { type: 'parked'; pos: V3 }
+  /** An elite, starting the thing only it does; the wool going tight, and on whom; a lid leaving and coming home; feet on marbles. */
+  | { type: 'own'; move: string; pos: V3 }
+  | { type: 'hooked'; wick: boolean; pos: V3 }
+  | { type: 'lidHome' | 'trip'; pos: V3 }
   /** A friend has gone, and somebody minds. */
   | { type: 'rage' | 'panic' | 'lost'; enemy: number; pos: V3 }
   | { type: 'impact'; pos: V3; lob: boolean; radius: number }

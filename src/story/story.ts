@@ -18,6 +18,8 @@ import { cartWay, gateTowards, Ride, stopOf } from './ride';
 import { clock, Side } from './side';
 import { review, type Feat } from './feats';
 import { leftIn, settled } from './pace';
+import { Lair } from './lair';
+import { ELITES } from '../data/elites';
 import { begin, type Mission } from './missions';
 import { isSmith, station, working, type Making, type Smith, type Station } from './bench';
 import { AFTER, BARKS, beside, CHOOSE, CHOSEN, FRIENDS, IDLE, JOBS, RESCUE, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
@@ -93,6 +95,9 @@ export class Story {
     // Whoever lit the first lantern before he stood in front of it was saved off the page.
     if (Story.litIn(s, 'meadow')) s.flags.joined = true;
     this.side = new Side({ s, sim, bark: (w, x) => this.hooks.bark?.(w, x), earn: (n) => this.earn(n), save: () => this.hooks.save(), title: (a, b) => this.hooks.title?.(a, b), npcs: () => this.npcs, home: (id) => [...this.place.npcs, ...this.people].find((n) => n.id === id && (!('when' in n) || !n.when || n.when(s))) });
+    // Whoever beat some of them for Marrow before they had anything to give has it coming.
+    QUEST.grown!.parts.slice(0, s.quests.grown ?? 0).forEach((q) => { if (q.do === 'task') { s.flags[`big-${q.at}`] = true; s.tally[`big:${q.at}`] ||= 1; } });
+    this.lair = new Lair({ s, sim, bark: (w, x) => this.hooks.bark?.(w, x), friend: () => this.friend, asked: () => this.wanted });
     this.cart = stopOf(sim, s.region); this.settle(); this.apply(); sim.steer = (i) => this.steer(i); if (s.going === s.region) s.going = null;
   }
   /** Everyone finds somewhere to stand that is not already somebody else's. */
@@ -114,7 +119,8 @@ export class Story {
   /** Where the cat is, for the map. */ get hero() { const p = this.sim.player; return { x: p.pos.x, z: p.pos.z, yaw: p.yaw }; }
   get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || !!this.ride || this.summit; }
   /** Flicker is here. */ get friend() { return beside(this.s) && !this.hid; }
-  get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : null; }
+  get bossEnemy(): Enemy | null { return this.boss?.active && this.boss.state !== 'dead' ? this.boss : this.lair.fighting; }
+  /** The old thing that sometimes sleeps here. */ readonly lair: Lair;
 
   /** Is the first lantern in this region past being lit? */
   static litIn(s: StoryState, r: RegionId) { const k = STEPS[r].findIndex((q) => q.do === 'kindle'); return s.step[r] > k; }
@@ -382,7 +388,10 @@ export class Story {
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
     if (p.alive) this.run(this.step, dt);
     if (this.scene) return;
-    const done = this.side.tick(dt, this.roomy); if (done) { const { q, part } = done, end = () => this.side.advance(q); if (part.after) { this.facing = null; this.open(part.after, end); return; } end(); }
+    this.lair.tick(dt, this.step.do === 'free' && this.roomy && !this.resting); if (this.trophy) { if (sim.time - this.trophy.at < 1.4 || !p.alive) return; const r = this.trophy.r; this.trophy = null; this.claim(r, true); return; }
+    // Marrow is not going to ask twice about one that has already been seen to.
+    const g = QUEST.grown!; if (this.wanted && this.lair.beaten) { this.side.advance(g); return; }
+    const done = this.side.tick(dt, this.roomy); if (done) { const { q, part } = done, big = part.task.do === 'clear' && part.task.elite, end = () => { if (big) this.take(big); this.side.advance(q); }; if (part.after) { this.facing = null; this.open(big && this.friend ? [...part.after, ['flicker', ELITES[big].flicker, { shot: 'moth', do: 'look' }] as Beat] : part.after, end); return; } end(); }
     this.ink(); this.reckon(dt); this.potter(dt); if (this.carted) { const c = this.cart, d = distXZ(c, p.pos); if (d < 1.35 && d > 1e-3) { const k = 1.35 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
     for (const c of this.side.solid) { const d = distXZ(c, p.pos); if (c.on && d < c.r && d > 1e-3) { const k = c.r / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
     for (const c of this.benches) { const d = distXZ(c, p.pos); if (d < 0.85 && d > 1e-3) { const k = 0.85 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
@@ -566,13 +575,22 @@ export class Story {
     for (const r of this.reached) for (const q of this.side.offers(r)) { const k = `word:${q.id}`; if (!q.from || this.s.tally[k]) continue; this.note(k); this.hooks.word?.(q); this.hooks.save(); return; }
   }
   /** Everything the simulation reports passes through here, once. */
+  /** Is the one that sleeps here the next on Marrow's list? */
+  private get wanted() { const p = this.side.part(QUEST.grown!); return p?.do === 'task' && p.at === this.region; }
+  /** Beaten, and not yet looked at. */ private trophy: { r: RegionId; at: number } | null = null;
+  /** What it was keeping, what she makes of it, and what he takes home. */
+  private claim(r: RegionId, petals: boolean) { const q = ELITES[r]; this.facing = null; this.open([['*', q.find, { shot: 'hero', hero: 'down' }], ...(this.friend ? [['flicker', q.flicker, { shot: 'moth', do: 'look' }] as Beat] : [])], () => { this.take(r); if (petals) this.earn(30); }); }
+  private take(r: RegionId) { const q = ELITES[r]; this.s.flags[`big-${r}`] = true; this.note(`big:${r}`); this.apply(); this.hooks.title?.(q.prize.name, q.prize.does); this.hooks.save(); }
+
   handle(e: SimEvent) {
     const s = this.s, sim = this.sim; this.keepCount(e);
     switch (e.type) {
+      case 'own': this.lair.own(e.move); break;
       case 'campCleared': { const id = CAMPS[e.index]!.id; if (s.camps[this.region].includes(id)) break; s.camps[this.region].push(id); this.earn(6); this.hooks.save(); break; }
       case 'enemyDeath': {
         const foe = sim.enemies[e.enemy]!, moth = e.kind === 'dartmoth' || e.kind === 'silkblade';
         if (moth) { s.moths++; if (this.friend) this.bark(this.said.has('first-moth') ? 'more-moths' : 'first-moth', 45); }
+        if (foe === this.lair.foe) this.trophy = { r: this.region, at: sim.time };
         if (!foe.crumb) { if (!s.petals) this.bark('petals', 1e9); this.earn(foe.def.elite ? 6 : 1, e.pos); }
         break;
       }
@@ -580,7 +598,7 @@ export class Story {
       case 'shieldBreak': if (!this.has('knows-shield')) { s.flags['knows-shield'] = true; this.bark('lid', 1); } break;
       case 'swept': this.bark('swept', 1); break;
       // Said as the first of them winds up, and until he has done it a few times.
-      case 'telegraph': if (!this.has('knows-parry')) this.bark('answers', 40); break;
+      case 'telegraph': if (!this.has('knows-parry') && !sim.enemies[e.enemy]!.move?.own) this.bark('answers', 40); break;
       case 'guard': if (!this.has('knows-parry')) this.bark('parry-early', 12); break;
       case 'parry': if (++this.parries >= 3) s.flags['knows-parry'] = true; break;
       case 'yield': {

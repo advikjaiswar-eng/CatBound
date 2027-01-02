@@ -26,6 +26,7 @@ const tally = (s: StoryState, k: string) => s.tally[k] ?? 0;
 const lit = (r: RegionId) => (s: StoryState): [number, number] => [s.lanterns[r] ? 1 : 0, 1];
 const flag = (...ids: string[]) => (s: StoryState): [number, number] => [ids.some((id) => s.flags[id]) ? 1 : 0, 1];
 const times = (k: string, n: number) => (s: StoryState): [number, number] => [tally(s, k), n];
+const bigs = (n: number) => (s: StoryState): [number, number] => [REGION_IDS.filter((r) => tally(s, `big:${r}`)).length, n];
 const kinds = (pre: string, ids: readonly string[]) => (s: StoryState): [number, number] => [ids.filter((id) => tally(s, pre + id)).length, ids.length];
 /** Everything with teeth that can be met on the road. */
 export const KINDS = ['fluffmite', 'dartmoth', 'puffspitter', 'kettleback', 'dustbunny', 'fizzbug', 'snagmole', 'hushbell', 'knitwitch'] as const;
@@ -95,6 +96,8 @@ export const FEATS: readonly Feat[] = [
   ft('scrap', 'nests', 'nest1', 'Not in My Back Garden', 'Clear out every nest', 'art:nest', (s) => [REGION_IDS.reduce((n, r) => n + swept(s, r), 0), REGION_IDS.reduce((n, r) => n + nestsIn(r).length, 0)], { rank: 'long' }),
   ft('scrap', 'kinds', 'nest1', 'Met the Neighbours', 'See off one of everything', 'keep:rhyme', kinds('k:', KINDS), { rank: 'long' }),
   ft('scrap', 'when', 'nest1', 'Say When', 'Make somebody much bigger than you sit down', 'up:weight', times('yield', 1)),
+  ft('scrap', 'big1', 'nest1', 'Who Let You In?', 'Find one of the five old things, and win', 'prize:meadow', bigs(1)),
+  ft('scrap', 'bigs', 'big1', 'Five of a Kind', 'Beat all five of the old things', 'prize:harbour', bigs(5), { rank: 'long' }),
   ft('scrap', 'dodge1', 'hit1', 'Not Even a Whisker', 'Dodge at the very last moment', 'up:string', times('perfect', 1)),
   ft('scrap', 'dodge50', 'dodge1', 'Cats Are a Liquid', 'Dodge at the very last moment, fifty times', 'up:tumble', times('perfect', 50), { rank: 'long' }),
   ft('scrap', 'flop', 'dodge1', 'Belly Flop', 'Land on something, on purpose, twenty times', 'up:slam', times('slam', 20)),

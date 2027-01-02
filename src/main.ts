@@ -1,3 +1,4 @@
+import { ELITES } from './data/elites';
 import { Bells } from './story/missions';
 import * as THREE from 'three';
 import './ui/style.css';
@@ -270,17 +271,20 @@ async function boot() {
   menu.onEnding = () => { fight(false, undefined, false, undefined, true).then((r) => (r?.how === 'won' ? embark(true) : undefined)).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   menu.onFight = () => { fight(true).then(play).catch((e: unknown) => { console.error(e); curtain.classList.remove('on'); menu.pause(); }); };
   // Test buttons: stand in any chapter, see it in each light, and go home to find nothing changed.
-  const visit = (to: RegionId, how: Arrive = 'start', light: 'blaze' | 'ember' | null = null, at = 0, spot?: { x: number; z: number }) => {
+  const visit = (to: RegionId, how: Arrive = 'start', light: 'blaze' | 'ember' | null = null, at = 0, spot?: { x: number; z: number }, then?: () => void) => {
     if (travelling || trip || away) return; if (!home) { home = save.story; homeDone = structuredClone(save.progress); } const k = REGION_IDS.indexOf(to), s = freshStory(); s.region = to; s.petals = 60; s.upgrades = { ...home.upgrades };
     REGION_IDS.forEach((r, i) => { s.step[r] = i < k ? 99 : 0; if (i <= k) s.flags[`seen-${r}`] = true; if (i < k) s.lanterns[r] = { now: i % 2 ? 'ember' : 'blaze', first: 'ember' }; }); if (k > 1) s.flags.joined = true;
     // The very first step is the opening film, and the steps after the lamp are for walking about in.
-    s.step[to] = light ? 99 : at || (to === 'meadow' ? 1 : 0); if (light) { s.lanterns[to] = { now: light, first: light }; if (k > 0) s.flags.joined = true; } if (at) s.flags['ship-gone'] = s.flags.spoke = true; save.story = s; play(); void travel(how).then(() => { if (spot) { L.sim.player.carry(spot.x, spot.z); L.sim.player.yaw = L.sim.player.prevYaw = 0; L.rig.snap(L.sim.player.pos, 0); } });
+    s.step[to] = light ? 99 : at || (to === 'meadow' ? 1 : 0); if (light) { s.lanterns[to] = { now: light, first: light }; if (k > 0) s.flags.joined = true; } if (at) s.flags['ship-gone'] = s.flags.spoke = true; save.story = s; play(); void travel(how).then(() => { if (spot) { L.sim.player.carry(spot.x, spot.z); L.sim.player.yaw = L.sim.player.prevYaw = 0; L.rig.snap(L.sim.player.pos, 0); } then?.(); });
   };
+  let bigs = 0;
   menu.onWarp = (w) => {
     if (w === 'home') { if (!home || travelling) return; save.story = home; save.progress = homeDone; home = null; play(); void travel(Story.litIn(save.story, save.story.region) ? 'lantern' : 'start'); }
     else if (w === 'light') { const r = save.story.region, now = save.story.lanterns[r]?.now; visit(r, 'lantern', !now ? 'blaze' : now === 'blaze' ? 'ember' : null); }
     // Kettle Rise, with the other nests left alone, a few steps from the barricade.
     else if (w === 'group') visit('meadow', 'start', null, STEPS.meadow.findIndex((q) => q.id === 'camps'), { x: 6, z: 40 });
+    // The old one in each place in turn, at home, with Wick a little way off.
+    else if (w === 'big') { const r = REGION_IDS[bigs++ % REGION_IDS.length]!, q = ELITES[r]; visit(r, 'start', 'blaze', 0, { x: q.x, z: q.z - 15 }, () => L.story?.lair.come()); }
     else if (w === 'rescue') visit('meadow', 'start', null, STEPS.meadow.findIndex((q) => q.id === 'kindle'));
     else if (w === 'sail' || w === 'climb') visit('harbour', 'start', null, STEPS.harbour.findIndex((q) => q.id === w));
     else visit(w);

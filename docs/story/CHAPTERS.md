@@ -292,3 +292,16 @@ the further Wick has come.
   here." Bristle: "Shore road, when you're done here. I'll be there before you."
 - **A place has no name until Wick steps into it** (the author's rule). The goal, the gate, Hob's cart, the journal and the title
   card leave it out, and so do Marrow's and Tansy's lines about the next lantern.
+
+### Built on request: the five old ones
+
+Asked for: one rare, named elite in each area, with a story and a reward. The five names were already in the favour What Grew in the
+Dark. What each was keeping, and Flicker's line about it, are made up. **None of it is canon until the author says so.**
+
+- Under the Bed: marbles, and a milk tooth wrapped in paper. "Who keeps a tooth?"
+- The Dinner Bell: a ribbon on the clapper. "It only wanted somebody to come."
+- The Long Scarf: a scarf that would fit a kitten, nearly finished. "Then who was it for?"
+- The Undertow: a rowing boat with two very short oars. "Those are shorter than you are."
+- Old Copper: a tiny darned sock. "All that, for one sock."
+
+All five kept something that belonged to a child. Nobody says so, and nobody explains it.

@@ -74,6 +74,14 @@ export const UP_ART: Record<UpgradeId, string> = {
   song: I('<path d="M17 22c8-2 9 5 14 6s7 8 1 13-13 3-16-2-8-4-8-10 5-6 9-7Z" fill="#c9703c"/><path d="m22 31 18-25" stroke-width="5.500"/><path d="m22 31 18-25" stroke="#3a2a2c" stroke-width="2"/><path d="M39 3l5 4M27 36l4 3" stroke-width="3.500"/><path d="M11 5v11" /><circle cx="8.500" cy="16.500" r="3.200" fill="#a9d8c0"/><path d="M11 5c4 0 6 2 6 5"/>'),
 };
 /** What people gave Wick to keep. */
+/** What the five old things leave behind. */
+export const PRIZE_ART: Record<string, string> = {
+  meadow: I('<path d="M7 19c0 16 7 24 17 24s17-8 17-24Z" fill="#8a5a44"/><circle cx="15" cy="17" r="7" fill="#4fc3f7"/><circle cx="32" cy="17" r="7" fill="#ff6f91"/><circle cx="24" cy="11" r="7" fill="#ffe066"/><path d="M5 20h38" stroke-width="4"/><path d="M12 14l2-2M21 8l2-2M29 14l2-2" stroke="#fff"/>'),
+  amberwood: I('<path d="M24 4v20" stroke-width="5"/><path d="M24 4v20" stroke="#c9a25f" stroke-width="2"/><circle cx="24" cy="32" r="11" fill="#e0a84a"/><path d="M17 30c1-4 4-5 7-5" stroke="#fff4dc"/><path d="M24 12c-7-6-13-2-10 2s7 1 10-2c3 3 7 6 10 2s-3-8-10-2Z" fill="#e0384a"/>'),
+  hollows: I('<path d="M8 27c-1-11 9-18 19-15s13 16 5 23-23 3-24-8Z" fill="#d94a68"/><path d="M12 20c7 1 15 7 18 15M18 14c8 2 14 9 15 17M10 29c6 0 11 4 13 9"/><path d="M34 33c6 2 9 6 4 10" stroke="#24163a" stroke-width="5"/><path d="M34 33c6 2 9 6 4 10" stroke="#d94a68"/>'),
+  lowtide: I('<path d="M24 20c0-9 12-6 9-13" stroke="#24163a" stroke-width="5"/><path d="M24 20c0-9 12-6 9-13" stroke="#d9dee8"/><path d="M10 22h28l-4 18H14Z" fill="#46506b"/><path d="M29 22h9l-4 18h-7Z" fill="#333b52" stroke="none"/><path d="M10 22h28l-4 18H14Z"/><path d="M8 22h32" stroke-width="5"/>'),
+  harbour: I('<ellipse cx="24" cy="33" rx="20" ry="7" fill="#9c5a33"/><path d="M6 31c0-22 36-22 36 0Z" fill="#d98a52"/><path d="M28 16c8 3 12 9 13 15H31Z" fill="#b56c3c" stroke="none"/><path d="M6 31c0-22 36-22 36 0Z"/><circle cx="24" cy="12" r="4.500" fill="#4a3340"/><path d="M13 26c1-4 3-6 6-7" stroke="#fff4dc"/>'),
+};
 export const KEEP_ART: Record<string, string> = {
   wool: I('<path d="M12 36c-8-1-9-11-2-13-3-8 7-13 12-8 5-7 16-3 14 5 8 1 9 12 1 14-2 7-11 8-14 3-3 5-10 4-11-1Z" fill="#fffaf0"/><path d="M17 24c3-3 6 0 4 3M28 21c3-2 6 1 3 4M25 32c3-2 5 0 4 2"/>'),
   ribbon: I('<path d="M24 20c-9-12-20-8-18 0s12 7 18 2c6 5 16 6 18-2s-9-12-18 0Z" fill="#e0384a"/><path d="M22 23 13 43l6-3 3 5 4-20M26 23l10 19-6-2-3 4" fill="#e0384a"/><circle cx="24" cy="21" r="4" fill="#ff7a80"/>'),

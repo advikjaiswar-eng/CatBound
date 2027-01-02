@@ -50,6 +50,21 @@ export interface WeaponDef {
   heavy: AttackMove;
   slam: SlamMove;
 }
+
+/**
+ * What each weapon does that the other three cannot. All of them can parry, jump and dodge; this is what it is worth to them.
+ * Sword: wants a parry. Claws: want to be behind. Hammer: does not mind. Staff: wants everybody in a line.
+ */
+export const WAY = {
+  /** Seconds after a parry in which the next cut goes all the way round. */ riposte: 0.9,
+  /** How far out of a roll the claws will go for somebody, and how wide `behind` is. */ rake: { range: 6.5, backDeg: 105 },
+  /** With the hammer held up, a blow does this much of itself, does not stop him, and adds this much to the next swing. */ grudge: { hurt: 0.6, each: 0.45, most: 3 },
+  /** Sparks that lie where they landed, for how long, and how they come back. */ sparks: { most: 5, lie: 12, past: 2.6, mult: 0.6, stagger: 14, knockback: 4, speed: 27 },
+} as const;
+/** All the way round, straight out of the parry. */
+export const RIPOSTE: AttackMove = { duration: 0.5, hitStart: 0.03, hitEnd: 0.14, comboAt: 0.32, moveCancelAt: 0.32, mult: 2.1, reach: 3.5, arcDeg: 360, lunge: 1.2, knockback: 9, stagger: 45, heavy: true, swing: { plane: 'flat', from: -2.4, to: 4.2, tilt: 0.05, spin: true } };
+/** Out of a roll, past them, and round. */
+export const RAKE: AttackMove = { duration: 0.34, hitStart: 0.03, hitEnd: 0.17, comboAt: 0.2, moveCancelAt: 0.24, mult: 1.5, reach: 1.9, arcDeg: 360, lunge: 0, knockback: 0.6, stagger: 12, heavy: false, swing: { plane: 'flat', from: -1.7, to: 1.3, tilt: 0.5, spin: false } };
 export const WEAPON_IDS: readonly WeaponId[] = ['sword', 'claws', 'hammer', 'staff'];
 
 const bolt: ShotDef = { speed: 25, range: 19, radius: 0.35, splash: 0, pierce: false, homing: 3 };
@@ -57,7 +72,7 @@ const melee = { closeRange: 0, closeScale: 1, assistRange: 3, assistDeg: 60 };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   sword: {
-    id: 'sword', name: 'Overcompensator', blurb: 'Balanced. Wide swings and a big finish.',
+    id: 'sword', name: 'Overcompensator', blurb: 'Parry, then cut. The answer goes all the way round.',
     power: 1, manaPerHit: 8, critBuild: 0, ...melee,
     light: [
       {
@@ -85,7 +100,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 
   claws: {
-    id: 'claws', name: 'Bad Manners', blurb: 'Fast, light hits. Every scratch raises your critical chance.',
+    id: 'claws', name: 'Bad Manners', blurb: 'Attack out of a roll to land behind them. Backs are always critical.',
     power: 0.66, manaPerHit: 5, critBuild: 0.06, ...melee,
     light: [
       {
@@ -113,7 +128,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 
   hammer: {
-    id: 'hammer', name: 'Loud Opinion', blurb: 'Slow, wide and rude. Staggers almost anything.',
+    id: 'hammer', name: 'Loud Opinion', blurb: 'Hold it up and nothing stops it. Being hit makes it ruder.',
     power: 1.75, manaPerHit: 13, critBuild: 0, ...melee,
     light: [
       {
@@ -141,7 +156,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 
   staff: {
-    id: 'staff', name: 'Fetch Quest', blurb: 'Seeking sparks from a distance. Feeble up close.',
+    id: 'staff', name: 'Fetch Quest', blurb: 'Sparks lie where they land. Charge up to fetch them back through everybody.',
     power: 0.8, manaPerHit: 6, critBuild: 0, closeRange: 3.2, closeScale: 0.45, assistRange: 17, assistDeg: 40,
     light: [
       {

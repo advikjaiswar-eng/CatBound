@@ -6,6 +6,7 @@ import { MAGIC, SPELLS } from '../data/spells';
 import { clamp, lerp, TAU, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
 import { Timing } from './timing';
+import { Antics } from './antics';
 import type { SimEvent } from '../core/events';
 import type { Terrain } from '../world/terrain';
 
@@ -148,12 +149,12 @@ class Markers {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((R + 1) ** 2 * 3), 3)); g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array((R + 1) ** 2 * 2), 2)); g.setIndex(idx);
       const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-        uniforms: { uFill: { value: 0 }, uA: { value: 0 }, uKind: { value: 0 }, uR: { value: 1 }, uArc: { value: 6.3 }, uW: { value: 1 }, uB: { value: new THREE.Color() }, uSoft: { value: 1 }, uAns: { value: 0 }, uTime: shared.uTime },
+        uniforms: { uFill: { value: 0 }, uA: { value: 0 }, uKind: { value: 0 }, uR: { value: 1 }, uArc: { value: 6.3 }, uW: { value: 1 }, uIn: { value: 0 }, uSafe: { value: 0 }, uB: { value: new THREE.Color() }, uSoft: { value: 1 }, uAns: { value: 0 }, uTime: shared.uTime },
         vertexShader: `attribute vec2 aL; varying vec2 vL; void main(){ vL = aL; ${lifted('viewMatrix * vec4(position, 1.0)', 0.2)} }`,
-        fragmentShader: `varying vec2 vL; uniform float uFill, uA, uKind, uR, uArc, uW, uTime; uniform vec3 uB; uniform float uSoft, uAns;
+        fragmentShader: `varying vec2 vL; uniform float uFill, uA, uKind, uR, uArc, uW, uIn, uSafe, uTime; uniform vec3 uB; uniform float uSoft, uAns;
           void main(){ float edge, k; // edge: metres inside the shape; k: 0-1 fill coordinate
             if (uKind > 1.5) { edge = min(min(vL.y, uR - vL.y), uW * 0.5 - abs(vL.x)); k = vL.y / uR; }
-            else { float r = length(vL); edge = uR - r; k = r / uR; if (uKind > 0.5) { float a = abs(atan(vL.x, vL.y)); edge = min(edge, (uArc * 0.5 - a) * r); if (a > uArc * 0.5) discard; } }
+            else { float r = length(vL); edge = uR - r; k = r / uR; if (uSafe > 0.5 && r < uIn) { float lip = smoothstep(0.16, 0.08, uIn - r), beat = 0.5 + 0.5 * sin(uTime * 9.0); gl_FragColor = vec4(vec3(1.15, 0.98, 0.62), max(lip, 0.3 + 0.28 * beat) * uA); return; } if (uIn > 0.0) { edge = min(edge, r - uIn); k = (r - uIn) / (uR - uIn); } if (uKind > 0.5) { float a = abs(atan(vL.x, vL.y)); edge = min(edge, (uArc * 0.5 - a) * r); if (a > uArc * 0.5) discard; } }
             if (edge < 0.0) discard;
             float filled = step(k, uFill), line = 1.0 - smoothstep(0.06, 0.1, edge), front = smoothstep(0.07, 0.0, abs(k - uFill)) * step(0.02, uFill), timed = step(0.5, uAns); // A blow with an answer is timed by the ring round Wick. Two clocks would be one too many.
             front *= 1.0 - timed;
@@ -178,7 +179,7 @@ class Markers {
         if (v) { slot++; if (t.shape === 'line') v.set(t.pos.x + Math.sin(t.yaw) * t.length / 2, t.pos.z + Math.cos(t.yaw) * t.length / 2, t.length / 2, it.fade); else v.set(t.pos.x, t.pos.z, t.radius, it.fade); }
       } else { it.fade -= dt * 7; if (it.fade <= 0) it.mesh.visible = false; u.uFill!.value = 1; }
       u.uA!.value = clamp(it.fade, 0, 1);
-      s.visible = t.active && (t.lob || t.bolt && t.left < 0.22);
+      s.visible = t.active && (t.lob || t.bolt && t.left < 0.22 && t.prop !== 'lid');
       if (s.visible && t.bolt) { // It gets to him exactly when it counts.
         const sn = Math.sin(t.yaw), cs = Math.cos(t.yaw), h = this.sim.player.pos, far = clamp((h.x - t.pos.x) * sn + (h.z - t.pos.z) * cs, 1.5, t.length), k = clamp(1 - t.left / 0.22, 0, 1), x = t.pos.x + sn * far * k, z = t.pos.z + cs * far * k;
         s.position.set(x, lerp(t.from.y, h.y + (t.answer === 'jump' ? 0.2 : 0.7), k), z); s.scale.setScalar(0.95); if (dt > 0) this.parts.add({ x, y: s.position.y, z, life: 0.25, size: 0.13, color: 0x9ccbff, glow: 1.3 });
@@ -198,7 +199,7 @@ class Markers {
     }
     p.needsUpdate = l.needsUpdate = true; it.id = t.id; it.fade = 0;
     const u = it.mesh.material.uniforms; it.mesh.renderOrder = t.tone === 'danger' ? 3 : 2; u.uSoft!.value = t.tone === 'support' ? 0.4 : t.tone === 'web' ? 0.8 : 1;
-    if (t.tone === 'support') u.uB!.value.setRGB(1.0, 0.8, 0.3); else if (t.tone === 'web') u.uB!.value.setRGB(0.86, 0.3, 0.42); else if (t.tone === 'hero') u.uB!.value.setRGB(0.95, 0.5, 0.95); else if (t.answer === 'parry') u.uB!.value.setRGB(0.1, 0.38, 1.05); else if (t.answer === 'jump') u.uB!.value.setRGB(0.3, 0.85, 0.06); else if (t.answer === 'dodge') u.uB!.value.setRGB(1.05, 0.1, 0.68); else u.uB!.value.setRGB(0.95, 0.06, 0.1); u.uAns!.value = t.tone === 'web' ? 4 : { parry: 1, jump: 2, dodge: 3 }[t.answer!] ?? 0; u.uKind!.value = line ? 2 : t.shape === 'cone' ? 1 : 0; u.uR!.value = line ? t.length : t.radius; u.uArc!.value = t.arc; u.uW!.value = t.width;
+    if (t.tone === 'support') u.uB!.value.setRGB(1.0, 0.8, 0.3); else if (t.tone === 'web') u.uB!.value.setRGB(0.86, 0.3, 0.42); else if (t.tone === 'hero') u.uB!.value.setRGB(0.95, 0.5, 0.95); else if (t.answer === 'parry') u.uB!.value.setRGB(0.1, 0.38, 1.05); else if (t.answer === 'jump') u.uB!.value.setRGB(0.3, 0.85, 0.06); else if (t.answer === 'dodge') u.uB!.value.setRGB(1.05, 0.1, 0.68); else u.uB!.value.setRGB(0.95, 0.06, 0.1); u.uAns!.value = t.tone === 'web' ? 4 : { parry: 1, jump: 2, dodge: 3 }[t.answer!] ?? 0; u.uKind!.value = line ? 2 : t.shape === 'cone' ? 1 : 0; u.uR!.value = line ? t.length : t.radius; u.uArc!.value = t.arc; u.uIn!.value = t.inner; u.uSafe!.value = t.inner && !t.prop ? 1 : 0; u.uW!.value = t.width;
   }
 }
 
@@ -250,10 +251,10 @@ const MEADOW_DUST = [0xf5e6c8, 0xe6d3ac, 0xfff6e0], ROOM_DUST = [0xd8b080, 0xc69
 
 const MOTHDUST = [0xcfe4d4, 0xe9f3e6, 0xa9c9b4] as const;
 export class Vfx {
-  private readonly timing: Timing; /** Where he is drawn, between one tick and the next. */ readonly feet = { x: 0, z: 0 };
+  private readonly antics: Antics; private readonly timing: Timing; /** Where he is drawn, between one tick and the next. */ readonly feet = { x: 0, z: 0 };
   readonly parts: Particles; private readonly rings: Rings; private readonly trail: Trail; private readonly markers: Markers; private ambient = 0; private readonly spells: SpellFx; private emitT = 0;
   constructor(scene: THREE.Scene, private readonly sim: Sim) {
-    this.parts = new Particles(scene); this.rings = new Rings(scene); this.trail = new Trail(scene); this.markers = new Markers(scene, sim.terrain, sim, this.parts); this.timing = new Timing(scene, sim, lifted); this.spells = new SpellFx(scene, sim, this.parts);
+    this.parts = new Particles(scene); this.rings = new Rings(scene); this.trail = new Trail(scene); this.markers = new Markers(scene, sim.terrain, sim, this.parts); this.timing = new Timing(scene, sim, lifted); this.antics = new Antics(scene, sim, this.parts); this.spells = new SpellFx(scene, sim, this.parts);
   }
 
   private burst(n: number, x: number, y: number, z: number, o: { speed: number; up?: number; size: number; life: number; color: number | readonly number[]; stretch?: number; grav?: number; drag?: number; glow?: number; end?: number; dx?: number; dz?: number; spread?: number; ring?: boolean }) {
@@ -283,6 +284,16 @@ export class Vfx {
       // Said at the creature, where the eyes already are.
       case 'tell': { const f = this.sim.enemies[e.enemy], c = ANSWER[e.answer], y = e.pos.y + (f ? f.def.height * 0.75 : 0.5); this.parts.add({ x: e.pos.x, y, z: e.pos.z, life: 0.2, size: 0.26, end: 0.05, color: c, glow: 1.9 }); this.burst(10, e.pos.x, y, e.pos.z, { speed: 6, size: 0.05, life: 0.26, color: [c, 0xffffff], stretch: 0.5, glow: 1.6, end: 0.01 }); break; }
       case 'parry': this.burst(e.sharp ? 26 : 12, e.pos.x, e.pos.y, e.pos.z, { speed: e.sharp ? 11 : 7, size: 0.05, life: 0.3, color: e.sharp ? [0xbfe0ff, 0xffffff, 0xffd27a] : [0xbfe0ff, 0xffffff], stretch: 0.5, glow: 1.7, dx: e.dx, dz: e.dz, end: 0.01 }); this.parts.add({ x: e.pos.x, y: e.pos.y, z: e.pos.z, life: 0.1, size: e.sharp ? 0.8 : 0.45, end: 0.1, color: 0xdcecff, glow: 1.6 }); if (e.sharp) this.rings.add(e.pos.x, e.pos.y - 0.6, e.pos.z, 2.4, 0.3, 0x9cc8ff, 1.05); break;
+      // What each weapon does that the others do not.
+      case 'riposte': this.rings.add(e.pos.x, e.pos.y + 0.5, e.pos.z, 3.7, 0.26, 0xbfe0ff, 1.05); this.burst(24, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 12, size: 0.05, life: 0.25, color: [0xbfe0ff, 0xffffff], stretch: 0.5, glow: 1.6, ring: true }); break;
+      case 'rake': this.dust(8, e.pos, 3.4); this.burst(10, e.pos.x, e.pos.y + 0.6, e.pos.z, { speed: 4, size: 0.05, life: 0.3, color: [0xff9ac0, 0xffffff], stretch: 0.5, glow: 1.5 }); break;
+      case 'shrug': this.rings.add(e.pos.x, e.pos.y + 0.2, e.pos.z, 1.3 + 0.35 * e.held, 0.3, 0xffb347, 1.05); this.burst(8 + 6 * e.held, e.pos.x, e.pos.y + 0.9, e.pos.z, { speed: 5, size: 0.08, life: 0.35, color: [0xffb347, 0xffe98a], stretch: 0.3, glow: 1.5, up: 2 }); break;
+      case 'fetch': this.burst(6 + e.n * 3, e.pos.x, e.pos.y + 1.1, e.pos.z, { speed: 5, size: 0.06, life: 0.35, color: 0x9af0ff, stretch: 0.4, glow: 1.6 }); break;
+      case 'parked': this.burst(4, e.pos.x, e.pos.y, e.pos.z, { speed: 2, size: 0.05, life: 0.3, color: 0x9af0ff, glow: 1.5 }); break;
+      // And the old ones.
+      case 'hooked': { const o = this.sim.enemies.find((q) => q.active && q.def.id === 'knitwitch') ?? this.sim.enemies.find((q) => q.active && Math.hypot(q.pos.x - e.pos.x, q.pos.z - e.pos.z) < 0.5); if (o) this.antics.tight(e.wick, o.index); this.burst(14, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 4, size: 0.09, life: 0.5, color: [0xd94a68, 0xff9fb2], grav: 6, up: 3 }); break; }
+      case 'trip': this.burst(9, e.pos.x, e.pos.y + 0.15, e.pos.z, { speed: 4, size: 0.1, life: 0.7, color: [0x4fc3f7, 0xff6f91, 0x9be564, 0xffe066], grav: 14, up: 4 }); break;
+      case 'lidHome': this.burst(10, e.pos.x, e.pos.y + 1.2, e.pos.z, { speed: 5, size: 0.06, life: 0.25, color: [0xffd27a, 0xffffff], stretch: 0.4, glow: 1.5 }); break;
       case 'guard': this.burst(8, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 5, size: 0.05, life: 0.25, color: [0xffd27a, 0xff9a7a], stretch: 0.4, glow: 1.3 }); break;
       case 'rage': this.burst(18, e.pos.x, e.pos.y + 1.4, e.pos.z, { speed: 3, size: 0.28, end: 0.6, life: 0.9, color: 0xf3ece2, up: 4, drag: 3 }); this.burst(10, e.pos.x, e.pos.y + 0.6, e.pos.z, { speed: 7, size: 0.14, life: 0.7, color: [0xe9a566, 0x9c5a33], grav: 16, up: 5 }); break;
       case 'panic': case 'call': case 'lost': { const f = this.sim.enemies[e.enemy], y = e.pos.y + (f?.def.height ?? 1) + 0.25; this.burst(e.type === 'call' ? 5 : 7, e.pos.x, y, e.pos.z, { speed: 2.2, size: 0.07, life: 0.4, color: 0xfff3c8, up: 2, glow: 1.1 }); break; }
@@ -381,6 +392,6 @@ export class Vfx {
       this.parts.add({ x, y: this.sim.terrain.heightAt(x, z) + 0.3 + Math.random() * 3, z, vx: 0.5, vy: 0.15, vz: 0.2, life: 3.4, size: 0.028, end: 0.028, color: lit ? 0xffe9a0 : 0xe8d9ff, glow: 1.3, drag: 0 });
     }
     this.trail.update(dt, hero.trail > 0, hero.tip, hero.base, crit ? 0xd8dcd8 : hero.heavyTrail ? 0xc4bfb2 : 0xa8a69e, hero.heavyTrail || crit ? 0.5 : 0.3);
-    this.statuses(dt); this.spells.update(dt); this.markers.update(dt); this.timing.update(dt, this.feet.x, this.feet.z); this.parts.update(dt); this.rings.update(dt);
+    this.statuses(dt); this.spells.update(dt); this.markers.update(dt); this.antics.update(dt, shared.uTime.value); this.timing.update(dt, this.feet.x, this.feet.z); this.parts.update(dt); this.rings.update(dt);
   }
 }

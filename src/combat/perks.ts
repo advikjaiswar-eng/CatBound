@@ -14,7 +14,9 @@ export interface Perks {
   flame: number; burn: number; freeze: number; chains: number; gale: number; pull: number; star: number;
   // Flicker: seconds of dazzle and lift, damage in the air (all added), a dust cat that sneezes, and seconds off her wait for a perfect dodge.
   dazzle: number; lift: number; aloft: number; sneeze: boolean; song: number;
+  // Won from the five old things, and kept: marbles underfoot after a perfect dodge, health for a sharp parry, a thread on whoever throws something, a slam that drags them in, and an early parry that costs nothing.
+  marbles: boolean; clapper: number; loose: boolean; plug: boolean; lid: boolean;
 }
 export const PLAIN: Readonly<Perks> = { heavy: 1, charge: 1, crit: 0, guard: 1, roll: 1, run: 1, ninth: false, spell: 1, cool: 1, mana: 0, sip: 1, purr: 1, dust: 1, cat: 1,
   slam: 1, drum: 1, reach: 1, third: 1, stagger: 1, close: 0, big: 1, combo: 0, alight: false, bright: 1, mercy: 0, steady: 1, first: 1, calm: false, mend: 1, crumbs: 0, crust: 0, nimble: 0, brew: 0, steep: 1, purrcost: 0,
-  gallop: 1, tuck: 1, stride: 1, window: 0, slow: 0, flame: 1, burn: 0, freeze: 0, chains: 0, gale: 0, pull: 1, star: 1, dazzle: 0, lift: 0, aloft: 0, sneeze: false, song: 0 };
+  gallop: 1, tuck: 1, stride: 1, window: 0, slow: 0, flame: 1, burn: 0, freeze: 0, chains: 0, gale: 0, pull: 1, star: 1, dazzle: 0, lift: 0, aloft: 0, sneeze: false, song: 0, marbles: false, clapper: 0, loose: false, plug: false, lid: false };

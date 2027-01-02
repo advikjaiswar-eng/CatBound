@@ -9,11 +9,12 @@ import { clock } from '../story/side';
 import { earned, FEAT, FEATS, hang, MAIN, met, part, PARTS, SHELVES, type Feat, type Shelf, whole } from '../story/feats';
 import { FURTHER } from '../data/enemies';
 import { lampsOf } from '../story/pace';
-import { barredBy, BRANCHES, flames, LIVES, MAKER_IDS, MAKERS, type Maker, priceOf, UPGRADE_IDS, UPGRADES, type Branch, type StoryState, type UpgradeId } from '../story/state';
+import { barredBy, BRANCHES, flames, LIVES, MAKER_IDS, MAKERS, type Maker, priceOf, UPGRADE_IDS, UPGRADES, type Branch, type StoryState, type UpgradeId, won } from '../story/state';
+import { ELITES } from '../data/elites';
 import type { Bench, Story } from '../story/story';
 import type { Input } from '../input/input';
 import type { SaveData } from '../save/save';
-import { CLOUD, face, ICON, KEEP_ART, lamp, PLACE_ART, UP_ART } from './art';
+import { CLOUD, face, ICON, KEEP_ART, lamp, PLACE_ART, PRIZE_ART, UP_ART } from './art';
 import { COMMAND_ICON, PETAL, SPELL_ICON, WEAPON_ICON } from './icons';
 import { campsIn, centreOf, drawPins, drawSheet, mapped, nameOf, SHEET, spotOn } from './sheet';
 import { ONCE, READ, shown, value } from './stats';
@@ -21,7 +22,7 @@ import { ONCE, READ, shown, value } from './stats';
 export type Page = 'map' | 'journal' | 'craft' | 'people';
 export const PAGES: readonly (readonly [Page | 'bag', string, Action | null])[] = [['map', 'Map', 'map'], ['journal', 'Journal', 'journal'], ['craft', 'Upgrades', 'craft'], ['people', 'People', null], ['bag', 'Weapons', 'loadout']];
 /** An advancement borrows its picture from somewhere else in the book. */
-export const artOf = (a: string) => { const [k, v = ''] = a.split(':') as [string, string?], from = (o: object) => (o as Record<string, string>)[v] ?? ''; return k === 'lamp' ? lamp(v === 'none' ? null : v as 'blaze' | 'ember') : k === 'face' ? face(v) : k === 'petal' ? PETAL : from(k === 'place' ? PLACE_ART : k === 'up' ? UP_ART : k === 'keep' ? KEEP_ART : k === 'weapon' ? WEAPON_ICON : k === 'spell' ? SPELL_ICON : k === 'command' ? COMMAND_ICON : ICON); };
+export const artOf = (a: string) => { const [k, v = ''] = a.split(':') as [string, string?], from = (o: object) => (o as Record<string, string>)[v] ?? ''; return k === 'lamp' ? lamp(v === 'none' ? null : v as 'blaze' | 'ember') : k === 'face' ? face(v) : k === 'petal' ? PETAL : from(k === 'place' ? PLACE_ART : k === 'up' ? UP_ART : k === 'keep' ? KEEP_ART : k === 'prize' ? PRIZE_ART : k === 'weapon' ? WEAPON_ICON : k === 'spell' ? SPELL_ICON : k === 'command' ? COMMAND_ICON : ICON); };
 const SHELF_ART: Record<Shelf, string> = { road: 'lamp:blaze', kind: 'art:heart', make: 'art:craft', scrap: 'art:bag', nose: 'art:map' };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 /** The top of every page: where you are, what you have, and the way out. */
@@ -128,6 +129,7 @@ export class Book {
       <h3 class="title">Promises <em>${open.length}</em></h3><div class="notes">${open.length ? open.map((q) => `<article class="deed ${s.track === q.id ? 'on' : ''}">${face(q.by)}<div><h4>${esc(q.name)}</h4>${q.from ? `<small class="since">Goes on from ${esc(QUESTS.find((o) => o.id === q.from)!.name)}</small>` : ''}<p>${esc(q.about)}</p></div><p class="next">${ICON.foot}<b>${esc(st.side.part(q)?.goal ?? '')}</b></p><div class="steps">${q.parts.map((_, n) => `<i class="${n < (s.quests[q.id] ?? 0) ? 'on' : ''}"></i>`).join('')}<em>${PETAL}${q.petals}</em></div><div class="col"><button data-track="${q.id}">${s.track === q.id ? 'Following' : 'Follow'}</button><button data-where="${st.side.whereIs(q)}">On the map</button></div></article>`).join('') : '<p class="empty">Nothing promised. Look for three dots over somebody\'s head.</p>'}</div>
       ${asks.length ? `<h3 class="title">Somebody wants a word</h3><div class="row wrap">${asks.map((q) => `<button class="call" data-where="${q.r}">${PLACE_ART[q.r]}<b>${nameOf(q.r)}</b><i>${q.n}</i></button>`).join('')}</div>` : ''}</section>
       <section class="satchel"><h3 class="title">Keepsakes <em>${done.length} of ${QUESTS.length}</em></h3><div class="shelf">${QUESTS.map((q) => (got(q) ? `<button class="on ${held === q ? 'held' : ''}" data-keep="${q.id}" aria-label="${esc(q.keep)}">${KEEP_ART[q.id] ?? ''}</button>` : `<span>${KEEP_ART[q.id] ?? ''}</span>`)).join('')}</div><div class="label">${held ? `${KEEP_ART[held.id] ?? ''}<div><b>${esc(held.keep)}</b><small>From ${NAMES[held.by]}. ${esc(held.name)}.</small></div>` : `${ICON.lock}<div><b>Do somebody a favour</b><small>They give you a keepsake. Keepsakes open better upgrades.</small></div>`}</div>
+      <h3 class="title">From the big ones <em>${REGION_IDS.filter((r) => won(s, r)).length} of 5</em></h3><div class="prizes">${REGION_IDS.map((r) => (won(s, r) ? `<div class="on">${PRIZE_ART[r]}<p><b>${esc(ELITES[r].prize.name)}</b><small>${esc(ELITES[r].prize.does)}</small></p></div>` : `<div><i>?</i><p><b>${st.reached.includes(r) ? `Something in ${nameOf(r)}` : '?'}</b><small>${st.reached.includes(r) ? 'It is not always there.' : 'Somewhere else.'}</small></p></div>`)).join('')}</div>
       <div class="cups"><div>${ICON.heart}<b>${LIVES[s.life] || 'First life'}</b></div><div>${lamp('blaze')}<b>${flames(s, 'blaze')} bright</b></div><div>${lamp('ember')}<b>${flames(s, 'ember')} low</b></div><div>${ICON.people}<b>${[...FOLK_IDS, ...MAIN].filter((f) => met(s, f)).length} met</b></div></div>
       ${best.length ? `<h3 class="title">Bests</h3><div class="bests">${best.map(([k, v]) => { const [id, n] = k.split('.'), q = QUESTS.find((o) => o.id === id); return `<div>${ICON.cup}<span>${k === 'ring' ? 'Marrow\'s ring' : esc(q?.parts[Number(n)]?.goal ?? q?.name ?? k)}</span><b>${k === 'ring' ? `${v} waves` : clock(v)}</b></div>`; }).join('')}</div>` : ''}</section></div>`;
   }

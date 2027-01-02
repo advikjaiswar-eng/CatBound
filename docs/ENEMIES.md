@@ -58,6 +58,24 @@ Rules, all in `src/data/troupe.ts`:
 - Quick cuts do not stop a blow that has begun. Heavy attacks, magic and a parry do.
 - Lanterns add no health. They add damage (45% each, 25% for the big ones), new moves, and a shorter rest between attacks. Warnings never get shorter.
 
-## SUGGESTIONS
-- One named elite in each area, with one move nobody else has, a reason to be there, and something worth winning.
-- Weapons that change the answer: what a parry leads to should differ for each of them.
+## The five old ones
+In `src/data/elites.ts`. One to a road, and rare: once its lantern is lit there is a one in four chance that it is home, and better odds each time it is not. A line gives it away from a distance. Each has one move nobody else has, used every third turn, which cannot be knocked out of it.
+
+| Name | Where | Its own move | Answer | What it was keeping |
+|---|---|---|---|---|
+| Under the Bed | Meadow | three rings of marbles; later they roll back in | jump each | A Pocketful of Marbles: a perfect dodge trips everybody near |
+| The Dinner Bell | Amberwood | rings for dinner; only right beside it is safe | run in, or dodge | The Clapper: a sharp parry gives 6 health |
+| The Long Scarf | Hollows | throws wool and reels Wick in to be cut | parry, and it is reeled in | A Loose End: parry something thrown and the thrower comes too |
+| The Undertow | Coast | breathes the sand in, then snaps shut | jump as it shuts | The Plug: an air slam drags them in first |
+| Old Copper | Harbour | throws its lid, which comes back | parry twice, and the lid is gone | A Copper Lid: an early parry costs nothing |
+
+- None has more health than the same creature had in the favour What Grew in the Dark, which still asks for all five.
+- What is won stays won, in old saves and in later lives.
+
+## What each weapon is for
+| Weapon | Only this one |
+|---|---|
+| Sword | A parry is answered with a cut that goes all the way round |
+| Claws | Attack out of a roll to land behind them; a cut in the back is always critical |
+| Hammer | Nothing stops a charge, a heavy or the third swing. Being hit during one makes the next worse |
+| Staff | Sparks lie where they land. A charge fetches them back through everybody |

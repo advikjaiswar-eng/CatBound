@@ -1,6 +1,7 @@
 import { clamp, distXZ, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
-import type { Spawn } from '../data/world';
+import type { RegionId, Spawn } from '../data/world';
+import { ELITES } from '../data/elites';
 import { ENEMIES, strikes, type EnemyDef } from '../data/enemies';
 import type { Enemy } from '../enemies/enemy';
 import { clearing, route, smoothed, Walker, wayThrough, type P } from '../world/route';
@@ -17,7 +18,7 @@ export type Errand =
   | { do: 'knock'; at: P; rounds: readonly (readonly number[])[]; verb: string; on: 'box' | 'tree' | 'rope' | 'hive' | 'drum' }
   | { do: 'catch'; at: P; n: number; look: 'plum' | 'letter' | 'seed' | 'cog' | 'kite'; /** How many times each gets away. */ hops: number }
   | { do: 'still'; spots: readonly P[]; secs: number; kind: 'fluffmite' | 'hushbell' | 'dustbunny' }
-  | { do: 'clear'; x: number; z: number; waves: readonly (readonly Spawn[])[]; chief?: { type: EnemyDef['id']; name: string; hp: number; scale: number }; /** Each wave is this much stronger than the last, after the first few. */ steeper?: number };
+  | { do: 'clear'; x: number; z: number; waves: readonly (readonly Spawn[])[]; chief?: { type: EnemyDef['id']; name: string; hp: number; scale: number }; /** Or one of the five old ones, with everything it knows. */ elite?: RegionId; /** Each wave is this much stronger than the last, after the first few. */ steeper?: number };
 export type PlaceLook = 'plate' | 'ribbon' | 'shoe' | 'lamp' | 'chair' | 'duck';
 export type Say = (id: string, gap?: number) => void;
 
@@ -284,6 +285,7 @@ export class Clear implements Work {
   private next() {
     this.wave++; this.t = 0; this.foes = []; const c = this.d.chief;
     for (const s of this.d.waves[this.wave]!) { const at = clearing(this.sim.terrain, { x: this.d.x + s.x, z: this.d.z + s.z }), e = this.sim.spawn({ type: s.type, ...at }, 0, 0, -1, true); if (e) { const k = 1 + (this.d.steeper ?? 0) * Math.max(0, this.wave - 5); if (k > 1) { e.def = { ...strikes(e.def, (a) => ({ ...a, damage: Math.round(a.damage * (1 + (k - 1) * 0.5)) })), hp: Math.round(e.def.hp * k) }; e.hp = e.def.hp; } this.foes.push(e); this.sim.emit({ type: 'enemySpawn', pos: { ...e.pos } }); } }
+    const old = this.d.elite; if (old && this.wave === this.d.waves.length - 1) { const at = clearing(this.sim.terrain, this.d, 1.6), e = this.sim.spawn({ type: ELITES[old].def.id, ...at }, 0, 0, -1, true); if (e) { e.become(ELITES[old].def); this.chief = e; this.foes.push(e); this.sim.emit({ type: 'enemySpawn', pos: { ...e.pos } }); } }
     if (c && this.wave === this.d.waves.length - 1) { const at = clearing(this.sim.terrain, this.d), e = this.sim.spawn({ type: c.type, ...at }, 0, 0, -1, true), q = ENEMIES[c.type]; if (e) { e.become({ ...q, name: c.name, hp: c.hp, scale: (q.scale ?? 1) * c.scale, radius: q.radius * Math.sqrt(c.scale), height: q.height * c.scale, poise: q.poise * 1.6, elite: true }); this.chief = e; this.foes.push(e); this.sim.emit({ type: 'enemySpawn', pos: { ...e.pos } }); } }
   }
 }

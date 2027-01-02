@@ -7,8 +7,10 @@ export type EnemyId = 'fluffmite' | 'dartmoth' | 'puffspitter' | 'kettleback' | 
 /** Ground marker shapes. Damage is applied to this exact shape when it fills. */
 export type AttackShape =
   | { kind: 'cone'; reach: number; arcDeg: number }
-  | { kind: 'circle'; radius: number }
-  | { kind: 'line'; length: number; width: number; dashTime: number; /** Something thrown along it. The thrower stays put. */ bolt?: true }
+  | { kind: 'circle'; radius: number; /** Nobody is hurt closer in than this. */ inner?: number; /** Drags Wick towards the middle at this speed until it lands. */ pull?: number }
+  /** Something rolling out along the ground from the middle, or back in to it: rings, one after another. */
+  | { kind: 'wave'; radius: number; rings: number; gap: number; back?: true }
+  | { kind: 'line'; length: number; width: number; dashTime: number; /** Something thrown along it. The thrower stays put. */ bolt?: true; /** Comes back along the same line this long after. */ back?: number; /** Has a loop on the end. Whoever loses is pulled. */ hook?: true }
   /** Comes down on a spot, and is there when it lands. */
   | { kind: 'leap'; radius: number; lead: number; dashTime: number }
   | { kind: 'lob'; radius: number; lead: number; /** And this many after it, `gap` seconds apart. */ more?: number; gap?: number; /** And leaves the ground tangled for this long. */ stays?: number }

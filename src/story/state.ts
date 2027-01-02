@@ -169,6 +169,8 @@ export const priceOf = (s: StoryState, u: UpgradeId) => {
   return Math.round(base * (1 - 0.07 * Math.min(5, flames(s, kind))) * (1 - 0.04 * s.upgrades.haggle));
 };
 /** What everything bought so far comes to. */
+/** Has the old thing in this place ever been beaten, in this life or another? What it gave is kept. */
+export const won = (s: StoryState, r: RegionId) => (s.tally[`big:${r}`] ?? 0) > 0;
 export const perksOf = (s: StoryState): Perks => {
   const u = s.upgrades;
   return {
@@ -179,6 +181,7 @@ export const perksOf = (s: StoryState): Perks => {
     gallop: 1 + 0.03 * u.wax, tuck: 1 + 0.05 * u.spring, stride: 1 + 0.2 * u.shoe, window: 0.02 * u.string, slow: 0.2 * u.minute,
     flame: 1 + 0.07 * u.match, burn: u.glow, freeze: 0.4 * u.bottle, chains: u.snap, gale: 0.3 * u.twist, pull: 1 + 0.07 * u.net, star: 1 + 0.07 * u.lens,
     dazzle: 0.2 * u.key, lift: 0.2 * u.soft, aloft: 0.06 * u.stripe, sneeze: u.sneeze > 0, song: 1.2 * u.song,
+    marbles: won(s, 'meadow'), clapper: won(s, 'amberwood') ? 6 : 0, loose: won(s, 'hollows'), plug: won(s, 'lowtide'), lid: won(s, 'harbour'),
   };
 };
 /** Why an upgrade cannot be had yet, or nothing. */

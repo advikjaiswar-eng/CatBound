@@ -1,5 +1,5 @@
 import { AI, HERO, SIM } from '../data/tuning';
-import { ENEMIES, harder, type EnemyAttack, type EnemyDef, type EnemyId } from '../data/enemies';
+import { ENEMIES, harder, type AttackShape, type EnemyAttack, type EnemyDef, type EnemyId } from '../data/enemies';
 import { MAGIC } from '../data/spells';
 import { GROUP, type Move } from '../data/troupe';
 import { CAMPS } from '../data/world';
@@ -8,6 +8,9 @@ import type { Sim } from '../core/sim';
 import type { Telegraph } from '../combat/telegraph';
 
 export type EnemyState = 'idle' | 'patrol' | 'alert' | 'chase' | 'search' | 'burrow' | 'telegraph' | 'attack' | 'recover' | 'stagger' | 'dead';
+
+/** When each part of a blow lands, counted from the first of them. */
+const beats = (s: AttackShape): number[] => s.kind === 'lob' ? Array.from({ length: (s.more ?? 0) + 1 }, (_, k) => k * (s.gap ?? 0)) : s.kind === 'wave' ? Array.from({ length: s.rings }, (_, k) => k * s.gap) : s.kind === 'line' && s.back ? [0, s.back] : [0];
 
 /** Pooled. `index` is stable for the life of the simulation. */
 export class Enemy {
@@ -44,6 +47,8 @@ export class Enemy {
   /** What it means to do next, or is doing. */ move: Move | null = null; private last = '';
   /** A friend has gone, or it is on its last legs. */ angry = false;
   /** Fell off something bigger, and is worth nothing. */ crumb = false;
+  /** Turns since it last did the thing only it does. */ private sinceOwn = 0; /** Until its lid is home, and whether there is one to come home. */ lidT = 0; private lidLost = false;
+  /** Being pulled along by a length of wool. */ private reelT = 0; private readonly reelTo = v3();
   /** Until it can mend somebody again. */ private mendT = 0;
   /** Seconds left of running away, and whether it has thought better of it once already. */ scared = 0; private wavered = false;
   /** When its blows land, by the group's clock. */ readonly lands: { t: number; lob: boolean }[] = [];
@@ -96,7 +101,7 @@ export class Enemy {
     this.shielded = this.def.shieldDeg > 0; if (this.sim.tough || this.sim.lamps) this.become(this.def);
     this.ticket = false; this.waitT = this.sim.rng.next(); this.cooldown = 0.6;
     this.flinch = 0; this.sinceHit = 10; this.buried = this.frozen = false; this.timeScale = 1; this.step = 0;
-    this.burnT = this.chillT = this.freezeIn = this.evadeCd = this.aloft = 0; this.marker = null; this.yielded = false;
+    this.burnT = this.chillT = this.freezeIn = this.evadeCd = this.aloft = 0; this.sinceOwn = 1; this.lidT = this.reelT = 0; this.lidLost = false; this.marker = null; this.yielded = false;
     this.orbit = this.sim.rng.next() < 0.5 ? -1 : 1; this.flank = this.orbit;
     this.pause = this.sim.rng.range(0.5, 2.5);
     this.set(angry ? 'chase' : 'idle');
@@ -165,15 +170,15 @@ export class Enemy {
     const under = this.sim.healing ? all.find((m) => m.strikes[0]!.shape.kind === 'burrow') : undefined;
     let best = all[0]!, score = -Infinity;
     for (const m of all) { const a = m.strikes[0]!, s = this.sim.rng.next() - (m.id === this.last ? 1.5 : 0) - Math.max(0, d - a.range) * 0.35 - (d < (m.near ?? 0) ? 9 : 0) + (a.range < 3 && d < 3.4 ? 0.6 : 0) + (a.shape.kind === 'blast' ? 2 : 0); if (s > score) { score = s; best = m; } }
-    this.move = under ?? best; this.last = this.move.id; this.step = 0;
+    const own = this.def.elite && this.sinceOwn >= 2 ? all.find((m) => m.own) : undefined; this.move = own ?? under ?? best; this.last = this.move.id; this.step = 0; this.sinceOwn = this.move.own ? 0 : this.sinceOwn + 1;
   }
   /** Would any of it land on top of somebody else's? */
   private clash(): boolean {
     const now = this.sim.director.clock; let t = now;
     for (const [i, a] of (this.move?.strikes ?? [this.atk]).entries()) {
-      t += a.telegraph + (i ? AI.followThrough : 0); const n = a.shape.kind === 'lob' ? a.shape.more ?? 0 : 0;
-      for (let k = 0; k <= n; k++) { const at = t + k * (a.shape.kind === 'lob' ? a.shape.gap ?? 0 : 0); // What it threw outlives it.
-        for (const e of this.sim.enemies) if (e !== this) for (const l of e.lands) if (l.t > now - 0.1 && Math.abs(l.t - at) < GROUP.apart) return true; }
+      t += a.telegraph + (i ? AI.followThrough : 0);
+      for (const o of beats(a.shape)) { const at = t + o; // What it threw outlives it.
+        for (const e of this.sim.enemies) for (const l of e.lands) if ((e !== this || l.lob) && l.t > now - 0.1 && Math.abs(l.t - at) < GROUP.apart) return true; }
     }
     return false;
   }
@@ -188,6 +193,7 @@ export class Enemy {
   /** Where it would like to stand while somebody else has a turn. */
   private post(p: V3, out: V3) {
     const shield = this.mate('kettleback'), archer = this.mate(...GROUP.shy), front = this.def.id === 'kettleback' ? archer : shield;
+    if (this.def.elite) { const a = yawOf(this.pos.x - p.x, this.pos.z - p.z) + 0.5 * this.orbit; out.x = p.x + Math.sin(a) * this.def.ring; out.z = p.z + Math.cos(a) * this.def.ring; return; }
     const f = front ?? this, a = yawOf(f.pos.x - p.x, f.pos.z - p.z); let turn = 0, r = this.def.ring;
     switch (this.def.id) {
       case 'kettleback': r = archer ? clamp(distXZ(archer.pos, p) * 0.45, 2.8, 4.6) : 3.6; break;
@@ -214,6 +220,10 @@ export class Enemy {
     if (sharp && this.shielded) { this.breakShield(); this.sim.emit({ type: 'shieldBreak', enemy: this.index, pos: { x: this.pos.x, y: this.pos.y + this.def.height * 0.55, z: this.pos.z } }); }
     else if (this.poise <= 0) this.staggerNow(sharp ? GROUP.parry.open : AI.staggerTime);
   }
+
+  /** Its lid was met on the way home, and met properly. */ loseLid() { if (this.lidT > 0 && !this.lidLost) { this.lidLost = true; this.staggerNow(AI.shieldBreakStagger); this.sim.emit({ type: 'shieldBreak', enemy: this.index, pos: { x: this.pos.x, y: this.pos.y + this.def.height * 0.55, z: this.pos.z } }); } }
+  /** Over here. It comes, on its face. */
+  reel(to: V3, time: number) { if (!this.targetable) return; const dx = to.x - this.pos.x, dz = to.z - this.pos.z, d = Math.hypot(dx, dz), k = Math.max(0, d - this.def.radius - 1.1) / (d || 1); this.staggerNow(time); this.reelTo.x = this.pos.x + dx * k; this.reelTo.z = this.pos.z + dz * k; this.reelT = 0.22; }
 
   breakShield() { this.shielded = false; this.staggerNow(AI.shieldBreakStagger); }
 
@@ -250,7 +260,7 @@ export class Enemy {
     if (this.hp <= 0) {
       if (this.marker && this.marker.id === this.markerId && !this.marker.lob) this.marker.active = false;
       this.marker = null;
-      this.buried = false;
+      this.buried = false; if (this.def.elite) this.sim.telegraphs.drop(this.index);
       this.set('dead'); this.sim.director.mourn(this);
       if (this.def.splits) {
         const { type, count, hp } = this.def.splits, a0 = this.sim.rng.range(0, TAU);
@@ -263,7 +273,7 @@ export class Enemy {
       return true;
     }
     // It has made up its mind. A few quick cuts are not going to change it, and they do annoy it.
-    this.poise -= stagger * (this.state === 'telegraph' && stagger < GROUP.solid ? GROUP.nerve : 1); if (stagger > 0) this.cooldown -= GROUP.temper;
+    this.poise -= this.move?.own && this.attacking ? 0 : stagger * (this.state === 'telegraph' && stagger < GROUP.solid ? GROUP.nerve : 1); if (stagger > 0) this.cooldown -= GROUP.temper;
     if (this.state === 'stagger') { this.poise = this.def.poise; return false; }
     if (this.poise <= 0) this.staggerNow(AI.staggerTime);
     else {
@@ -297,6 +307,8 @@ export class Enemy {
     dt *= this.timeScale;
     if (this.aloft > 0) this.aloft = Math.max(0, this.aloft - dt);
     this.evadeCd -= dt; this.scared -= dt;
+    if (this.lidT > 0 && this.state !== 'dead' && (this.lidT -= dt) <= 0) { this.lidT = 0; if (!this.lidLost) { this.shielded = true; this.sim.emit({ type: 'lidHome', pos: { ...this.pos } }); } }
+    if (this.reelT > 0) { const k = Math.min(1, dt / this.reelT); this.pos.x += (this.reelTo.x - this.pos.x) * k; this.pos.z += (this.reelTo.z - this.pos.z) * k; this.reelT -= dt; }
     this.stateT += dt; this.cooldown -= dt; this.mendT -= dt; this.flinch -= dt; this.sinceHit += dt;
     for (let i = this.lands.length; i--;) if (this.lands[i]!.t < this.sim.director.clock - 0.2) this.lands.splice(i, 1);
     if (this.sinceHit > 1.5) this.poise = Math.min(this.def.poise, this.poise + AI.poiseRecover * dt);
@@ -361,7 +373,7 @@ export class Enemy {
           if (d > a.range * 0.85) steer(dx, dz, this.def.speed * 1.15);
         } else {
           // Everyone has a place to be: in the way, behind it, to the side, or behind you.
-          const close = GROUP.shy.includes(this.def.id) && (d < GROUP.crowd || this.scared > 0);
+          const close = !this.def.elite && GROUP.shy.includes(this.def.id) && (d < GROUP.crowd || this.scared > 0);
           if (close) { steer(-dx, -dz, this.def.speed * 1.35); if (this.scared > 0.3) this.face(-dx, -dz, 10, dt); }
           else {
             this.post(p.pos, this.goal); const gx = this.goal.x - this.pos.x, gz = this.goal.z - this.pos.z, g = Math.hypot(gx, gz);
@@ -471,12 +483,18 @@ export class Enemy {
   private beginAttack() {
     const a = this.atk, s = a.shape, p = this.sim.believed;
     const base = { duration: a.telegraph, damage: a.damage, owner: this.index, answer: a.answer }, clock = this.sim.director.clock;
-    { for (let i = this.lands.length; i--;) if (!this.lands[i]!.lob) this.lands.splice(i, 1); let t = clock; for (const [i, q] of this.move!.strikes.entries()) if (i >= this.step && q.shape.kind !== 'heal') { t += q.telegraph + (i > this.step ? AI.followThrough : 0); const l = q.shape.kind === 'lob' ? q.shape : null; for (let k = 0; k <= (l?.more ?? 0); k++) this.lands.push({ t: t + k * (l?.gap ?? 0), lob: !!l }); } }
-    const start = this.sim.telegraphs;
+    { for (let i = this.lands.length; i--;) if (!this.lands[i]!.lob) this.lands.splice(i, 1); let t = clock; for (const [i, q] of this.move!.strikes.entries()) if (i >= this.step && q.shape.kind !== 'heal') { t += q.telegraph + (i > this.step ? AI.followThrough : 0); for (const o of beats(q.shape)) this.lands.push({ t: t + o, lob: o > 0 || q.shape.kind === 'lob' || q.shape.kind === 'wave' }); } }
+    // Somewhere to do it from. It is on its way there as it winds up.
+    const off = this.step ? 0 : this.move!.off ?? 0, far = distXZ(this.pos, p.pos); if (off > far) { const k = off / (far || 1), at = { x: p.pos.x + (this.pos.x - p.pos.x) * k, z: p.pos.z + (this.pos.z - p.pos.z) * k }; this.sim.terrain.resolveCircle(at, this.def.radius); this.reelTo.x = at.x; this.reelTo.z = at.z; this.reelT = 0.34; this.sim.emit({ type: 'evade', pos: { ...this.pos } }); }
+    const here = { ...this.pos }; if (this.reelT > 0) { this.pos.x = this.reelTo.x; this.pos.z = this.reelTo.z; this.pos.y = this.sim.terrain.heightAt(this.pos.x, this.pos.z); }
+    const start = this.sim.telegraphs; if (this.move!.own && !this.step) this.sim.emit({ type: 'own', move: this.move!.id, pos: { ...this.pos } });
     if (s.kind === 'cone') this.marker = start.start({ ...base, shape: 'cone', pos: this.pos, yaw: this.yaw, radius: s.reach, arc: s.arcDeg });
     else if (s.kind === 'burrow' || s.kind === 'blast') this.marker = start.start({ ...base, shape: 'circle', pos: this.pos, radius: s.radius });
     else if (s.kind === 'heal') this.marker = start.start({ ...base, shape: 'circle', pos: this.pos, radius: s.radius, tone: 'support' });
-    else if (s.kind === 'circle') this.marker = start.start({ ...base, shape: 'circle', pos: this.pos, radius: s.radius });
+    else if (s.kind === 'circle') this.marker = start.start({ ...base, shape: 'circle', pos: this.pos, radius: s.radius, inner: s.inner, pull: s.pull });
+    else if (s.kind === 'wave') {
+      const w = s.radius / s.rings; for (let k = 0; k < s.rings; k++) { const i = s.back ? s.rings - 1 - k : k, m = start.start({ ...base, duration: a.telegraph + k * s.gap, shape: 'circle', pos: this.pos, radius: (i + 1) * w, inner: i * w, prop: 'marble', back: s.back }); if (!k) this.marker = m; }
+    }
     else if (s.kind === 'leap') {
       const at = { x: p.pos.x + p.vel.x * s.lead, z: p.pos.z + p.vel.z * s.lead }; this.sim.terrain.resolveCircle(at, this.def.radius);
       this.yaw = yawOf(at.x - this.pos.x, at.z - this.pos.z); copy(this.home2, this.pos); this.dashTo.x = at.x; this.dashTo.z = at.z;
@@ -487,7 +505,8 @@ export class Enemy {
       const end = { x: this.pos.x + Math.sin(this.yaw) * s.length, z: this.pos.z + Math.cos(this.yaw) * s.length };
       this.sim.terrain.resolveCircle(end, this.def.radius);
       this.dashTo.x = end.x; this.dashTo.z = end.z;
-      this.marker = start.start({ ...base, shape: 'line', pos: this.pos, yaw: this.yaw, length: s.length, width: s.width, bolt: s.bolt, ...(s.bolt ? { from: { x: this.pos.x, y: this.pos.y + this.def.height * 0.7, z: this.pos.z } } : {}) });
+      this.marker = start.start({ ...base, shape: 'line', pos: this.pos, yaw: this.yaw, length: s.length, width: s.width, bolt: s.bolt, prop: s.hook ? 'hook' : s.back ? 'lid' : null, ...(s.bolt ? { from: { x: this.pos.x, y: this.pos.y + this.def.height * 0.7, z: this.pos.z } } : {}) });
+      if (s.back) { const far = { x: this.pos.x + Math.sin(this.yaw) * s.length, y: 0, z: this.pos.z + Math.cos(this.yaw) * s.length }; far.y = this.sim.terrain.heightAt(far.x, far.z); start.start({ ...base, duration: a.telegraph + s.back, shape: 'line', pos: far, yaw: this.yaw + Math.PI, length: s.length, width: s.width, bolt: true, prop: 'lid', back: true, from: { x: far.x, y: far.y + 0.9, z: far.z } }); if (this.shielded || this.lidT > 0) { this.shielded = false; this.lidT = a.telegraph + s.back + 0.12; } }
     } else {
       const lead = { x: p.pos.x + p.vel.x * s.lead, z: p.pos.z + p.vel.z * s.lead };
       const pos = { x: lead.x, y: this.sim.terrain.heightAt(lead.x, lead.z), z: lead.z };
@@ -496,8 +515,8 @@ export class Enemy {
       const f = yawOf(lead.x - this.pos.x, lead.z - this.pos.z), from = { x: this.pos.x, y: this.pos.y + this.def.height, z: this.pos.z };
       for (let k = 1; k <= (s.more ?? 0); k++) { const o = (k % 2 ? 1 : -1) * this.flank * 2.5, x = lead.x + Math.cos(f) * o, z = lead.z - Math.sin(f) * o; start.start({ ...base, duration: a.telegraph + k * (s.gap ?? 0), shape: 'circle', pos: { x, y: this.sim.terrain.heightAt(x, z), z }, radius: s.radius, lob: true, stays: s.stays, from }); }
     }
-    if (!this.marker) { this.buried = false; if (this.state !== 'chase') this.set('chase'); this.step = 0; this.ticket = false; this.cooldown = 0.5; return; }
-    this.markerId = this.marker.id;
+    if (!this.marker) { copy(this.pos, here); this.reelT = 0; this.buried = false; if (this.state !== 'chase') this.set('chase'); this.step = 0; this.ticket = false; this.cooldown = 0.5; return; }
+    copy(this.pos, here); this.markerId = this.marker.id;
     this.vel.x = this.vel.z = 0;
     this.set('telegraph');
     this.sim.emit({ type: 'telegraph', enemy: this.index, lob: s.kind === 'lob', pos: { ...this.pos } });

@@ -102,6 +102,7 @@ export class EnemyViews {
         else if (pose === 'charge') { // Head down, scraping, and steam.
           q.pitch = 0.42 * coil + 0.2 * snap; n.body.position.z -= 0.4 * coil; q.roll = Math.sin(time * 34) * 0.06 * w; n.footL.position.z += Math.sin(time * 15) * 0.25 * coil; n.footR.position.z -= Math.sin(time * 15) * 0.25 * coil; for (const o of [n.footL, n.footR, n.footBL, n.footBR]) o.position.z -= 0.25 * coil; q.sy = 1 + 0.08 * w; }
         else if (pose === 'rivet') { const k = Math.exp(-((w - 0.82) ** 2) * 260); q.pitch = -0.4 * coil + 0.3 * snap; q.sy = 1 + 0.12 * w - 0.16 * k; q.wide = 1 + 0.06 * w; n.body.position.z -= 0.3 * k; } // Builds up, and something lets go.
+        else if (pose === 'fling') { n.body.rotation.y = -1.1 * coil + 1.3 * snap; n.head.rotation.y = -0.7 * coil + 0.6 * snap; q.pitch = -0.2 * coil + 0.35 * snap; n.lid.visible = e.state === 'telegraph' && w < 0.7; n.lid.position.x -= 0.9 * coil; n.lid.position.z -= 0.5 * coil; n.lid.position.y += 0.5 * coil; } // Winds right round, and lets go of it.
         else if (pose === 'vent') { q.roll = Math.sin(time * 42) * 0.06; q.sy = 1 + 0.1 * Math.sin(time * 20) * (1 - w * 0.5); q.lift += 0.12 * Math.abs(Math.sin(time * 21)); }
         if (e.angry && !busy) q.roll += Math.sin(time * 22) * 0.03;
         q.pitch += 0.2 * tired; q.sy *= 1 - 0.06 * tired * (1 + Math.sin(time * 8)); break;
@@ -128,6 +129,7 @@ export class EnemyViews {
         q.lift = Math.abs(st) * 0.05 * run + 0.9 * o; q.roll = st * 0.08 * run; q.pitch = -0.35 * o + 0.22 * tired; q.sy = 1 + 0.2 * o - 0.05 * tired * (1 + Math.sin(time * 9)); n.body.rotation.y = look;
         n.wingL.rotation.x = n.wingR.rotation.x = -1.7 * o + 0.5 * tired; n.wingL.position.z += st * 0.12 * run; n.wingR.position.z -= st * 0.12 * run;
         if (pose === 'clawL' || pose === 'clawR') { const k = pose === 'clawL' ? 1 : -1, a = k > 0 ? n.wingL : n.wingR; a.rotation.x = -2.1 * coil + 0.5 * snap; a.position.y += 0.5 * coil; a.position.z += -0.15 * coil + 0.55 * snap; a.position.x -= 0.3 * k * snap; n.body.rotation.y = k * (0.55 * coil - 0.6 * snap); n.body.position.z += 0.4 * snap; q.pitch = -0.2 * coil + 0.3 * snap; }
+        else if (pose === 'breathe') { q.sy = 1 - 0.4 * smooth(0, 0.3, w) + 0.95 * snap; q.wide = 1 + 0.35 * smooth(0, 0.3, w) * (1 - snap); q.lift = -0.25 * smooth(0, 0.3, w) * (1 - snap) + 0.6 * snap; q.pitch = -0.45 * coil; q.roll = Math.sin(time * 18) * 0.05 * w; n.wingL.rotation.z = -1.2 * coil; n.wingR.rotation.z = 1.2 * coil; n.wingL.rotation.x = n.wingR.rotation.x = -1.5 * snap; } // Flat, mouth up, and then shut.
         else if (pose === 'sweep') { const turn = smooth(0.72, 1, w) * Math.PI * 2; q.sy = 1 - 0.34 * smooth(0, 0.4, w) * (1 - snap * 0.6); q.wide = 1 + 0.2 * coil; n.body.rotation.y = -0.9 * coil + (e.state === 'telegraph' ? turn : 0); n.wingL.rotation.z = -1.1 * Math.max(coil, snap); n.wingR.rotation.z = 1.1 * Math.max(coil, snap); }
         n.footL.position.y += q.lift * 0.9; n.footR.position.y += q.lift * 0.9; break;
       }
@@ -212,6 +214,7 @@ export class EnemyViews {
         if (pose === 'hop') { sy *= 1 - 0.38 * coil * (1 - air) + 0.3 * air - 0.34 * snap * (1 - air); wide = 1 + 0.2 * coil * (1 - air) + 0.25 * snap * (1 - air); lift += 2.1 * air; up += 0.9 * coil - 1.3 * air; } // Down into itself like a spring.
         else if (pose === 'hug') { pitch = -0.35 * coil + 0.4 * snap; lift += 0.5 * coil; n.body.position.z += -0.3 * coil + 0.75 * snap; sy *= 1 + 0.14 * coil; up = -1.5 * coil + 0.9 * snap; out = 0.9 * coil - 0.2 * snap; }
         else if (pose === 'sit') { lift += 1.5 * smooth(0, 0.7, w) * (1 - smooth(0.88, 1, w)); sy *= 1 + 0.1 * coil - 0.42 * snap; wide = 1 + 0.35 * snap; pitch = -0.2 * coil; roll = Math.sin(time * 24) * 0.05 * w; up += 0.7 * coil; }
+        else if (pose === 'shake') { const s = smooth(0, 0.25, w); roll = Math.sin(time * 30) * 0.22 * s * (1 - snap); n.body.rotation.y = Math.sin(time * 21) * 0.3 * s * (1 - snap); lift += 0.35 * Math.abs(Math.sin(time * 15)) * s * (1 - snap); sy *= 1 + 0.12 * coil - 0.5 * snap; wide = 1 + 0.45 * snap; up += 0.8 * s; } // Like a wet dog, and then everything comes out.
         for (const [o, k] of [[n.wingL, 1], [n.wingR, -1]] as const) o.rotation.set(up, 0, -k * out);
         n.footL.position.y += lift * 0.8; n.footR.position.y += lift * 0.8;
         break;
@@ -231,6 +234,7 @@ export class EnemyViews {
         lift = Math.sin(time * 2.4) * 0.1 - 0.3 * tired; roll = Math.sin(time * 1.7) * 0.05; pitch = 0.16 * run; let flap = Math.sin(time * 14) * 0.45, clap = 0;
         if (pose === 'mend') { clap = Math.sin(time * 16) * 0.3 * smooth(0, 0.2, w); roll += clap; lift += 0.35 * smooth(0, 0.4, w); }
         else if (pose === 'toll') { lift += 0.75 * coil - 0.35 * snap; roll = Math.sin(w * Math.PI * 4) * 0.55 * smooth(0, 0.15, w) * (1 - snap); clap = roll; wide = 1 + 0.22 * snap; sy *= 1 - 0.12 * snap; flap *= 0.4; } // Swings twice, and then the note comes down.
+        else if (pose === 'dinner') { const s = smooth(0, 0.15, w) * (1 - snap); lift += 1.3 * smooth(0, 0.3, w) * (1 - snap) - 0.5 * snap; roll = Math.sin(time * 17) * 0.75 * s; clap = -roll * 1.4; wide = 1 + 0.3 * snap; sy *= 1 - 0.2 * snap; flap *= 2; } // Dinner! Dinner! Dinner!
         else if (pose === 'chime') { pitch = -0.85 * coil + 0.75 * snap; n.body.position.z += -0.3 * coil + 0.3 * snap; clap = 0.3 * snap; }
         else if (pose === 'hush') { lift += 0.5 * Math.exp(-w * 5); sy *= 1 - 0.2 * Math.exp(-w * 6); flap *= 1.6; }
         else if (e.scared > 0) { roll += Math.sin(time * 26) * 0.2; flap *= 2; }
@@ -242,6 +246,7 @@ export class EnemyViews {
         lift = Math.abs(st) * 0.06 * run; roll = st * 0.06 * run + (e.scared > 0 ? Math.sin(time * 26) * 0.12 : 0); n.head.rotation.x = 0.12 + Math.sin(time * 2) * 0.05 + 0.3 * tired;
         if (pose === 'needle') { const k = e.step % 2 ? -1 : 1; n.body.rotation.y = k * (0.7 * coil - 0.5 * snap); pitch = -0.15 * coil + 0.25 * snap; if (k > 0) a = -1.9 * coil + 0.9 * snap; else b = -1.9 * coil + 0.9 * snap; n.body.position.z += 0.3 * snap; }
         else if (pose === 'trip') { pitch = 0.55 * coil - 0.1 * snap; lift -= 0.15 * coil; a = b = 0.9 * coil - 0.5 * snap; o = 1.1 * coil + 0.2; } // Right down, pulling a thread tight along the floor.
+        else if (pose === 'hook') { a = -2.6 * coil + 1.1 * snap; b = -0.4; o = 0.55 + 0.7 * coil; n.body.rotation.y = -0.9 * coil + 0.7 * snap; n.wingL.position.y += 0.4 * coil; a += Math.sin(time * 20) * 0.35 * coil; pitch = -0.25 * coil + 0.35 * snap; } // Whirls it overhead, and throws.
         else if (pose === 'wool') { const t = Math.exp(-w * 4); a = b = -2.4 * t; pitch = -0.35 * t; lift += 0.25 * t; n.head.rotation.x -= 0.5 * t; }
         n.wingL.rotation.set(a, 0, o); n.wingR.rotation.set(b, 0, -o);
         break;

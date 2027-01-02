@@ -5,13 +5,14 @@ export interface Move {
   id: string;
   /** Not from closer than this. */ near?: number;
   /** Only once a friend has gone, or only before. */ when?: 'angry' | 'calm';
+  /** Nobody else does this one. It comes round every third turn, and cuts do not put it off. */ own?: true; /** Gets this far away from him first. */ off?: number;
   /** Learned once this many lanterns are lit. Further on they know more, and nobody has any more health. */ from?: number;
   strikes: readonly EnemyAttack[];
 }
 /** Short for the long lists below: shape, answer, pose, warning, damage, reach, and what it costs the creature. */
-const hit = (shape: AttackShape, answer: Answer, pose: string, telegraph: number, damage: number, range: number, recover: number, cooldown = 1.7): EnemyAttack => ({ shape, answer, pose, telegraph, damage, range, recover, cooldown });
-const cone = (reach: number, arcDeg: number): AttackShape => ({ kind: 'cone', reach, arcDeg }), disc = (radius: number): AttackShape => ({ kind: 'circle', radius }), dash = (length: number, width: number, dashTime = 0.14): AttackShape => ({ kind: 'line', length, width, dashTime });
-const bolt = (length = 16, width = 1): AttackShape => ({ kind: 'line', length, width, dashTime: 0.22, bolt: true }), leap = (radius: number, lead = 0.2): AttackShape => ({ kind: 'leap', radius, lead, dashTime: 0.3 }), lob = (radius: number, more = 0, gap = 0.5): AttackShape => ({ kind: 'lob', radius, lead: 0.15, more, gap });
+export const hit = (shape: AttackShape, answer: Answer, pose: string, telegraph: number, damage: number, range: number, recover: number, cooldown = 1.7): EnemyAttack => ({ shape, answer, pose, telegraph, damage, range, recover, cooldown });
+export const cone = (reach: number, arcDeg: number): AttackShape => ({ kind: 'cone', reach, arcDeg }), disc = (radius: number): AttackShape => ({ kind: 'circle', radius }), dash = (length: number, width: number, dashTime = 0.14): AttackShape => ({ kind: 'line', length, width, dashTime });
+export const bolt = (length = 16, width = 1): AttackShape => ({ kind: 'line', length, width, dashTime: 0.22, bolt: true }), leap = (radius: number, lead = 0.2): AttackShape => ({ kind: 'leap', radius, lead, dashTime: 0.3 }), lob = (radius: number, more = 0, gap = 0.5): AttackShape => ({ kind: 'lob', radius, lead: 0.15, more, gap });
 
 /**
  * Creatures that fight together. Each has one job, and every blow has one answer: blue is parried, green is jumped, pink is dodged.

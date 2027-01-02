@@ -64,16 +64,18 @@ export class Hud {
   /** Said without stopping anything. */
   bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\S+\u00a0\{\w+\}/g, (m) => `<span class="pair">${m}</span>`).replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.toggle('low', text.includes('\u00a0{') || this.sim.director.busy > 0); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
   hush() { this.barkT = 0; this.barkEl.classList.remove('on'); }
+  /** What the weapon is holding: a parry to answer, a temper, or sparks on the ground. */ private pips: HTMLElement[] = []; private pipN = 0;
   private buildGear() {
     const p = this.sim.player;
-    this.gear.innerHTML = `<div class="wpn" data-act="swap">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}</div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" data-act="spell${i + 1}" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${p.cost(id)}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
+    this.gear.innerHTML = `<div class="wpn" data-act="swap">${WEAPON_ICON[p.weapon.id]}<span>${p.weapon.name}</span>${this.key('swap')}<em class="pips">${'<i></i>'.repeat(p.held[1])}</em></div><div class="slots">${p.loadout.map((id, i) => `<div class="slot" data-act="spell${i + 1}" style="--c:#${SPELLS[id].color.toString(16).padStart(6, '0')}">${SPELL_ICON[id]}<u></u><em>${p.cost(id)}</em>${this.key(`spell${i + 1}` as Action)}</div>`).join('')}</div>`;
+    this.pips = [...this.gear.querySelectorAll<HTMLElement>('.pips i')]; this.pipN = 0;
     this.slots = [...this.gear.querySelectorAll<HTMLElement>('.slot')].map((e, i) => ({ e, cd: e.querySelector('u')!, id: p.loadout[i]!, k: -1, poor: false }));
   }
   /** Things worth knowing that can wait their turn: one at a time, and never over somebody talking. */
   private readonly waiting: { art: string; small: string; big: string; cls: string }[] = []; private readonly toastEl: HTMLElement; private toastT = 0; onToast: () => void = () => {};
   toast(art: string, small: string, big: string, cls = '') { this.waiting.push({ art, small, big, cls }); }
   private toasts(dt: number) {
-    if (this.toastT > 0) { this.toastT -= dt; if (this.toastT < 0.5) this.toastEl.classList.remove('on'); return; } const q = this.waiting[0]; if (!q || this.bannerT > 0 || this.root.classList.contains('off') || this.root.classList.contains('talking')) return; this.waiting.shift();
+    if (this.toastT > 0) { this.toastT -= dt; if (this.toastT < 0.5) this.toastEl.classList.remove('on'); return; } const q = this.waiting[0]; if (!q || this.bannerT > 0 || this.root.classList.contains('bossy') || this.root.classList.contains('off') || this.root.classList.contains('talking')) return; this.waiting.shift();
     this.toastEl.className = `toast ${q.cls}`; this.toastEl.innerHTML = `<span>${q.art}</span><div><small></small><b></b></div>`; this.toastEl.querySelector('small')!.textContent = q.small; this.toastEl.querySelector('b')!.textContent = q.big; void this.toastEl.offsetWidth; this.toastEl.classList.add('on'); this.toastT = 4.6; this.onToast();
   }
   say(title: string, sub = '', time = 3) {
@@ -96,8 +98,9 @@ export class Hud {
       case 'purrStop': if (e.broken) { const q = this.sim.player.pos; this.number('Purr interrupted', 'word', q.x, q.y + 1.8, q.z, 0.9); } break;
       case 'blocked': this.number('Blocked', 'word', e.pos.x, e.pos.y + 0.6, e.pos.z, 0.8); break;
       case 'parry': this.number(e.sharp ? 'Sharp parry' : 'Parry', e.sharp ? 'crit' : 'word', e.pos.x, e.pos.y + 0.9, e.pos.z, 0.8); break;
-      case 'guard': if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); this.number('Too early', 'word', e.pos.x, e.pos.y + 1.9, e.pos.z, 0.9); break;
+      case 'guard': if (this.showNumbers && e.damage) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); this.number('Too early', 'word', e.pos.x, e.pos.y + 1.9, e.pos.z, 0.9); break;
       case 'shieldBreak': this.number('Lid off!', 'word', e.pos.x, e.pos.y + 1.2, e.pos.z, 1.2); break;
+      case 'shrug': if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); this.hurtT = Math.max(this.hurtT, 0.5); break;
       case 'hurt': this.hurtT = 1; if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); break;
       case 'crust': this.number(`+${e.amount}`, 'heal', e.pos.x, e.pos.y + 1.7, e.pos.z, 1.1); break;
       case 'spared': this.say('One life more', 'That should have been the last.', 2.6); break;
@@ -114,7 +117,7 @@ export class Hud {
     const s = this.sim, talk = !!st.talk; if ((this.readyT -= dt) < 0) { this.readyT = 0.5; const n = st.affordable; if (n !== this.readyN) { this.readyN = n; this.satchel.lastElementChild!.textContent = n ? String(n) : ''; this.onReady(n); } } this.satchel.classList.toggle('off', st.scene);
     if (st.s.petals !== this.lastPetals) { if (this.lastPetals >= 0) this.petals.animate([{ scale: 1.16 }, { scale: 1 }], 200); this.lastPetals = st.s.petals; this.petals.lastElementChild!.textContent = String(st.s.petals); this.petals.style.display = st.s.petals || st.has('joined') ? 'flex' : 'none'; }
     if (this.barkT > 0) { this.barkT -= dt; if (this.barkT <= 0) this.barkEl.classList.remove('on'); }
-    const ck = st.side.work instanceof Clear ? st.side.work.chief : null, b = st.bossEnemy ?? (ck?.active && ck.state !== 'dead' ? ck : null); this.boss.classList.toggle('on', !!b && !talk); if (b) { this.boss.firstElementChild!.textContent = b.def.name; this.bossFill.style.transform = `scaleX(${Math.max(0, b.hp / b.def.hp)})`; }
+    const ck = st.side.work instanceof Clear ? st.side.work.chief : null, b = st.bossEnemy ?? (ck?.active && ck.state !== 'dead' ? ck : null); this.boss.classList.toggle('on', !!b && !talk); this.root.classList.toggle('bossy', !!b && !talk); if (b) { this.boss.firstElementChild!.textContent = b.def.name; this.bossFill.style.transform = `scaleX(${Math.max(0, b.hp / b.def.hp)})`; }
     // Goal markers, clamped to the edge of the screen when the goal is behind you.
     // Gold is the story, teal is a promise, white is a road being walked. While there is work in hand, only that is shown.
     const busy = !!st.side.work && !st.side.paused && st.idle && !st.chosen, calm = !(talk || s.inCombat && st.step.do !== 'hold'), marks = !calm ? [] : [...(busy ? [] : st.marks.slice(0, 6).map((m) => ({ ...m, c: '' }))), ...st.sideMarks.slice(0, 6).map((m) => ({ ...m, c: 'side' })), ...(busy ? [] : st.wayMarks.map((m) => ({ ...m, c: 'way' })))], p = s.player.pos;
@@ -146,7 +149,7 @@ export class Hud {
     if (p.hp !== this.lastHp) { this.lastHp = p.hp; const k = p.hp / p.maxHp; this.fill.style.transform = this.ghost.style.transform = `scaleX(${k})`; this.hpText.textContent = String(Math.ceil(p.hp)); }
     if (p.mana !== this.lastMana) { this.lastMana = p.mana; this.mana.style.transform = `scaleX(${p.mana / p.maxMana})`; }
     this.manaT = Math.max(0, this.manaT - dt * 3); this.manaBox.style.translate = `${Math.sin(this.manaT * 20) * 6 * this.manaT}px`;
-    const gk = `${p.weapon.id}|${p.loadout.join()}|${s.perks.purrcost}`; if (gk !== this.gearKey) { this.buildGear(); this.gearKey = gk; }
+    const gk = `${p.weapon.id}|${p.loadout.join()}|${s.perks.purrcost}`; if (gk !== this.gearKey) { this.buildGear(); this.gearKey = gk; } const held = p.held[0]; if (held !== this.pipN) { this.pipN = held; this.pips.forEach((q, i) => q.classList.toggle('on', i < held)); }
     for (const q of this.slots) {
       const k = Math.ceil((s.magic.cooldown[q.id] / (SPELLS[q.id].cooldown * s.perks.cool)) * 60) / 60, poor = p.mana < p.cost(q.id);
       if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.22 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; }

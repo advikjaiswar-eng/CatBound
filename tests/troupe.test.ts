@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PARRY, SIM } from '../src/data/tuning';
-import { ENEMIES, type EnemyId } from '../src/data/enemies';
+import { ELITES } from '../src/data/elites';
+import { ENEMIES, type EnemyDef, type EnemyId } from '../src/data/enemies';
 import { BOILER, BOILER_LATE, MOVES, SABLE_LATE, type Move } from '../src/data/troupe';
 import { LEAD, PRESS } from '../src/duel/warn';
 import { closing, untilPress } from '../src/vfx/timing';
@@ -12,18 +13,20 @@ import { freshSave, parseSave } from '../src/save/save';
 import { make } from './helpers';
 beforeAll(() => initPhysics());
 
-const BIG = { boiler: BOSSES.boiler, sable: BOSSES.sable }, EXTRA: Record<string, readonly Move[]> = { boiler: [...BOILER, ...BOILER_LATE.filter((m) => !BOILER.some((q) => q.id === m.id))], sable: SABLE_LATE.filter((m) => m.id === 'dance' || m.id === 'there') };
+/** The five old ones, and what changes when they are half beaten. */
+const OLD = Object.entries(ELITES).flatMap(([r, q]) => [[r, q.def, q.def.moves], [`${r}-late`, q.def, q.def.phase!.next.moves!.filter((m) => m.own)]] as const);
+const BIG: Record<string, EnemyDef> = { boiler: BOSSES.boiler, sable: BOSSES.sable, ...Object.fromEntries(OLD.map(([k, d]) => [k, d])) }, EXTRA: Record<string, readonly Move[]> = { ...Object.fromEntries(OLD.map(([k, , m]) => [k, m])), boiler: [...BOILER, ...BOILER_LATE.filter((m) => !BOILER.some((q) => q.id === m.id))], sable: SABLE_LATE.filter((m) => m.id === 'dance' || m.id === 'there') };
 const all = Object.entries({ ...MOVES, ...EXTRA }).flatMap(([who, list]) => list.map((m) => ({ who, m })));
 /** One creature, told to do one thing, with Wick standing where it will land. */
 const one = (who: string, id: string, dist: number) => {
-  const big = BIG[who as keyof typeof BIG], g = make(), e = g.sim.spawn({ type: big?.id ?? who as EnemyId, x: 0, z: 0 }, g.p.pos.x, g.p.pos.z + dist, -1, true)!, m = (EXTRA[who] ?? MOVES[who as EnemyId]).find((q) => q.id === id)!; if (big) e.become(big);
+  const big = BIG[who], g = make(), e = g.sim.spawn({ type: big?.id ?? who as EnemyId, x: 0, z: 0 }, g.p.pos.x, g.p.pos.z + dist, -1, true)!, m = (EXTRA[who] ?? MOVES[who as EnemyId]).find((q) => q.id === id)!; if (big) e.become(big);
   e.def = { ...e.def, moves: [{ ...m, when: undefined, from: 0 }], poise: 1e6, hp: 9999, phase: undefined, evade: 0 }; e.hp = 9999; e.cooldown = 0; e.yaw = Math.PI; return { ...g, e, m };
 };
-const reach = (who: string, m: Move) => { const a = m.strikes[0]!; return Math.max(m.near ?? 0, who === 'boiler' ? 3 : 0) ? Math.min(a.range - 0.5, Math.max((m.near ?? 0) + 1.5, who === 'boiler' ? 3 : 0)) : a.shape.kind === 'burrow' ? 6 : a.shape.kind === 'leap' ? 5 : 2; };
+const reach = (who: string, m: Move) => { const a = m.strikes[0]!; return Math.max(m.near ?? 0, who in BIG && who !== 'sable' ? 3 : 0) ? Math.min(a.range - 0.5, Math.max((m.near ?? 0) + 1.5, who in BIG && who !== 'sable' ? 3 : 0)) : a.shape.kind === 'burrow' ? 6 : a.shape.kind === 'leap' ? 5 : 2; };
 
 describe('what each of them can do', () => {
   it('is three or more things, in different rhythms, with fair warning and time to hit back', () => {
-    for (const [who, list] of Object.entries({ ...MOVES, boiler: BOILER, late: BOILER_LATE })) {
+    for (const [who, list] of Object.entries({ ...MOVES, boiler: BOILER, late: BOILER_LATE, ...Object.fromEntries(Object.entries(ELITES).flatMap(([r, q]) => [[r, q.def.moves], [`${r}-late`, q.def.phase!.next.moves!]])) })) {
       expect(list.filter((m) => m.when !== 'angry').length, who).toBeGreaterThanOrEqual(3); expect(new Set(list.flatMap((m) => m.strikes.map((s) => s.answer))).size, who).toBe(3);
       expect(new Set(list.map((m) => m.strikes.map((s) => s.telegraph).join())).size, who).toBeGreaterThanOrEqual(3);
       for (const m of list) for (const s of m.strikes) { expect(s.answer, m.id).toBeTruthy(); expect(s.pose, m.id).toBeTruthy(); expect(s.telegraph).toBeGreaterThanOrEqual(0.5); expect(s.telegraph).toBeGreaterThan(PARRY.tell); if (s.shape.kind !== 'blast') expect(s.recover).toBeGreaterThanOrEqual(0.5); }
