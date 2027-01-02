@@ -608,6 +608,8 @@ export const AFTER: Partial<Record<NpcId, string>> = {
 /** Said on the move, without stopping the game. */
 export const BARKS: Record<string, [Who, string]> = {
   shield: ['*', 'The lid stops light swings. Hold {attack} until the blade glints, then let go.'],
+  answers: ['*', 'Blue:\u00a0{parry} Green:\u00a0{jump} Pink:\u00a0{dodge}'],
+  'parry-early': ['*', 'Too soon. Parry when it chimes.'],
   lid: ['*', 'Lid off. Now it is just a kettle.'],
   hides: ['flicker', 'People. They don\'t like moths. I was never here.'],
   back: ['flicker', 'Has he gone? He looks like a wardrobe with opinions.'],

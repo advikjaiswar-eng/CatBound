@@ -30,6 +30,7 @@ const T = (d: string) => `<svg viewBox="0 0 40 40" fill="none" stroke="#2b1d42" 
 /** Drawn in ink on paper, so they read at arm's length. */
 export const TOUCH_ICON = {
   attack: T('<path fill="#dfeaf5" stroke-width="2.6" d="M35 4 33 14 17 29l-6-6L26 6Z"/><path fill="#f0b84a" stroke-width="2.6" d="m7 19 14 14-4 2L5 23Z"/><path d="m10 30-6 6"/>'),
+  parry: T('<path fill="#9cc8ff" stroke-width="2.8" d="M20 5 32 9v10c0 8-5 13-12 16C13 32 8 27 8 19V9Z"/>'),
   jump: T('<path d="M20 30V9M10 18 20 8l10 10M9 35h22"/>'),
   dodge: T('<path d="M6 13h16M4 21h20M8 29h13M26 11l9 10-9 10"/>'),
   lock: T('<circle cx="20" cy="20" r="10"/><path d="M20 4v7M20 29v7M4 20h7M29 20h7"/>'),

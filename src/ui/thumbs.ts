@@ -7,7 +7,7 @@ export class Thumbs {
   private readonly ring: HTMLElement; private readonly nub: HTMLElement;
   constructor(private readonly root: HTMLElement, touch: Touch) {
     const b = (act: string, name: string) => `<div class="tb b-${act}" data-act="${act}" role="button" aria-label="${name}">${act === 'map' ? ICON.book : act === 'map' ? ICON.book : TOUCH_ICON[act as keyof typeof TOUCH_ICON]}<span>${name}</span></div>`;
-    root.innerHTML = `<div class="ring"><i></i></div>${b('attack', 'Attack')}${b('jump', 'Jump')}${b('dodge', 'Dodge')}${b('lock', 'Lock')}${b('map', 'Book').replace('</div>', '<i></i></div>')}${b('loadout', 'Bag')}${b('pause', 'Pause')}`;
+    root.innerHTML = `<div class="ring"><i></i></div>${b('attack', 'Attack')}${b('jump', 'Jump')}${b('dodge', 'Dodge')}${b('parry', 'Parry')}${b('lock', 'Lock')}${b('map', 'Book').replace('</div>', '<i></i></div>')}${b('loadout', 'Bag')}${b('pause', 'Pause')}`;
     this.ring = root.querySelector('.ring')!; this.nub = root.querySelector('.ring i')!;
     touch.onStick = (on, ox, oy, dx, dy, far) => {
       this.ring.classList.toggle('on', on); this.ring.classList.toggle('far', far); this.ring.style.left = on ? `${ox}px` : ''; this.ring.style.top = on ? `${oy}px` : ''; this.ring.style.bottom = on ? 'auto' : '';

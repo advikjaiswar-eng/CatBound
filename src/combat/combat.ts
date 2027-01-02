@@ -2,6 +2,7 @@ import { HERO, HIT } from '../data/tuning';
 import { MAGIC } from '../data/spells';
 import type { AttackMove, ShotDef, SlamMove } from '../data/weapons';
 import { angleDelta, approachAngle, DEG, SIM_DT, v3, yawOf, type V3 } from '../core/math';
+import type { Telegraph } from './telegraph';
 import type { Element } from '../core/events';
 import type { Sim } from '../core/sim';
 import type { Player } from '../player/player';
@@ -17,6 +18,9 @@ export interface Blow {
   /** Where the blow came from, for shield facing. */
   from: V3;
 }
+
+/** A seed on its way back to whoever spat it. */
+const HOME: ShotDef = { speed: 30, range: 24, radius: 0.5, homing: 12, pierce: false, splash: 0 };
 
 /** A pooled hero projectile. */
 export class Shot {
@@ -119,6 +123,19 @@ export class Combat {
     const damage = Math.max(1, Math.round(HERO.attack * this.sim.power * this.sim.perks.spell * mult));
     e.takeHit(damage, 0, 0, 0);
     this.sim.emit({ type: 'dot', enemy: e.index, pos: { x: e.pos.x, y: e.pos.y + e.def.height * 0.7, z: e.pos.z }, damage, element });
+  }
+
+  /** A blow has been parried. Close to, it costs them their balance. Thrown, it goes home. */
+  turned(m: Telegraph, sharp: boolean) {
+    const sim = this.sim, p = sim.player, e = sim.enemies[m.owner], x = m.from.x - p.pos.x, z = m.from.z - p.pos.z, l = Math.hypot(x, z) || 1, dx = x / l, dz = z / l;
+    sim.emit({ type: 'parry', enemy: m.owner, sharp, bolt: m.bolt, pos: { x: p.pos.x + dx * 0.5, y: p.pos.y + 0.75, z: p.pos.z + dz * 0.5 }, dx, dz }); sim.hitStop(sharp ? HIT.stopCrit : HIT.stopHeavy);
+    if (!e?.hittable) return;
+    if (!m.bolt) { e.parried(sharp, dx, dz); return; }
+    const s = this.shots.find((q) => !q.active); if (!s) return;
+    s.active = true; s.def = HOME; s.yaw = yawOf(dx, dz); s.travelled = 0; s.heavy = false; s.mult = sharp ? 1.8 : 1.2; s.knockback = 5; s.stagger = sharp ? 60 : 24; s.mana = 0; s.closeRange = 0; s.closeScale = 1; s.target = e.index;
+    // It was thrown over their shoulders and it goes back over them.
+    s.done.clear(); for (const q of sim.enemies) if (q !== e) s.done.add(q.index);
+    s.pos.x = p.pos.x + dx * 0.6; s.pos.z = p.pos.z + dz * 0.6; s.pos.y = p.pos.y + 0.8; Object.assign(s.prev, s.pos); Object.assign(s.origin, p.pos);
   }
 
   // --- hero projectiles -------------------------------------------------

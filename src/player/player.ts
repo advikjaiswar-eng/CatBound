@@ -1,4 +1,4 @@
-import { ATTACK, DODGE, HERO, MOVE, SIM } from '../data/tuning';
+import { ATTACK, DODGE, HERO, MOVE, PARRY, SIM } from '../data/tuning';
 import { DEFAULT_LOADOUT, MAGIC, MANA, SPELLS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, WEAPONS, type AttackMove, type WeaponDef, type WeaponId } from '../data/weapons';
 import { START, WORLD } from '../data/world';
@@ -6,14 +6,14 @@ import { angleDelta, approachAngle, clamp, copy, DEG, EPS, v3, yawOf, type V3 } 
 import type { Sim } from '../core/sim';
 import type { Enemy } from '../enemies/enemy';
 
-export type PlayerState = 'move' | 'attack' | 'charge' | 'dodge' | 'slam' | 'slamLand' | 'cast' | 'pounce' | 'hurt' | 'dead';
+export type PlayerState = 'move' | 'attack' | 'charge' | 'dodge' | 'slam' | 'slamLand' | 'cast' | 'pounce' | 'parry' | 'hurt' | 'dead';
 
 /** What the player wants this tick. Movement is already in world space. */
 export interface Intent {
   moveX: number; moveZ: number;
   attackPressed: boolean; attackHeld: boolean;
   jumpPressed: boolean; dodgePressed: boolean; gallopHeld: boolean; /** The button itself, and not a thumb pushed far. */ braceHeld: boolean;
-  interactPressed: boolean; lockPressed: boolean;
+  interactPressed: boolean; lockPressed: boolean; parryPressed: boolean;
   /** -1 / +1 to cycle lock-on target left / right. */
   lockSwitch: number;
   /** Spell slot pressed this tick, or -1. */
@@ -25,7 +25,7 @@ export interface Intent {
 }
 export const idleIntent = (): Intent => ({
   moveX: 0, moveZ: 0, attackPressed: false, attackHeld: false, jumpPressed: false, dodgePressed: false,
-  gallopHeld: false, braceHeld: false, interactPressed: false, lockPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false, command: -1,
+  gallopHeld: false, braceHeld: false, interactPressed: false, lockPressed: false, parryPressed: false, lockSwitch: 0, camYaw: 0, castSlot: -1, swapPressed: false, command: -1,
 });
 
 const DT = SIM.step;
@@ -78,6 +78,8 @@ export class Player {
   private attackAge = 0;
   private jumpAge = Infinity;
   private dodgeAge = Infinity;
+  private parryAge = Infinity; private sinceMiss = Infinity; private tries = 0;
+  /** A blow has been met, and how well. */ met: 'clean' | 'sharp' | null = null;
   private airT = 0;
   private jumped = false;
   private dodgeCd = 0;
@@ -112,7 +114,7 @@ export class Player {
     this.grounded = true;
     this.jumped = false;
     this.attackQueued = false;
-    this.jumpAge = this.dodgeAge = Infinity;
+    this.jumpAge = this.dodgeAge = this.parryAge = this.sinceMiss = Infinity; this.met = null;
     this.mercyT = 1;
     this.guaranteedCrit = false;
     this.nextCombo = 0;
@@ -152,6 +154,7 @@ export class Player {
     this.dodgeCd -= DT; this.mercyT -= DT; this.sinceHurt += DT;
     this.jumpAge = i.jumpPressed ? 0 : this.jumpAge + DT;
     this.dodgeAge = i.dodgePressed ? 0 : this.dodgeAge + DT;
+    this.parryAge = i.parryPressed ? 0 : this.parryAge + DT; this.sinceMiss += DT;
     this.castAge += DT;
     if (i.castSlot >= 0) {
       const id = this.loadout[i.castSlot]!, why = this.sim.magic.cooldown[id] > MANA.buffer ? 'cooldown' : this.mana < this.cost(id) ? 'mana' : null;
@@ -185,10 +188,11 @@ export class Player {
       case 'dodge': this.dodge(i); break;
       case 'slam': this.slam(); break;
       case 'cast': this.cast(i); break;
+      case 'parry': this.parrying(i); break;
       case 'pounce': this.pounce(); break;
       case 'slamLand':
         this.brake();
-        if (this.stateT > 0.06 && this.tryDodge(i)) break;
+        if (this.stateT > 0.06 && (this.tryDodge(i) || this.tryParry())) break;
         if (this.stateT >= this.weapon.slam.recover - EPS) this.setState('move');
         break;
       case 'hurt':
@@ -280,7 +284,7 @@ export class Player {
 
   // --- actions ----------------------------------------------------------
 
-  private tryActions(i: Intent) { return this.tryDodge(i) || this.tryCast(i) || this.tryJump() || this.tryAttack(i); }
+  private tryActions(i: Intent) { return this.tryDodge(i) || this.tryParry() || this.tryCast(i) || this.tryJump() || this.tryAttack(i); }
 
   // --- magic ------------------------------------------------------------
 
@@ -372,6 +376,7 @@ export class Player {
   }
 
   private dodge(i: Intent) {
+    if (this.stateT >= DODGE.iframeEnd - EPS && this.tryParry()) return;
     if (this.stateT < DODGE.duration - EPS) { this.setDodgeVelocity(this.stateT); return; }
     this.setState('move');
     const moving = Math.hypot(i.moveX, i.moveZ) > 0.2;
@@ -437,7 +442,7 @@ export class Player {
     }
     // Only the few active frames are locked in.
     const active = t >= m.hitStart - EPS && t < m.hitEnd - EPS;
-    if (!active && (this.tryDodge(i) || this.tryCast(i))) return;
+    if (!active && (this.tryDodge(i) || this.tryParry() || this.tryCast(i))) return;
 
     if (t < m.hitStart - EPS) {
       if (t < ATTACK.holdThreshold) this.aim(i);
@@ -487,7 +492,7 @@ export class Player {
     const was = this.charged;
     this.chargeT += DT;
     if (!was && this.charged) this.sim.emit({ type: 'chargeReady' });
-    if (this.tryDodge(i) || this.tryCast(i)) { this.chargeT = 0; return; }
+    if (this.tryDodge(i) || this.tryParry() || this.tryCast(i)) { this.chargeT = 0; return; }
     this.locomotion(i, ATTACK.chargeMoveScale * this.sim.perks.stride);
     if (!i.attackHeld) {
       if (this.charged) this.beginMove(this.weapon.heavy, i, 0, true);
@@ -505,6 +510,45 @@ export class Player {
     this.attackQueued = false;
     this.sim.emit({ type: 'slamLand', pos: { ...this.pos }, radius: this.weapon.slam.radius * this.sim.perks.drum });
     this.sim.combat.radial(this, this.weapon.slam);
+  }
+
+  // --- parry ------------------------------------------------------------
+
+  /** Mashing makes it smaller, as it does against the Snuffer. */
+  private get window() { return PARRY.windows[this.tries]!; }
+  private tryParry(): boolean {
+    if (this.parryAge > PARRY.buffer + EPS || !this.grounded) return false;
+    // Counted from the press, not from when he got round to it.
+    const late = this.parryAge; this.parryAge = Infinity; this.galloping = false; this.met = null;
+    this.tries = this.sinceMiss < PARRY.again ? Math.min(2, this.tries + 1) : 0; this.sinceMiss = 0;
+    this.setState('parry'); this.stateT = Math.min(late, DT);
+    // He turns to whoever is about to land one.
+    let soon = Infinity; for (const m of this.sim.telegraphs.pool) if (m.active && m.answer === 'parry' && m.left < soon && m.contains(this.pos)) { soon = m.left; this.steerYaw = yawOf(m.from.x - this.pos.x, m.from.z - this.pos.z); }
+    if (soon === Infinity) { const t = this.sim.lockEnemy ?? this.sim.combat.steerTarget(this.pos, this.yaw, 6, 180); this.steerYaw = t ? yawOf(t.pos.x - this.pos.x, t.pos.z - this.pos.z) : this.yaw; }
+    this.sim.emit({ type: 'brace' });
+    return true;
+  }
+  private parrying(i: Intent) {
+    this.brake(); this.turnToAim(); const t = this.stateT;
+    if (this.met) { if (t >= PARRY.free - EPS && this.tryActions(i)) return; if (t >= PARRY.free * 2) this.setState('move'); return; }
+    if (t >= PARRY.recover - EPS && this.tryActions(i)) return;
+    if (t >= PARRY.total - EPS) this.setState('move');
+  }
+  /** A blow that can be parried has arrived. */
+  meet(_from: V3): 'clean' | 'sharp' | 'guard' | null {
+    if (this.state !== 'parry') return null;
+    // The guard is still up from the last one: a second blow on its heels is met by the same paw.
+    if (this.met) return this.stateT <= PARRY.free ? this.met : null;
+    const t = this.stateT; if (t > PARRY.guard + EPS) return null; if (t > this.window + EPS) return 'guard';
+    this.met = t <= PARRY.sharp + EPS ? 'sharp' : 'clean'; this.stateT = 0; this.tries = 0; this.sinceMiss = Infinity; this.mercyT = Math.max(this.mercyT, 0.1);
+    if (this.met === 'sharp') this.guaranteedCrit = true; this.gainMana(PARRY.mana[this.met]); return this.met;
+  }
+  /** Too early. The paw was up but not ready: half of it gets through, and he keeps his feet. */
+  guard(damage: number, from: V3) {
+    if (this.mercyT > EPS || !this.alive) return; const d = Math.max(1, Math.round(damage / 2 * this.sim.perks.guard)), x = this.pos.x - from.x, z = this.pos.z - from.z, l = Math.hypot(x, z) || 1;
+    if (d >= this.hp) { this.takeHit(damage, from); return; }
+    this.hp -= d; this.sinceHurt = 0; this.mercyT = 0.2; this.vel.x = x / l * 4; this.vel.z = z / l * 4; if (this.purrT > 0 && !this.sim.perks.calm) { this.purrT = 0; this.sim.emit({ type: 'purrStop', broken: true }); }
+    this.sim.emit({ type: 'guard', pos: { ...this.pos }, damage: d });
   }
 
   // --- damage -----------------------------------------------------------

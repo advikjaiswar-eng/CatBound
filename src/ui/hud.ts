@@ -58,11 +58,11 @@ export class Hud {
   private key(a: Action) { return `<kbd>${keyName(this.binds(), a, this.device)}</kbd>`; }
   refreshKeys() {
     const move = this.device === 'pad' ? '<kbd>Left stick</kbd>' : ['forward', 'left', 'back', 'right'].map((a) => this.key(a as Action)).join('');
-    this.hint.innerHTML = this.device === 'touch' ? `<span>${VIEW.swap ? 'Right' : 'Left'} thumb moves. Push further to gallop.</span><span>${VIEW.swap ? 'Left' : 'Right'} thumb looks around.</span><span>Hold Attack to charge it.</span>` : [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`, `${this.key('map')} map, journal, upgrades`].map((s) => `<span>${s}</span>`).join('');
+    this.hint.innerHTML = this.device === 'touch' ? `<span>${VIEW.swap ? 'Right' : 'Left'} thumb moves. Push further to gallop.</span><span>${VIEW.swap ? 'Left' : 'Right'} thumb looks around.</span><span>Hold Attack to charge it.</span>` : [`${move} move`, `${this.key('attack')} attack, hold to charge`, `${this.key('parry')} parry, blue attacks`, `${this.key('dodge')} dodge, hold to gallop`, `${this.key('jump')} jump, attack in the air to slam`, `${this.key('lock')} lock on`, `${['spell1', 'spell2', 'spell3', 'spell4'].map((a) => this.key(a as Action)).join('')} spells, paid for by light hits`, `${this.key('swap')} next weapon`, `${this.key('loadout')} weapons and spells`, `${this.key('map')} map, journal, upgrades`].map((s) => `<span>${s}</span>`).join('');
     this.satchel.querySelector('kbd')!.textContent = keyName(this.binds(), 'map', this.device); this.lastPrompt = ''; this.gearKey = this.mothKey = '';
   }
   /** Said without stopping anything. */
-  bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
+  bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\S+\u00a0\{\w+\}/g, (m) => `<span class="pair">${m}</span>`).replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
   hush() { this.barkT = 0; this.barkEl.classList.remove('on'); }
   private buildGear() {
     const p = this.sim.player;
@@ -95,6 +95,8 @@ export class Hud {
       case 'tornado': this.number('Fire tornado!', 'crit', e.pos.x, e.pos.y + 3, e.pos.z, 1.2); break;
       case 'purrStop': if (e.broken) { const q = this.sim.player.pos; this.number('Purr interrupted', 'word', q.x, q.y + 1.8, q.z, 0.9); } break;
       case 'blocked': this.number('Blocked', 'word', e.pos.x, e.pos.y + 0.6, e.pos.z, 0.8); break;
+      case 'parry': this.number(e.sharp ? 'Sharp parry' : 'Parry', e.sharp ? 'crit' : 'word', e.pos.x, e.pos.y + 0.9, e.pos.z, 0.8); break;
+      case 'guard': if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); this.number('Too early', 'word', e.pos.x, e.pos.y + 1.9, e.pos.z, 0.9); break;
       case 'shieldBreak': this.number('Lid off!', 'word', e.pos.x, e.pos.y + 1.2, e.pos.z, 1.2); break;
       case 'hurt': this.hurtT = 1; if (this.showNumbers) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); break;
       case 'crust': this.number(`+${e.amount}`, 'heal', e.pos.x, e.pos.y + 1.7, e.pos.z, 1.1); break;
@@ -179,7 +181,7 @@ export class Hud {
         const q = this.bars[b++]!; q.e.style.transform = `translate(${this.v.x - 29}px,${this.v.y - 5}px)`; q.f.style.transform = `scaleX(${Math.max(0, e.hp / e.def.hp)})`; q.e.classList.toggle('elite', !!e.def.elite); if (!q.on) { q.on = true; q.e.style.display = 'block'; }
       }
       // Attacks from outside the view get an arrow, so nothing hits unannounced.
-      if (e.state === 'telegraph' && e.def.role !== 'support' && a < this.warns.length && Math.abs(this.rig.bearing(e.pos)) > 0.75) {
+      if ((e.state === 'telegraph' || e.calls) && e.def.role !== 'support' && a < this.warns.length && Math.abs(this.rig.bearing(e.pos)) > 0.75) {
         const q = this.warns[a++]!, r = -this.rig.bearing(e.pos), R = Math.min(w, h) * 0.36;
         q.style.display = 'block'; q.style.transform = `translate(${Math.sin(r) * R}px,${-Math.cos(r) * R}px) rotate(${r}rad) scale(${1 + e.windup * 0.5})`;
       }

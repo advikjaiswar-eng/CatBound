@@ -147,17 +147,19 @@ class Markers {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((R + 1) ** 2 * 3), 3)); g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array((R + 1) ** 2 * 2), 2)); g.setIndex(idx);
       const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-        uniforms: { uFill: { value: 0 }, uA: { value: 0 }, uKind: { value: 0 }, uR: { value: 1 }, uArc: { value: 6.3 }, uW: { value: 1 }, uB: { value: new THREE.Color() }, uSoft: { value: 1 }, uTime: shared.uTime },
+        uniforms: { uFill: { value: 0 }, uA: { value: 0 }, uKind: { value: 0 }, uR: { value: 1 }, uArc: { value: 6.3 }, uW: { value: 1 }, uB: { value: new THREE.Color() }, uSoft: { value: 1 }, uAns: { value: 0 }, uTime: shared.uTime },
         vertexShader: `attribute vec2 aL; varying vec2 vL; void main(){ vL = aL; ${lifted('viewMatrix * vec4(position, 1.0)', 0.2)} }`,
-        fragmentShader: `varying vec2 vL; uniform float uFill, uA, uKind, uR, uArc, uW, uTime; uniform vec3 uB; uniform float uSoft;
+        fragmentShader: `varying vec2 vL; uniform float uFill, uA, uKind, uR, uArc, uW, uTime; uniform vec3 uB; uniform float uSoft, uAns;
           void main(){ float edge, k; // edge: metres inside the shape; k: 0-1 fill coordinate
             if (uKind > 1.5) { edge = min(min(vL.y, uR - vL.y), uW * 0.5 - abs(vL.x)); k = vL.y / uR; }
             else { float r = length(vL); edge = uR - r; k = r / uR; if (uKind > 0.5) { float a = abs(atan(vL.x, vL.y)); edge = min(edge, (uArc * 0.5 - a) * r); if (a > uArc * 0.5) discard; } }
             if (edge < 0.0) discard;
             float filled = step(k, uFill), line = 1.0 - smoothstep(0.06, 0.1, edge), front = smoothstep(0.07, 0.0, abs(k - uFill)) * step(0.02, uFill);
             float hot = smoothstep(0.84, 1.0, uFill);
-            vec3 c = uB; c = mix(c, vec3(1.1, 0.95, 0.65), max(line * 0.55, front * 0.8)); c = mix(c, vec3(1.25, 1.05, 0.8), hot * filled * 0.6);
-            gl_FragColor = vec4(c, max(max(filled * 0.68, 0.24) * uSoft, max(line * 0.95, front * uSoft)) * uA); }` });
+            vec3 c = uB; c = mix(c, vec3(1.1, 0.95, 0.65), max(line * 0.55, front * 0.8)); c = mix(c, vec3(1.25, 1.05, 0.8), hot * filled * (uAns > 0.5 ? 0.22 : 0.6)); float weave = 1.0;
+            // Each answer has its own weave as well as its own colour: plain to parry, rings or bars to jump, slanting stripes to dodge.
+            if (uAns > 1.5) { float q = uAns < 2.5 ? fract((uKind > 1.5 ? vL.y : length(vL)) * 1.15) : fract((vL.x + vL.y) * 0.9), on = smoothstep(0.0, 0.06, q) - smoothstep(0.5, 0.56, q); c *= 0.45 + 0.7 * on; weave = 0.5 + 0.5 * on; }
+            gl_FragColor = vec4(c, max(max(filled * 0.68, uAns > 0.5 ? 0.36 : 0.24) * uSoft * weave, max(line * 0.95, front * uSoft)) * uA); }` });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 3; scene.add(mesh); this.items.push({ mesh, id: 0, fade: 0 });
       const s = new THREE.Mesh(shot, sm); s.visible = false; scene.add(s); this.shots.push(s);
     }
@@ -173,8 +175,11 @@ class Markers {
         if (v) { slot++; if (t.shape === 'line') v.set(t.pos.x + Math.sin(t.yaw) * t.length / 2, t.pos.z + Math.cos(t.yaw) * t.length / 2, t.length / 2, it.fade); else v.set(t.pos.x, t.pos.z, t.radius, it.fade); }
       } else { it.fade -= dt * 7; if (it.fade <= 0) it.mesh.visible = false; u.uFill!.value = 1; }
       u.uA!.value = clamp(it.fade, 0, 1);
-      s.visible = t.active && t.lob;
-      if (s.visible) {
+      s.visible = t.active && (t.lob || t.bolt && t.left < 0.22);
+      if (s.visible && t.bolt) { // It gets to him exactly when it counts.
+        const sn = Math.sin(t.yaw), cs = Math.cos(t.yaw), h = this.sim.player.pos, far = clamp((h.x - t.pos.x) * sn + (h.z - t.pos.z) * cs, 1.5, t.length), k = clamp(1 - t.left / 0.22, 0, 1), x = t.pos.x + sn * far * k, z = t.pos.z + cs * far * k;
+        s.position.set(x, lerp(t.from.y, h.y + 0.7, k), z); s.scale.setScalar(0.95); if (dt > 0) this.parts.add({ x, y: s.position.y, z, life: 0.25, size: 0.13, color: 0x9ccbff, glow: 1.3 });
+      } else      if (s.visible) {
         const k = t.fill; s.position.set(lerp(t.from.x, t.pos.x, k), lerp(t.from.y, t.pos.y + 0.2, k) + Math.sin(k * Math.PI) * 5, lerp(t.from.z, t.pos.z, k)); s.scale.setScalar(1 + Math.sin(shared.uTime.value * 30) * 0.1);
         if (dt > 0 && Math.random() < dt * 40) this.parts.add({ x: s.position.x, y: s.position.y, z: s.position.z, life: 0.35, size: 0.14, color: 0xffb060, glow: 1.3 });
       }
@@ -190,10 +195,12 @@ class Markers {
     }
     p.needsUpdate = l.needsUpdate = true; it.id = t.id; it.fade = 0;
     const u = it.mesh.material.uniforms; it.mesh.renderOrder = t.tone === 'danger' ? 3 : 2; u.uSoft!.value = t.tone === 'support' ? 0.4 : 1;
-    if (t.tone === 'support') u.uB!.value.setRGB(0.1, 0.72, 0.42); else if (t.tone === 'hero') u.uB!.value.setRGB(0.95, 0.5, 0.95); else u.uB!.value.setRGB(0.95, 0.06, 0.1); u.uKind!.value = line ? 2 : t.shape === 'cone' ? 1 : 0; u.uR!.value = line ? t.length : t.radius; u.uArc!.value = t.arc; u.uW!.value = t.width;
+    if (t.tone === 'support') u.uB!.value.setRGB(0.1, 0.72, 0.42); else if (t.tone === 'hero') u.uB!.value.setRGB(0.95, 0.5, 0.95); else if (t.answer === 'parry') u.uB!.value.setRGB(0.1, 0.38, 1.05); else if (t.answer === 'jump') u.uB!.value.setRGB(0.3, 0.85, 0.06); else if (t.answer === 'dodge') u.uB!.value.setRGB(1.05, 0.1, 0.68); else u.uB!.value.setRGB(0.95, 0.06, 0.1); u.uAns!.value = { parry: 1, jump: 2, dodge: 3 }[t.answer!] ?? 0; u.uKind!.value = line ? 2 : t.shape === 'cone' ? 1 : 0; u.uR!.value = line ? t.length : t.radius; u.uArc!.value = t.arc; u.uW!.value = t.width;
   }
 }
 
+/** The same three colours the Snuffer's blows are. */
+const ANSWER = { parry: 0x6fb2ff, jump: 0x9bf05a, dodge: 0xff5fc0 } as const;
 const ELEMENT = { fire: [0xff8a3c, 0xffd04a, 0xffffff], ice: [0xd6f7ff, 0x8fe0ff, 0xffffff], bolt: [0xffd83a, 0xffee8a], wind: [0xc9f5e4, 0x9af0ff], star: [0xffc9f0, 0xfff3b0, 0xffffff] } as const;
 
 /** Long-lived spell visuals: hero shots, Gale Tail's funnel and the falling star. */
@@ -269,6 +276,12 @@ export class Vfx {
         const k = this.sim.enemies[e.enemy]; if (k) this.burst(big ? 9 : 4, x, y, z, { speed: 4, size: 0.11, life: 0.5, color: k.def.color, grav: 9, drag: 1, up: 3, dx: e.dx * 0.6, dz: e.dz * 0.6 });
         break;
       }
+      // Said at the creature, where the eyes already are.
+      case 'tell': { const f = this.sim.enemies[e.enemy], c = ANSWER[e.answer], y = e.pos.y + (f ? f.def.height * 0.75 : 0.5); this.parts.add({ x: e.pos.x, y, z: e.pos.z, life: 0.2, size: 0.26, end: 0.05, color: c, glow: 1.9 }); this.rings.add(e.pos.x, e.pos.y + 0.12, e.pos.z, (f?.def.radius ?? 0.5) + 0.9, 0.24, c, 1.05); this.burst(10, e.pos.x, y, e.pos.z, { speed: 6, size: 0.05, life: 0.26, color: [c, 0xffffff], stretch: 0.5, glow: 1.6, end: 0.01 }); break; }
+      case 'parry': this.burst(e.sharp ? 26 : 12, e.pos.x, e.pos.y, e.pos.z, { speed: e.sharp ? 11 : 7, size: 0.05, life: 0.3, color: e.sharp ? [0xbfe0ff, 0xffffff, 0xffd27a] : [0xbfe0ff, 0xffffff], stretch: 0.5, glow: 1.7, dx: e.dx, dz: e.dz, end: 0.01 }); this.parts.add({ x: e.pos.x, y: e.pos.y, z: e.pos.z, life: 0.1, size: e.sharp ? 0.8 : 0.45, end: 0.1, color: 0xdcecff, glow: 1.6 }); if (e.sharp) this.rings.add(e.pos.x, e.pos.y - 0.6, e.pos.z, 2.4, 0.3, 0x9cc8ff, 1.05); break;
+      case 'guard': this.burst(8, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 5, size: 0.05, life: 0.25, color: [0xffd27a, 0xff9a7a], stretch: 0.4, glow: 1.3 }); break;
+      case 'rage': this.burst(18, e.pos.x, e.pos.y + 1.4, e.pos.z, { speed: 3, size: 0.28, end: 0.6, life: 0.9, color: 0xf3ece2, up: 4, drag: 3 }); this.burst(10, e.pos.x, e.pos.y + 0.6, e.pos.z, { speed: 7, size: 0.14, life: 0.7, color: [0xe9a566, 0x9c5a33], grav: 16, up: 5 }); break;
+      case 'panic': case 'call': case 'lost': { const f = this.sim.enemies[e.enemy], y = e.pos.y + (f?.def.height ?? 1) + 0.25; this.burst(e.type === 'call' ? 5 : 7, e.pos.x, y, e.pos.z, { speed: 2.2, size: 0.07, life: 0.4, color: 0xfff3c8, up: 2, glow: 1.1 }); break; }
       case 'blocked': this.burst(12, e.pos.x, e.pos.y, e.pos.z, { speed: 7, size: 0.045, life: 0.25, color: [0xffd27a, 0xffffff], stretch: 0.5, glow: 1.6, dx: -e.dx, dz: -e.dz, end: 0.01 }); break;
       case 'shieldBreak': this.burst(20, e.pos.x, e.pos.y, e.pos.z, { speed: 8, size: 0.15, life: 0.7, color: [0xe9a566, 0x9c5a33, 0xf0b84a], grav: 16, drag: 0.8, up: 5 }); this.rings.add(e.pos.x, e.pos.y - 0.6, e.pos.z, 2.8, 0.4, 0xffd27a, 1.05); break;
       case 'jump': this.dust(6, e.pos, 2.2, 0.15); break;

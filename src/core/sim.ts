@@ -33,7 +33,7 @@ export class Sim {
 
   time = 0;
   objective: Objective = 'camps'; /** Somebody is on her way. Until she arrives Wick cannot die, and the fight cannot end without her. */ fated = false;
-  enemyScale = 1;
+  enemyScale = 1; /** Which way the player is looking. */ camYaw = 0;
   inCombat = false;
   lockTarget = -1;
   private slowT = 0;
@@ -89,6 +89,8 @@ export class Sim {
   }
   /** What enemies think is the hero: the real one, or a decoy of moth dust. */
   get believed(): { pos: V3; vel: V3; alive: boolean; state: string } { return this.flicker.decoy ?? this.player; }
+  /** He has stopped to mend himself, and somebody may have noticed. */
+  get healing() { const p = this.player; return p.purrT > 0 || p.state === 'cast' && p.casting === 'purr'; }
   get campsLeft() { return this.campDone.filter((d) => !d).length; }
   get canKindle() {
     return this.objective === 'kindle' && this.player.alive && !this.inCombat && distXZ(this.player.pos, LANTERN) < LANTERN.interactRange;
@@ -97,7 +99,7 @@ export class Sim {
   spawn(s: Spawn, cx = 0, cz = 0, camp = -1, angry = false): Enemy | null {
     const e = this.enemies.find((q) => !q.active);
     if (!e) return null;
-    e.spawn(s.type, cx + s.x, cz + s.z, camp, angry);
+    e.spawn(s.type, cx + s.x, cz + s.z, camp, angry, s.troupe);
     return e;
   }
 
@@ -117,7 +119,7 @@ export class Sim {
     if (this.slowT <= 1e-6) this.enemyScale = 1;
     const edt = dt * this.enemyScale;
 
-    this.updateLock(intent);
+    this.camYaw = intent.camYaw; this.updateLock(intent);
     this.player.tick(intent);
     this.flicker.tick(intent);
     if (MAP?.sea) this.tickSea(dt);

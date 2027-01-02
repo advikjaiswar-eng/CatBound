@@ -48,6 +48,8 @@ export function parseSave(raw: string | null): SaveData {
   }
   // The d-pad used to repeat the left stick. Saves from then give it up to Flicker, unless it was rebound.
   if (d.bindings && !d.bindings.dazzle) for (const [a, was] of [['forward', 'Pad12'], ['back', 'Pad13'], ['left', 'Pad14'], ['right', 'Pad15']] as const) if (out.bindings[a].pad === was) out.bindings[a].pad = '';
+  // Parry has LB, as it does against the Snuffer, and the first spell moves to the free side of the d-pad. Unless either was rebound.
+  if (d.bindings && !d.bindings.parry) { const q = out.bindings; if (q.spell1.pad === 'Pad4') q.spell1.pad = ACTIONS.some((a) => a !== 'spell1' && q[a].pad === 'Pad13') ? 'Pad4' : 'Pad13'; }
   // Actions added since this save was made must not steal a key the player already chose.
   if (d.bindings) for (const a of ACTIONS) {
     if (d.bindings[a]) continue;

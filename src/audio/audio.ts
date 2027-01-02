@@ -136,6 +136,15 @@ export class Audio {
       case 'chargeReady': r.play('steel', { rank: 'voice', gain: 0.4 }); return;
       case 'alert': { const [cut, rate] = this.foe(e.enemy).alert; r.play(cut, { rank: 'voice', gain: 0.5, rate, at: e.pos }); return; }
       case 'telegraph': { const [cut, rate] = this.foe(e.enemy).wind; r.play(cut, { rank: 'danger', gain: 0.95, rate, at: e.pos, size: 8, wet: 0.2 }); return; }
+      // Blue, green and pink, in the Snuffer's own sounds.
+      case 'tell': { const [cut, take, gain] = ({ parry: ['chime', 3, 0.5], jump: ['steel', 1, 0.55], dodge: ['drum', 2, 0.8] } as const)[e.answer]; r.play(cut, { rank: 'danger', gain, take, at: e.pos, size: 10 }); return; }
+      case 'call': { const [cut, rate] = this.foe(e.enemy).alert; r.play(cut, { rank: 'danger', gain: 1, rate, at: e.pos, size: 12 }); r.play(cut, { rank: 'danger', gain: 0.6, rate: rate * 1.15, in: 0.16, at: e.pos, size: 12 }); return; }
+      case 'brace': r.play('cloth', { rank: 'step', gain: 0.4, rate: 1.2 }); r.play('strap', { rank: 'step', gain: 0.25 }); return;
+      case 'parry': r.play('clang', { rank: 'deflect', gain: e.sharp ? 0.95 : 0.65, rate: e.sharp ? 1.1 : 1.3 }); r.play('steel', { rank: 'deflect', gain: 0.5, rate: 1.2, in: 0.01 }); if (e.sharp) r.play('chime', { rank: 'deflect', gain: 0.45, take: 1, wet: 0.8, in: 0.03 }); return;
+      case 'guard': r.play('clang', { rank: 'deflect', gain: 0.45, rate: 0.8 }); r.play('thud', { rank: 'hit', gain: 0.6 }); return;
+      case 'rage': r.play('clang', { rank: 'voice', gain: 0.8, rate: 0.75, at: e.pos }); r.play('lid', { rank: 'voice', gain: 0.9, in: 0.12, at: e.pos }); r.play('heave', { rank: 'voice', gain: 0.8, rate: 0.6, in: 0.1, at: e.pos }); return;
+      case 'panic': r.play('pop', { rank: 'voice', gain: 0.7, rate: 1.5, at: e.pos }); r.play('pop', { rank: 'voice', gain: 0.6, rate: 1.7, in: 0.13, at: e.pos }); r.play('rustle', { rank: 'voice', gain: 0.5, in: 0.05, at: e.pos }); return;
+      case 'lost': r.play(this.foe(e.enemy).alert[0], { rank: 'step', gain: 0.35, rate: 0.75, at: e.pos }); return;
       case 'impact': r.play('thud', { rank: 'hit', gain: 0.7, at: e.pos }); r.play(e.lob ? 'splat' : 'stones', { rank: 'hit', gain: 0.35, in: 0.01, at: e.pos }); if (e.radius > 2.6) this.crash(e.pos, 0.55); return;
       case 'enemyDeath': { const [cut, rate] = FOES[e.kind].end; r.play(cut, { rank: 'voice', gain: 0.6, rate, in: 0.06, at: e.pos }); r.play('lint', { rank: 'voice', gain: 0.4, in: 0.1, at: e.pos }); r.play('cloth', { rank: 'voice', gain: 0.35, in: 0.18, at: e.pos }); return; }
       case 'stagger': r.play(this.foe(e.enemy).alert[0], { rank: 'voice', gain: 0.4, rate: 0.85, at: e.pos }); return;

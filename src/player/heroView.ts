@@ -120,6 +120,7 @@ export class HeroView {
       case 'land': this.bump(-clamp(e.speed * 0.32, 1.5, 6)); this.earV += 10; break;
       case 'slamLand': this.bump(-7); break;
       case 'dodge': this.bump(-2); break;
+      case 'parry': this.bump(e.sharp ? 3 : 1.5); this.earV -= 8; break; case 'guard': this.bump(-3); this.earV += 8; break;
       case 'hurt': this.flash = 1; this.bump(-4); this.earV += 14; break;
       case 'swing': this.bump(1.2); break;
       case 'weapon': this.bump(1.6); break;
@@ -265,6 +266,11 @@ export class HeroView {
       bodyPitch = 0.5 * tuck; headPitch = 0.5 * tuck; bodyY -= 0.05 * tuck;
       n.handL.position.lerp(this.a.set(0.2, 0.36, 0.3), tuck); this.grip.lerp(this.a.set(-0.2, 0.38, 0.28), tuck);
       n.footL.position.lerp(this.a.set(0.13, 0.22, 0.26), tuck); n.footR.position.lerp(this.a.set(-0.13, 0.22, 0.26), tuck);
+    } else if (p.state === 'parry') {
+      // Blade up and across. When it meets something, the wrist turns and the blow goes past his ear.
+      want = 1; if (p.met) { const k = smooth(0, 0.07, t); angle = lerp(-0.35, 1.25, k); tilt = lerp(1.9, 0.5, k); twist = lerp(-0.25, 0.55, k); bodyPitch = 0.16; crouch = 0.05; this.trail = k < 1 ? 1 : 0; }
+      else { const k = smooth(0, 0.05, t), late = smooth(0.24, 0.42, t); angle = lerp(-1.1, -0.35, k); tilt = lerp(0.2, 1.9, k) * (1 - 0.8 * late); twist = -0.25 * k * (1 - late); bodyPitch = -0.12 * k + 0.2 * late; crouch = 0.09 * k; }
+      n.footL.position.set(0.19, 0.02, 0.17); n.footR.position.set(-0.19, 0.02, -0.19); n.handL.position.set(0.16, 0.62, 0.26);
     } else if (p.state === 'hurt') {
       bodyPitch = -0.45; headPitch = 0.3; n.handL.position.set(0.5, 0.68, 0.1); this.grip.set(-0.46, 0.6, 0.15);
     } else if (p.state === 'dead') {

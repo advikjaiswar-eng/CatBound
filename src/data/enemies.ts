@@ -1,11 +1,17 @@
+import type { Move } from './troupe';
+
+/** What gets you past a blow. */
+export type Answer = 'parry' | 'jump' | 'dodge';
 export type EnemyId = 'fluffmite' | 'dartmoth' | 'puffspitter' | 'kettleback' | 'dustbunny' | 'dustkit' | 'fizzbug' | 'snagmole' | 'hushbell' | 'knitwitch' | 'silkblade';
 
 /** Ground marker shapes. Damage is applied to this exact shape when it fills. */
 export type AttackShape =
   | { kind: 'cone'; reach: number; arcDeg: number }
   | { kind: 'circle'; radius: number }
-  | { kind: 'line'; length: number; width: number; dashTime: number }
-  | { kind: 'lob'; radius: number; lead: number }
+  | { kind: 'line'; length: number; width: number; dashTime: number; /** Something thrown along it. The thrower stays put. */ bolt?: true }
+  /** Comes down on a spot, and is there when it lands. */
+  | { kind: 'leap'; radius: number; lead: number; dashTime: number }
+  | { kind: 'lob'; radius: number; lead: number; /** And this many after it, `gap` seconds apart. */ more?: number; gap?: number }
   /** Tunnels to the hero, then erupts. Cannot be hit while underground. */
   | { kind: 'burrow'; radius: number; speed: number; maxTime: number }
   /** Self-destructs, hurting other enemies too. Killing it first defuses it. */
@@ -23,6 +29,9 @@ export interface EnemyAttack {
   range: number;
   recover: number;
   cooldown: number;
+  /** Without one, the old rules: a jump or a dodge gets past anything, and nothing is parried. */
+  answer?: Answer;
+  /** How the body does it. */ pose?: string;
 }
 
 export interface EnemyDef {
@@ -51,6 +60,8 @@ export interface EnemyDef {
   splits?: { type: EnemyId; count: number };
   /** Chance to sidestep a nearby swing. */
   evade?: number;
+  /** Several things to do instead of one. Creatures with these fight as a group. */
+  moves?: readonly Move[];
   elite?: boolean;
   /** Drawn this much bigger. */
   scale?: number;
@@ -64,7 +75,7 @@ export interface EnemyDef {
 /** What each lantern lit so far adds to a creature's health and to its hits. Never to its speed: a warning is as long in the last place as in the first. */
 export const FURTHER = 0.25;
 /** The same creature in a later life: more of it, hitting harder, and a little quicker to start. And the same one further down the road. */
-export const harder = (d: EnemyDef, k: number, lamps = 0): EnemyDef => { const a = (q: EnemyAttack): EnemyAttack => ({ ...q, damage: Math.round(q.damage * (1 + 0.22 * k + FURTHER * lamps)), telegraph: q.telegraph * Math.max(0.82, 1 - 0.05 * k) }); return { ...d, hp: Math.round(d.hp * (1 + 0.3 * k + FURTHER * lamps)), attack: a(d.attack), ...(d.chain ? { chain: d.chain.map(a) } : {}) }; };
+export const harder = (d: EnemyDef, k: number, lamps = 0): EnemyDef => { const a = (q: EnemyAttack): EnemyAttack => ({ ...q, damage: Math.round(q.damage * (1 + 0.22 * k + FURTHER * lamps)), telegraph: q.telegraph * Math.max(0.82, 1 - 0.05 * k) }); return { ...d, hp: Math.round(d.hp * (1 + 0.3 * k + FURTHER * lamps)), attack: a(d.attack), ...(d.chain ? { chain: d.chain.map(a) } : {}), ...(d.moves ? { moves: d.moves.map((m) => ({ ...m, strikes: m.strikes.map(a) })) } : {}) }; };
 
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
   fluffmite: {

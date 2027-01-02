@@ -1,4 +1,4 @@
-import type { EnemyId } from '../data/enemies';
+import type { Answer, EnemyId } from '../data/enemies';
 import type { SpellId } from '../data/spells';
 import type { WeaponId } from '../data/weapons';
 import type { V3 } from './math';
@@ -28,6 +28,15 @@ export type SimEvent =
   | { type: 'crust'; pos: V3; amount: number }
   | { type: 'alert'; enemy: number; pos: V3 }
   | { type: 'telegraph'; enemy: number; lob: boolean; pos: V3 }
+  /** The moment to answer: a colour and a sound, a beat before the blow. */
+  | { type: 'tell'; enemy: number; answer: Answer; pos: V3 }
+  /** Somebody behind you, about to. */
+  | { type: 'call'; enemy: number; pos: V3 }
+  | { type: 'parry'; enemy: number; sharp: boolean; bolt: boolean; pos: V3; dx: number; dz: number }
+  | { type: 'guard'; pos: V3; damage: number }
+  | { type: 'brace' }
+  /** A friend has gone, and somebody minds. */
+  | { type: 'rage' | 'panic' | 'lost'; enemy: number; pos: V3 }
   | { type: 'impact'; pos: V3; lob: boolean; radius: number }
   | { type: 'enemyDeath'; enemy: number; kind: EnemyId; pos: V3 }
   | { type: 'enemySpawn'; pos: V3 }

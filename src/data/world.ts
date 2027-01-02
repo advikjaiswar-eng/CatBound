@@ -1,6 +1,6 @@
 import type { EnemyId } from './enemies';
 
-export interface Spawn { type: EnemyId; x: number; z: number }
+export interface Spawn { type: EnemyId; x: number; z: number; /** Fights as one of a group, with more than one thing to do. */ troupe?: true }
 export interface CampDef { id: string; name: string; x: number; z: number; radius: number; spawns: Spawn[]; /** Said when it is cleared. */ done?: string }
 
 export const WORLD = {
@@ -22,7 +22,7 @@ export const WORLD = {
 const MEADOW_START = { x: 0, z: -15, yaw: 0 };
 const MEADOW_LANTERN = { x: 0, z: 0, clearRadius: 11, interactRange: 3.6 };
 
-const at = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z });
+const at = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z }), together = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z, troupe: true });
 
 /** Roughly in order of difficulty. Each camp introduces one or two ideas. */
 export const MEADOW_CAMPS: readonly CampDef[] = [
@@ -30,7 +30,7 @@ export const MEADOW_CAMPS: readonly CampDef[] = [
   { id: 'warren', name: 'Dustbowl Warren', x: 40, z: -12, radius: 10, spawns: [at('dustbunny', 0, 1), at('dustbunny', 4, -3), at('fizzbug', -4, -3), at('fizzbug', -5, 3)] },
   { id: 'unravel', name: 'The Unravelling', x: -40, z: 22, radius: 11, spawns: [at('fluffmite', 2, 2), at('fluffmite', -2, 2), at('dartmoth', 5, -2), at('dartmoth', -5, -2), at('puffspitter', 0, -6)] },
   { id: 'chapel', name: 'Hushed Chapel', x: -42, z: -24, radius: 11, spawns: [at('hushbell', 0, -5), at('snagmole', 4, 2), at('snagmole', -4, 2), at('fluffmite', 2, 5), at('fluffmite', -2, 5)] },
-  { id: 'kettle', name: 'Kettle Rise', x: 6, z: 58, radius: 12, spawns: [at('kettleback', 0, 0), at('fluffmite', 4, -2), at('fluffmite', -4, -2), at('dartmoth', 0, 5), at('puffspitter', 6, 5)] },
+  { id: 'kettle', name: 'Kettle Rise', x: 6, z: 58, radius: 12, spawns: [together('kettleback', 0, -3), together('puffspitter', 3, 3), together('dartmoth', -5, 0), together('snagmole', 6, -1)] },
   { id: 'circle', name: 'The Knitting Circle', x: 14, z: -52, radius: 12, spawns: [at('silkblade', 0, 2), at('knitwitch', 0, -6), at('puffspitter', 6, -4)] },
 ];
 

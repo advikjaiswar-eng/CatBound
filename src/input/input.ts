@@ -156,7 +156,7 @@ export class Input {
     i.attackHeld = isHeld('attack'); i.gallopHeld = isHeld('dodge') || tc.gallop; i.braceHeld = isHeld('dodge');
     i.attackPressed ||= wasPressed('attack'); i.jumpPressed ||= wasPressed('jump');
     i.dodgePressed ||= wasPressed('dodge'); i.interactPressed ||= wasPressed('interact');
-    i.lockPressed ||= wasPressed('lock');
+    i.lockPressed ||= wasPressed('lock'); i.parryPressed ||= wasPressed('parry');
     i.swapPressed ||= wasPressed('swap');
     (['spell1', 'spell2', 'spell3', 'spell4'] as const).forEach((a, k) => { if (wasPressed(a)) i.castSlot = k; });
     (['dazzle', 'veil', 'lift'] as const).forEach((a, k) => { if (wasPressed(a)) i.command = k; });
@@ -190,7 +190,7 @@ export class Input {
   /** Call after every sim tick: an edge is seen by exactly one tick. */
   consumeEdges() {
     const i = this.intent;
-    i.attackPressed = i.jumpPressed = i.dodgePressed = i.interactPressed = i.lockPressed = i.swapPressed = false;
+    i.attackPressed = i.jumpPressed = i.dodgePressed = i.interactPressed = i.lockPressed = i.swapPressed = i.parryPressed = false;
     i.castSlot = i.command = -1;
     i.lockSwitch = 0;
   }

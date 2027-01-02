@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assets, node } from '../assets/registry';
 import { personalise } from '../assets/materials';
 import { AI } from '../data/tuning';
+import { GROUP } from '../data/troupe';
 import type { EnemyId } from '../data/enemies';
 import { clamp, lerp, lerpAngle, smooth } from '../core/math';
 import type { Sim } from '../core/sim';
@@ -13,6 +14,8 @@ import { valueNoise } from '../world/terrain';
 const PARTS = ['body', 'head', 'footL', 'footR', 'footBL', 'footBR', 'wingL', 'wingR', 'lid', 'bulb', 'arm'] as const;
 
 class View {
+  /** Standing between the camera and him. */
+  hid = false;
   readonly root = new THREE.Group();
   readonly n: Record<(typeof PARTS)[number], THREE.Object3D>;
   private readonly rest = new Map<THREE.Object3D, THREE.Vector3>();
@@ -54,8 +57,13 @@ export class EnemyViews {
     if (!v) return;
     if (e.type === 'hit') { v.flash = 1; v.sqV -= e.crit || e.heavy ? 11 : 7; v.dirX = e.dx; v.dirZ = e.dz; v.tilt = e.heavy ? 0.6 : 0.35; }
     else if (e.type === 'blocked') { v.flash = 0.35; v.sqV -= 2.5; }
-    else if (e.type === 'alert') v.sqV += 7;
+    else if (e.type === 'alert' || e.type === 'call' || e.type === 'panic') v.sqV += 7;
+    else if (e.type === 'rage') { v.sqV += 12; v.flash = 0.5; }
+    else if (e.type === 'parry') { v.flash = e.bolt ? 0 : e.sharp ? 0.9 : 0.5; v.sqV -= 9; v.dirX = e.dx; v.dirZ = e.dz; v.tilt = e.sharp ? 0.8 : 0.45; }
   }
+
+  /** Where the camera is, if there is one. */
+  eye: THREE.Vector3 | null = null;
 
   update(dt: number, realDt: number, time: number, alpha: number, frozen: boolean) {
     this.blobs.begin(); this.soft.begin(); this.props.begin();
@@ -72,6 +80,69 @@ export class EnemyViews {
       this.pose(v, e, dt, realDt, time, alpha, frozen);
     }
     this.blobs.end(); this.soft.end(); this.props.end();
+  }
+
+  /** The ones who fight together: a body for every blow, so the shape says what is coming as well as the colour. */
+  private company(v: View, e: Enemy, time: number, run: number, ph: number, w: number, coil: number, snap: number) {
+    const n = v.n, st = Math.sin(ph), q = { sy: 1, wide: 1, lift: 0, pitch: 0, roll: 0 }, busy = e.state === 'telegraph' || e.state === 'attack', pose = busy ? e.atk.pose : e.state === 'search' ? 'look' : '', tired = e.state === 'recover' ? smooth(0, 0.15, e.stateT) * (1 - smooth(e.atk.recover - 0.25, e.atk.recover, e.stateT)) : 0;
+    for (const o of [n.body, n.head, n.lid, n.arm, n.wingL, n.wingR]) o.rotation.set(0, 0, 0);
+    const look = pose === 'look' ? Math.sin(time * 1.7) * 0.5 : 0;
+    switch (e.def.id) {
+      case 'kettleback': {
+        const s1 = Math.sin(ph * 1.1); q.lift = Math.abs(s1) * 0.05 * run; q.roll = s1 * 0.07 * run;
+        for (const [o, s] of [[n.footL, 1], [n.footR, -1], [n.footBL, -1], [n.footBR, 1]] as const) { o.position.z += s1 * s * 0.18 * run; o.position.y += Math.max(0, s1 * s) * 0.12 * run; }
+        n.lid.visible = e.shielded; n.lid.position.y += Math.sin(time * 2) * 0.03; n.head.position.z -= e.shielded ? 0.12 : 0; n.head.rotation.y = look;
+        if (pose === 'shove') { // Back onto its heels, then the whole weight goes into the lid.
+          q.pitch = -0.28 * coil + 0.34 * snap; n.body.position.z += -0.42 * coil + 0.62 * snap; n.lid.position.z += -0.5 * coil + 0.95 * snap; n.lid.position.y += 0.16 * coil; n.lid.rotation.x = 0.45 * coil - 0.2 * snap; n.head.position.z += -0.2 * coil + 0.5 * snap; n.head.rotation.x = 0.3 * coil;
+          n.footL.position.z += -0.3 * coil + 0.62 * snap; n.footR.position.z += -0.15 * coil + 0.55 * snap; n.footBL.position.z += -0.2 * coil + 0.45 * snap; n.footBR.position.z += -0.3 * coil + 0.35 * snap;
+        } else if (pose === 'stomp') { q.pitch = -0.6 * coil + 0.3 * snap; q.lift += 0.95 * coil; q.wide = 1 + 0.2 * snap; q.sy = 1 - 0.25 * snap; n.lid.position.y += q.lift * 0.8; for (const o of [n.footL, n.footR]) o.position.y += 1.3 * coil; for (const o of [n.footBL, n.footBR]) o.position.y += 0.6 * coil; }
+        else if (pose === 'charge') { // Head down, scraping, and steam.
+          q.pitch = 0.42 * coil + 0.2 * snap; n.body.position.z -= 0.4 * coil; q.roll = Math.sin(time * 34) * 0.06 * w; n.footL.position.z += Math.sin(time * 15) * 0.25 * coil; n.footR.position.z -= Math.sin(time * 15) * 0.25 * coil; for (const o of [n.footL, n.footR, n.footBL, n.footBR]) o.position.z -= 0.25 * coil; q.sy = 1 + 0.08 * w; }
+        if (e.angry && !busy) q.roll += Math.sin(time * 22) * 0.03;
+        q.pitch += 0.2 * tired; q.sy *= 1 - 0.06 * tired * (1 + Math.sin(time * 8)); break;
+      }
+      case 'puffspitter': {
+        q.lift = Math.abs(Math.sin(ph * 1.2)) * 0.09 * run; q.roll = Math.sin(ph * 1.2) * 0.14 * run; let sw = 1 + Math.sin(time * 3) * 0.02, tip = Math.sin(time * 1.7) * 0.05 + 0.25 * tired; n.body.rotation.y = look;
+        if (pose === 'spit') { const fill = smooth(0, 0.7, w) * (1 - smooth(0.74, 0.8, w)), out = smooth(0.74, 0.8, w) * (1 - smooth(0.85, 1, w)); sw = 1 + 0.42 * fill - 0.2 * out; tip = -0.55 * fill + 0.5 * out; } // Fills its cheeks, then lets go.
+        else if (pose === 'lob') { const puff = Math.exp(-w * 7); sw = 1 + 0.38 * puff; tip = -0.85 * puff - 0.2 * (1 - w); }
+        else if (pose === 'spores') { sw = 1 + 0.5 * smooth(0, 0.8, w) - 0.4 * snap; q.sy = 1 - 0.22 * coil + 0.15 * snap; q.roll += Math.sin(time * 40) * 0.05 * w; tip = 0.3 * coil; }
+        else if (e.scared > 0) { q.roll += Math.sin(time * 26) * 0.16; q.lift += Math.abs(Math.sin(time * 13)) * 0.14; }
+        n.body.scale.set(sw, 2 - sw > 0.7 ? 1 + (1 - sw) * 0.5 : 0.85, sw); n.body.userData.tip = tip; break;
+      }
+      case 'dartmoth': {
+        let f = Math.sin(time * (26 + 26 * coil)) * (0.75 - 0.55 * snap); q.lift = Math.sin(time * 4 + ph * 0.3) * 0.09; q.roll = Math.sin(time * 2.3) * 0.08; q.pitch = 0.18 * run + 0.05; n.body.rotation.y = look;
+        if (pose === 'dart') { q.lift += 0.25 * coil - 0.35 * snap; q.pitch += 0.35 * coil; n.body.position.z -= 0.55 * coil; n.wingL.rotation.y = 0.9 * snap; n.wingR.rotation.y = -0.9 * snap; }
+        else if (pose === 'skim') { // Right down in the grass, wings flat.
+          q.lift = -0.62 * smooth(0, 0.35, w) * (e.state === 'attack' ? 1 - smooth(0.05, 0.2, e.stateT) : 1); f *= 0.25; q.pitch = -0.12; q.roll = Math.sin(time * 30) * 0.05 * w; n.body.position.z -= 0.35 * coil; }
+        else if (pose === 'drop') { q.lift += 2.5 * smooth(0, 0.5, w) * (1 - smooth(0.74, 1, w)); q.pitch = 1.25 * smooth(0.5, 0.8, w) * (e.state === 'attack' ? 1 - smooth(0.05, 0.2, e.stateT) : 1); f *= 1 - 0.8 * smooth(0.6, 0.8, w); }
+        q.lift -= 0.45 * tired; q.pitch += 0.25 * tired; f *= 1 - 0.5 * tired;
+        n.wingL.rotation.z = f + 0.25; n.wingR.rotation.z = -f - 0.25; break;
+      }
+      case 'snagmole': {
+        const out = pose === 'under' ? (e.state === 'attack' ? 1 : 0) : 0, up = e.state === 'recover' && e.atk.pose === 'under' ? Math.exp(-e.stateT * 5) : 0, o = Math.max(out, up);
+        q.lift = Math.abs(st) * 0.05 * run + 0.9 * o; q.roll = st * 0.08 * run; q.pitch = -0.35 * o + 0.22 * tired; q.sy = 1 + 0.2 * o - 0.05 * tired * (1 + Math.sin(time * 9)); n.body.rotation.y = look;
+        n.wingL.rotation.x = n.wingR.rotation.x = -1.7 * o + 0.5 * tired; n.wingL.position.z += st * 0.12 * run; n.wingR.position.z -= st * 0.12 * run;
+        if (pose === 'clawL' || pose === 'clawR') { const k = pose === 'clawL' ? 1 : -1, a = k > 0 ? n.wingL : n.wingR; a.rotation.x = -2.1 * coil + 0.5 * snap; a.position.y += 0.5 * coil; a.position.z += -0.15 * coil + 0.55 * snap; a.position.x -= 0.3 * k * snap; n.body.rotation.y = k * (0.55 * coil - 0.6 * snap); n.body.position.z += 0.4 * snap; q.pitch = -0.2 * coil + 0.3 * snap; }
+        else if (pose === 'sweep') { const turn = smooth(0.72, 1, w) * Math.PI * 2; q.sy = 1 - 0.34 * smooth(0, 0.4, w) * (1 - snap * 0.6); q.wide = 1 + 0.2 * coil; n.body.rotation.y = -0.9 * coil + (e.state === 'telegraph' ? turn : 0); n.wingL.rotation.z = -1.1 * Math.max(coil, snap); n.wingR.rotation.z = 1.1 * Math.max(coil, snap); }
+        n.footL.position.y += q.lift * 0.9; n.footR.position.y += q.lift * 0.9; break;
+      }
+    }
+    return q;
+  }
+  /** And each of them goes in its own way. */
+  private fall(v: View, e: Enemy, time: number) {
+    const n = v.n, t = e.stateT, k = clamp(t / GROUP.fall, 0, 1), gone = 1 - smooth(0.78, 1, k) * 0.999, q = { scale: gone, sy: 1, wide: 1, lift: 0, pitch: 0, roll: 0 };
+    switch (e.def.id) {
+      // Over on its side, rocking, like something dropped in a kitchen.
+      case 'kettleback': q.roll = 1.45 * smooth(0, 0.22, t) + Math.sin(t * 15) * 0.22 * Math.exp(-t * 4) * smooth(0.2, 0.3, t); q.lift = 0.3 * Math.sin(Math.PI * smooth(0, 0.22, t)); n.lid.visible = false; break;
+      // All the air goes out of it.
+      case 'puffspitter': { const f = smooth(0, 0.6, t); n.body.scale.set(1 + 0.2 * Math.sin(t * 40) * (1 - f) + 0.25 * f, 1 - 0.75 * f, 1 + 0.25 * f); n.body.userData.tip = 0.7 * f; q.roll = Math.sin(t * 34) * 0.3 * (1 - f); break; }
+      // Round and round, and down, with its wings shut.
+      case 'dartmoth': { const f = smooth(0, 0.6, t); n.body.rotation.y = t * 13 * (1 - f * 0.5); q.lift = 0.5 * Math.sin(Math.PI * Math.min(1, t * 2.4)) - 0.85 * f; n.wingL.rotation.z = 0.25 + 1.2 * f + Math.sin(time * 40) * 0.3 * (1 - f); n.wingR.rotation.z = -n.wingL.rotation.z; q.pitch = 0.5 * f; break; }
+      // Back where it came from. The hat goes last.
+      case 'snagmole': { const f = smooth(0.15, 0.85, t); q.scale = 1; q.lift = -1.5 * f; n.wingL.rotation.x = n.wingR.rotation.x = -2.2; n.wingL.position.y -= 1.5 * f; n.wingR.position.y -= 1.5 * f; n.footL.position.y -= 1.5 * f; n.footR.position.y -= 1.5 * f; q.roll = Math.sin(t * 20) * 0.1 * (1 - f); break; }
+    }
+    return q;
   }
 
   private pose(v: View, e: Enemy, dt: number, realDt: number, now: number, alpha: number, frozen: boolean) {
@@ -97,7 +168,7 @@ export class EnemyViews {
     // Windup coils back; the strike snaps through on the last 14% so it lands with the marker.
     const coil = smooth(0, 0.55, w) * (1 - smooth(0.86, 1, w)), snap = e.state === 'attack' ? 1 - smooth(0.06, AI.followThrough, e.stateT) : smooth(0.86, 1, w);
     for (const o of Object.values(n)) o.position.copy(v.home(o));
-    switch (e.def.id) {
+    if (e.troupe) { const q = this.company(v, e, time, run, ph, w, coil, snap); sy *= q.sy; wide = q.wide; lift = q.lift; pitch = q.pitch; roll = q.roll; } else switch (e.def.id) {
       case 'fluffmite': {
         // It weighs nothing and moves like it: a short push, a long float, a soft stop.
         const beat = (ph / Math.PI) % 1, float = Math.sin(Math.PI * beat ** 0.7), hop = float * 0.24 * run, land = Math.exp(-beat * 9) * run;
@@ -192,14 +263,15 @@ export class EnemyViews {
     if (e.frozen) { lift = 0; sy = 1 + v.sq; } else if (e.state === 'stagger') { roll = Math.sin(time * 13) * 0.2; pitch = 0.18; lift = 0; sy *= 0.9; }
     else if (e.state === 'alert') { lift += Math.sin(clamp(e.stateT / 0.3, 0, 1) * Math.PI) * 0.4; }
     let scale = smooth(0, 0.25, v.spawnT);
-    if (e.state === 'dead') {
+    if (e.state === 'dead' && e.troupe) { const q = this.fall(v, e, time); scale = q.scale; sy = q.sy; wide = q.wide; lift = q.lift; pitch = q.pitch; roll = q.roll; }
+    else if (e.state === 'dead') {
       const k = e.stateT / AI.deathTime;
       if (e.def.id === 'fluffmite') { scale = 1 - smooth(0.45, 1, k) * 0.999; sy *= 1 - 0.72 * smooth(0, 0.5, k); wide = 1 + 0.35 * smooth(0, 0.5, k); pitch = lift = 0; } else {
       scale = k < 0.35 ? 1 + k * 0.9 : Math.max(0.001, 1.3 * (1 - (k - 0.35) / 0.65)); v.flash = Math.max(v.flash, 0.6 * k); pitch -= k * 1.6; lift += k * 0.9; }
     }
     // Lean away along the blow, in local space.
     const ry = v.root.rotation.y, lz = v.dirX * Math.sin(ry) + v.dirZ * Math.cos(ry), lx = v.dirX * Math.cos(ry) - v.dirZ * Math.sin(ry);
-    n.body.rotation.x = (e.def.id === 'puffspitter' ? n.body.rotation.x : pitch) + lz * v.tilt; n.body.rotation.z = roll - lx * v.tilt;
+    n.body.rotation.x = (e.def.id === 'puffspitter' ? e.troupe ? (n.body.userData.tip as number ?? 0) : n.body.rotation.x : pitch) + lz * v.tilt; n.body.rotation.z = roll - lx * v.tilt;
     n.body.position.y += lift;
     const f = 1 / Math.sqrt(sy);
     scale *= e.def.scale ?? 1;
@@ -207,7 +279,11 @@ export class EnemyViews {
     v.fx.flash(e.def.id === 'fluffmite' ? (e.state === 'telegraph' ? 0.35 * smooth(0.8, 0.95, w) : 0) : clamp(v.flash + (e.state === 'telegraph' ? 0.22 * smooth(0.8, 0.95, w) : 0), 0, 1));
     const hot = e.burning ? 0.3 + 0.14 * Math.sin(now * 17) : 0;
     if (e.frozen) v.fx.tint(0.75, 1.15, 1.4, 0.75); else if (hot) v.fx.tint(1.5, 0.6, 0.2, hot); else v.fx.tint(0.6, 1, 1.4, e.chilled ? 0.45 : 0);
-    v.root.visible = !e.buried;
+    if (e.troupe && this.eye) { // Nobody gets to be the whole screen: a body this close to the camera steps out of the picture. Its marker stays.
+      const c = this.eye, p = this.sim.player.pos, dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1, k = ((x - c.x) * dx + (z - c.z) * dz) / l, off = Math.abs((x - c.x) * dz - (z - c.z) * dx) / l, m = v.hid ? 0.3 : 0;
+      v.hid = k > -0.6 - m && k < Math.min(3.2, l - 1.2) + m && off < e.def.radius + 0.55 + m;
+    } else v.hid = false;
+    v.root.visible = !e.buried && !v.hid;
     if (e.buried) { this.props.mound(x, this.sim.terrain.heightAt(x, z), z, 0.62 + 0.5 * w + Math.sin(now * 38) * 0.05 * w); return; }
     if (e.frozen) this.props.ice(x, y, z, e.def.radius * 1.3 + 0.12, e.def.height * 1.12, v.root.rotation.y);
     if (e.def.id === 'fluffmite') this.soft.add(x, this.sim.terrain.heightAt(x, z) + 0.04, z, e.def.radius * 1.9 * scale / (e.def.scale ?? 1));

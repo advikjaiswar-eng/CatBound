@@ -579,6 +579,10 @@ export class Story {
       case 'blocked': if (!this.has('knows-shield')) this.bark('shield', 9); break;
       case 'shieldBreak': if (!this.has('knows-shield')) { s.flags['knows-shield'] = true; this.bark('lid', 1); } break;
       case 'swept': this.bark('swept', 1); break;
+      // Said as the first of them winds up, and until he has done it a few times.
+      case 'telegraph': if (sim.enemies[e.enemy]?.troupe && !this.has('knows-parry')) this.bark('answers', 40); break;
+      case 'guard': if (!this.has('knows-parry')) this.bark('parry-early', 12); break;
+      case 'parry': if (++this.parries >= 3) s.flags['knows-parry'] = true; break;
       case 'yield': {
         const q = this.step, foe = sim.enemies[e.enemy]!;
         if (q.do !== 'boss' || foe !== this.boss) break;
@@ -596,6 +600,7 @@ export class Story {
     }
   }
 
+  private parries = 0;
   private bark(id: string, gap: number) {
     const t = this.sim.time, last = this.said.get(id);
     if (last !== undefined && t - last < gap) return;

@@ -7,7 +7,7 @@ description: Whiskerbound's combat numbers and rules - parry, dodge and jump tim
 
 Our story, art and existing code beat any skill's advice. The code is the truth for numbers: if a number here differs from the file named beside it, trust the file and correct this page.
 
-There are two fighting systems. Do not mix their numbers.
+There are two fighting systems, and the second has two halves: creatures with `troupe` (Kettle Rise only, so far) and everyone else. `docs/ENEMIES.md` lists them all.
 
 ## 1. The Snuffer's duel (`src/duel/`, 60 frames a second)
 It happens once, after the climb in chapter 5. Keep it, and the summit, the same as the Combat Test. Numbers live in `src/duel/wick.ts`.
@@ -29,6 +29,13 @@ Each blow has one answer, and says so in colour AND sound: **blue, high chime: p
 - Warnings last 0.5 to 1.0 s. Damage lands only inside the shape drawn on the ground.
 - Each lit lantern adds 25% to enemy health and damage. It never shortens a warning.
 
+### The troupe (`src/data/troupe.ts`, Kettle Rise)
+- The parry works here with the duel's own windows (`PARRY` in `src/data/tuning.ts` reads them from `src/duel/`). Same three colours and sounds, and each colour has its own floor pattern: blue plain, green rings, pink stripes. A dodge beats everything; a parry only blue; a jump only green.
+- At most 2 attack at once (`GROUP.most`), blows at least 0.39 s apart in 120 bot fights, anything from behind called out 0.45 s before.
+- Kettleback guards the Puffspitter, Dartmoth flanks, Snagmole punishes healing. They mourn, panic, get angry, search and go home.
+- To add a creature: 3-4 moves in `MOVES` with at least two different answers, a pose for each in `company()`, its own `fall()`, then `together()` in the camp.
+- A body right in front of the camera is hidden; its marker never is.
+
 ### Who does what now
 | Enemy | Job |
 |---|---|
@@ -46,7 +53,7 @@ Each blow has one answer, and says so in colour AND sound: **blue, high chime: p
 Every enemy has one job: rusher, blocker, archer, ambusher, healer, bomber, controller or duellist. Two with the same job means cut or merge one.
 
 ## Fairness
-1. At most 2 attack at once. **Today the code allows 3** (`AI.maxMelee` 2 plus `AI.maxRanged` 1). This is for Stage 2, so do not change it before then.
+1. At most 2 attack at once. The troupe keeps this. **Everyone else still allows 3** (`AI.maxMelee` 2 plus `AI.maxRanged` 1) until the author approves Kettle Rise and it is rolled out.
 2. Nothing attacks from off screen without a sound first.
 3. Every attack has a clear wind-up and a real recovery in which it can be hit.
 4. No damage that cannot be avoided, and no two blows that need different answers at the same moment.
@@ -55,7 +62,7 @@ Every enemy has one job: rusher, blocker, archer, ambusher, healer, bomber, cont
 7. No full-screen flashes. Reduced flash and touch controls must keep working.
 
 ## Testing with bots
-- `tests/bot.ts` plays the act: `tests/act1-*.test.ts` and `tests/favours-*.test.ts`. The duel is in `tests/duel.test.ts` and `tests/warn.test.ts`.
+- `tests/bot.ts` plays the act: `tests/act1-*.test.ts` and `tests/favours-*.test.ts`. The duel is in `tests/duel.test.ts` and `tests/warn.test.ts`. Groups: `tests/fighter.ts` (the players), `tests/bouts.test.ts` (whole fights), `tests/troupe.test.ts` (every move and rule).
 - Play each fight with at least 20 seeds, with no upgrades and with the upgrades expected by then. Report wins, deaths, time and what killed them. Keep the failing seed.
 - Three sorts of player: one who reacts 0.25 s late, one who mashes, one who never dodges. The masher and the one who never dodges should do clearly worse.
 - Check by machine: never more than 2 attackers, warning as long as the data says, no hit outside the drawn shape.

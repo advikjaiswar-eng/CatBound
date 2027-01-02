@@ -1,3 +1,5 @@
+import { TELL } from '../duel/cues';
+import { WICK } from '../duel/wick';
 /** Every gameplay number lives in src/data. Units: metres, seconds, radians unless noted. */
 
 export const SIM = {
@@ -43,6 +45,14 @@ export const DODGE = {
   frontLoad: 0.4,
   slowScale: 0.3,
   slowTime: 0.6,
+} as const;
+
+/** The Snuffer's numbers, in seconds: it is the same parry with every weapon and against everyone. */
+export const PARRY = {
+  /** First try, and then for mashing. */ windows: [WICK.parry.windows[0] / 60, WICK.parry.windows[1] / 60, WICK.parry.windows[2] / 60],
+  sharp: WICK.parry.sharp / 60, guard: WICK.parry.guard / 60, recover: WICK.parry.recover / 60, total: WICK.parry.total / 60, again: WICK.parry.again / 60,
+  /** Free to do something else this soon after a good one. */ free: 6 / 60, buffer: 0.1,
+  /** The colour and the sound come this long before the blow. */ tell: TELL / 60, mana: { clean: 4, sharp: 10 },
 } as const;
 
 export const ATTACK = {
