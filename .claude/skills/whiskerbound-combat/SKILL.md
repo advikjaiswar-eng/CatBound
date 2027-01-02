@@ -1,0 +1,64 @@
+---
+name: whiskerbound-combat
+description: Whiskerbound's combat numbers and rules - parry, dodge and jump timings, enemy jobs, fairness limits and how to test fights with bots. Use when adding, changing, balancing or testing any enemy, weapon, boss, fight or difficulty setting.
+---
+
+# Combat
+
+Our story, art and existing code beat any skill's advice. The code is the truth for numbers: if a number here differs from the file named beside it, trust the file and correct this page.
+
+There are two fighting systems. Do not mix their numbers.
+
+## 1. The Snuffer's duel (`src/duel/`, 60 frames a second)
+It happens once, after the climb in chapter 5. Keep it, and the summit, the same as the Combat Test. Numbers live in `src/duel/wick.ts`.
+
+| Move | Frames |
+|---|---|
+| Parry, first try | 13 before contact; the last 7 are a sharp parry |
+| Parry, mashed again within 50 frames of a miss | 7, then 4 |
+| Guard (too early) | up to 24, takes half damage |
+| Missed parry | 22 to recover |
+| Held parry | hold 24, let go within 5 of contact |
+| Dodge | 30 long, safe on 3 to 13 |
+| Jump | leaves the floor on the frame it is pressed, 25 in the air |
+
+Each blow has one answer, and says so in colour AND sound: **blue, high chime: parry. Green, scraped steel: jump. Pink, deep drum: dodge.** The parry is the same on every weapon.
+
+## 2. The rest of the game (`src/enemies/`, `src/data/enemies.ts`, `src/data/tuning.ts`)
+- Dodge: 0.45 s, safe from 0.05 to 0.30 s, perfect in the first 0.15 s of that.
+- Warnings last 0.5 to 1.0 s. Damage lands only inside the shape drawn on the ground.
+- Each lit lantern adds 25% to enemy health and damage. It never shortens a warning.
+
+### Who does what now
+| Enemy | Job |
+|---|---|
+| Fluffmite | claws up close |
+| Dartmoth | rusher |
+| Puffspitter | archer, lobs |
+| Kettleback | blocker, shield in front |
+| Dust Bunny, Dust Kit | splits when beaten |
+| Fizzbug | bomber, hurts its friends too |
+| Snagmole | ambusher, burrows |
+| Hushbell | healer |
+| Knitwitch | summoner |
+| Silkblade | duellist, elite |
+
+Every enemy has one job: rusher, blocker, archer, ambusher, healer, bomber, controller or duellist. Two with the same job means cut or merge one.
+
+## Fairness
+1. At most 2 attack at once. **Today the code allows 3** (`AI.maxMelee` 2 plus `AI.maxRanged` 1). This is for Stage 2, so do not change it before then.
+2. Nothing attacks from off screen without a sound first.
+3. Every attack has a clear wind-up and a real recovery in which it can be hit.
+4. No damage that cannot be avoided, and no two blows that need different answers at the same moment.
+5. Harder means new attacks and better groups, never a shorter warning. The 25% per lantern is the only health rise the author has asked for. Do not add more.
+6. Every fight can be won without upgrades. Breaking a healer's or summoner's wind-up stops it.
+7. No full-screen flashes. Reduced flash and touch controls must keep working.
+
+## Testing with bots
+- `tests/bot.ts` plays the act: `tests/act1-*.test.ts` and `tests/favours-*.test.ts`. The duel is in `tests/duel.test.ts` and `tests/warn.test.ts`.
+- Play each fight with at least 20 seeds, with no upgrades and with the upgrades expected by then. Report wins, deaths, time and what killed them. Keep the failing seed.
+- Three sorts of player: one who reacts 0.25 s late, one who mashes, one who never dodges. The masher and the one who never dodges should do clearly worse.
+- Check by machine: never more than 2 attackers, warning as long as the data says, no hit outside the drawn shape.
+- Then fight it in a real browser with real keys.
+
+Bots show a fight is possible and fair. They cannot tell you if it is fun, readable or the right length for a person. Say so every time.
