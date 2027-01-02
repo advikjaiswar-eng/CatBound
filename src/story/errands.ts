@@ -21,7 +21,8 @@ export type Errand =
 export type PlaceLook = 'plate' | 'ribbon' | 'shoe' | 'lamp' | 'chair' | 'duck';
 export type Say = (id: string, gap?: number) => void;
 
-interface Work { readonly kind: Errand['do']; readonly tally: string; readonly marks: P[]; readonly helm: P | null; readonly prompt: string; /** For the test player: press now. */ readonly due?: boolean; tick(dt: number): boolean; use(): void }
+interface Work { readonly kind: Errand['do']; readonly tally: string; readonly marks: P[]; readonly helm: P | null; readonly prompt: string; /** For the test player: press now. */ readonly due?: boolean; tick(dt: number): boolean; use(): void; /** Finished with. What was put down is still down, and nothing is in anyone's paws. */ over?: boolean; /** How far it has got, in whole numbers, to be picked up again later. Races and fights start afresh. */ keep?(): number[]; resume?(a: readonly number[]): void }
+/** Which of them, as one number. */ export const mask = (l: readonly boolean[]) => l.reduce((a, on, i) => (on ? a | (1 << i) : a), 0);
 const nearest = (l: readonly P[], p: P) => l.reduce((a, b) => (distXZ(b, p) < distXZ(a, p) ? b : a));
 const at3 = (sim: Sim, p: P, up = 0.5): V3 => ({ x: p.x, y: sim.terrain.heightAt(p.x, p.z) + up, z: p.z });
 const loud = (sim: Sim) => { const p = sim.player; return p.galloping || p.state === 'attack' || p.state === 'dodge' || p.state === 'slamLand' || p.state === 'cast'; };
@@ -33,6 +34,8 @@ export class Flock implements Work {
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'flock' }>, private readonly say: Say) {
     this.sheep = Array.from({ length: d.n }, (_, i) => { const a = i * 2.4, r = 1.2 + i * 1.1, c = clearing(sim.terrain, { x: d.from.x + Math.sin(a) * r, z: d.from.z + Math.cos(a) * r }); return { ...c, vx: 0, vz: 0, yaw: a, safe: false, speed: 0, bolt: 0 }; }); say('start', 1);
   }
+  over = false; keep() { return [mask(this.sheep.map((s) => s.safe))]; }
+  resume([m = 0]: readonly number[]) { const t = this.d.to; this.sheep.forEach((s, i) => { if (m & (1 << i)) { const a = i * 2.4; Object.assign(s, { x: t.x + Math.sin(a) * this.d.r * 0.45, z: t.z + Math.cos(a) * this.d.r * 0.45, safe: true }); } }); }
   private get out() { return this.sheep.filter((s) => !s.safe); }
   get tally() { return `${this.d.n - this.out.length} of ${this.d.n}`; }
   get marks() { const o = this.out, p = this.sim.player.pos; return !o.length ? [] : distXZ(nearest(o, p), p) < 9 ? [{ ...this.d.to }] : o.map((s) => ({ x: s.x, z: s.z })); }
@@ -90,6 +93,8 @@ export class Race implements Work {
 export class Flame implements Work {
   readonly kind = 'flame'; prompt = ''; light = 1; stop = 0; readonly path: P[]; /** Where in the gust we are. */ private t = 0; lost = 0; /** 0 to 1: how hard it blows now, and how nearly. */ blow = 0; warn = 0; cupped = false;
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'flame' }>, private readonly say: Say) { this.path = d.path.map((p) => clearing(sim.terrain, p)); say('start', 1); }
+  over = false; keep() { return [this.stop]; }
+  /** The flame does not travel, but the last lamp is still burning. */ resume([n = 0]: readonly number[]) { this.stop = Math.min(n, this.path.length - 1); if (this.stop && this.stop < this.path.length - 1 && !this.d.out) this.light = 0; }
   get tally() { return this.d.out ? `still lit. ${this.stop} of ${this.path.length - 1}` : this.light <= 0 ? 'out. Go back and light it' : `${this.stop} of ${this.path.length - 1}${this.warn > 0 || this.blow > 0 ? '. Stand still!' : ''}`; }
   get marks() { return [{ ...this.path[this.light <= 0 ? this.stop : Math.min(this.stop + 1, this.path.length - 1)]! }]; }
   get helm() { return !this.d.out && this.light > 0 && (this.warn > 0.25 || this.blow > 0.1) ? null : this.marks[0]!; }
@@ -120,6 +125,8 @@ export class Walk implements Work {
     // How far along each stop is.
     let l = 0, k = 0; this.at = []; for (let i = 0; i < way.length; i++) { if (i) l += Math.hypot(way[i]!.x - way[i - 1]!.x, way[i]!.z - way[i - 1]!.z); while (k < stops.length && distXZ(way[i]!, stops[k]!) < 0.9) { this.at.push(l); k++; } } while (this.at.length < stops.length) this.at.push(l);
   }
+  keep() { return [this.said]; }
+  resume([n = 0]: readonly number[]) { if (n > 0 && n <= this.at.length) { this.said = n; this.run.step(this.at[n - 1]!); } }
   get tally() { return distXZ(this.run, this.sim.player.pos) > 7 ? 'you have left them behind' : ''; }
   get marks() { return [{ x: this.run.x, z: this.run.z }]; }
   get helm() { const r = this.run; return distXZ(r, this.sim.player.pos) > 2.6 ? { x: r.x - Math.sin(r.yaw) * 1.5, z: r.z - Math.cos(r.yaw) * 1.5 } : null; }
@@ -137,12 +144,14 @@ export class Walk implements Work {
 export class Place implements Work {
   readonly kind = 'place'; readonly spots: P[]; readonly done: boolean[]; holding: boolean; readonly from: P | null; /** For the view. */ last = -1;
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'place' }>, private readonly say: Say) { this.spots = d.look === 'plate' || d.look === 'chair' ? d.spots.map((p) => ({ ...p })) : d.spots.map((p) => clearing(sim.terrain, p, 0.6)); this.done = d.spots.map(() => false); this.from = d.from ? { ...d.from } : null; this.holding = !d.from; say('start', 1); }
+  over = false; keep() { return [mask(this.done), this.holding ? 1 : 0]; }
+  resume([m = 0, h = 0]: readonly number[]) { this.done.forEach((_, i) => { this.done[i] = !!(m & (1 << i)); }); this.holding = !this.from || h > 0; }
   private get n() { return this.done.filter(Boolean).length; }
   get tally() { return `${this.n} of ${this.spots.length}`; }
-  get marks() { return this.holding ? this.spots.filter((_, i) => !this.done[i]).slice(0, 6).map((p) => ({ ...p })) : this.from ? [{ ...this.from }] : []; }
+  get marks() { return this.holding ? this.spots.filter((_, i) => !this.done[i]).slice(0, 6).map((p) => ({ ...p })) : this.from && this.n < this.spots.length ? [{ ...this.from }] : []; }
   get helm() { const m = this.marks; return m.length ? nearest(m, this.sim.player.pos) : null; }
   private get near() { let b = -1, d = 2.3; this.spots.forEach((s, i) => { const q = distXZ(s, this.sim.player.pos); if (!this.done[i] && q < d) { d = q; b = i; } }); return b; }
-  get prompt() { return !this.holding ? (this.from && distXZ(this.from, this.sim.player.pos) < 2.4 ? this.d.take ?? 'Take one' : '') : this.near >= 0 ? this.d.verb : ''; }
+  get prompt() { return !this.holding ? (this.from && this.n < this.spots.length && distXZ(this.from, this.sim.player.pos) < 2.4 ? this.d.take ?? 'Take one' : '') : this.near >= 0 ? this.d.verb : ''; }
   use() {
     if (!this.holding) { if (this.prompt) { this.holding = true; this.sim.emit({ type: 'jarSafe', pos: at3(this.sim, this.from!) }); } return; }
     const i = this.near; if (i < 0) return; this.done[i] = true; this.last = i; this.holding = !this.from; this.sim.emit({ type: this.d.look === 'lamp' ? 'kindled' : this.d.look === 'shoe' ? 'nailed' : 'jarSafe', pos: at3(this.sim, this.spots[i]!, 1) }); this.say(`p${this.n}`, 0);
@@ -155,6 +164,8 @@ export class Place implements Work {
 export class Trail implements Work {
   readonly kind = 'trail'; prompt = ''; readonly path: P[]; /** The way between them, for the prints. */ readonly legs: P[][]; next = 0; private slow = 0;
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'trail' }>, private readonly say: Say) { this.path = d.path.map((p) => clearing(sim.terrain, p)); this.legs = this.path.map((p, i) => (i ? smoothed([this.path[i - 1]!, ...(route(sim.terrain, this.path[i - 1]!, p) ?? []), p]) : [p])); say('start', 1); }
+  keep() { return [this.next]; }
+  resume([n = 0]: readonly number[]) { this.next = Math.min(n, this.path.length - 1); }
   get tally() { return this.next ? `${this.next} of ${this.path.length}` : ''; }
   /** Pointed out at the start, and again when somebody has clearly lost it. */
   get marks() { return this.next === 0 || this.slow > 22 ? [{ ...this.path[Math.min(this.next, this.path.length - 1)]! }] : []; }
@@ -170,6 +181,8 @@ export class Trail implements Work {
 export class Knock implements Work {
   readonly kind = 'knock'; readonly at: P; round = 0; phase: 'wait' | 'show' | 'play' | 'done' = 'wait'; /** How many have been heard or given. */ beat = 0; /** Just struck. */ hit = 0; private t = 0; private start = 0; private wrong = 0;
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'knock' }>, private readonly say: Say) { this.at = clearing(sim.terrain, d.at); say('start', 1); }
+  over = false; keep() { return [this.round]; }
+  resume([n = 0]: readonly number[]) { this.round = Math.min(n, this.d.rounds.length); if (this.round === this.d.rounds.length) this.phase = 'done'; }
   get beats() { return this.d.rounds[Math.min(this.round, this.d.rounds.length - 1)]!; }
   private get near() { return distXZ(this.at, this.sim.player.pos) < 3.4; }
   get tally() { return this.phase === 'show' ? 'listen' : this.phase === 'play' ? 'your turn' : `${this.round} of ${this.d.rounds.length}`; }
@@ -204,6 +217,8 @@ export interface Loose extends P { y: number; vx: number; vz: number; hops: numb
 export class Catch implements Work {
   readonly kind = 'catch'; prompt = ''; readonly things: Loose[]; private readonly mid: P;
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'catch' }>, private readonly say: Say) { this.mid = clearing(sim.terrain, d.at); this.things = Array.from({ length: d.n }, (_, i) => { const a = i * 2.4 + 0.5, r = d.n === 1 ? 0 : 2.5 + i * 1.5; return { ...clearing(sim.terrain, { x: this.mid.x + Math.sin(a) * r, z: this.mid.z + Math.cos(a) * r }), y: 0, vx: 0, vz: 0, hops: d.hops, rest: 1 + i * 0.3, got: -1, spin: i }; }); say('start', 1); }
+  keep() { return [mask(this.things.map((q) => q.got >= 0))]; }
+  resume([m = 0]: readonly number[]) { this.things.forEach((q, i) => { if (m & (1 << i)) q.got = 9; }); }
   private get left() { return this.things.filter((q) => q.got < 0); }
   get tally() { return `${this.d.n - this.left.length} of ${this.d.n}`; }
   get marks() { const p = this.sim.player.pos; return this.left.filter((q) => this.d.n === 1 || distXZ(q, p) > 5).slice(0, 6).map((q) => ({ x: q.x, z: q.z })); }
@@ -230,6 +245,8 @@ export class Catch implements Work {
 export class Still implements Work {
   readonly kind = 'still'; prompt = ''; readonly spots: P[]; readonly heard: number[]; /** Curled up, after a fright. */ readonly fear: number[]; private hum = 0;
   constructor(private readonly sim: Sim, readonly d: Extract<Errand, { do: 'still' }>, private readonly say: Say) { this.spots = d.spots.map((p) => clearing(sim.terrain, p)); this.heard = d.spots.map(() => 0); this.fear = d.spots.map(() => 0); say('start', 1); }
+  keep() { return [mask(this.heard.map((h) => h >= 1))]; }
+  resume([m = 0]: readonly number[]) { this.heard.forEach((_, i) => { if (m & (1 << i)) this.heard[i] = 1; }); }
   get tally() { return `${this.heard.filter((h) => h >= 1).length} of ${this.spots.length}`; }
   get marks() { return this.spots.filter((_, i) => this.heard[i]! < 1).map((p) => ({ ...p })); }
   get helm() { const m = this.marks, p = this.sim.player.pos; if (!m.length) return null; const t = nearest(m, p); return distXZ(t, p) < 3 ? null : t; }
@@ -281,4 +298,18 @@ export function ringWaves(rng: { next(): number }): Spawn[][] {
 export type ErrandWork = Flock | Race | Flame | Walk | Place | Trail | Knock | Catch | Still | Clear;
 export const beginErrand = (sim: Sim, d: Errand, say: Say): ErrandWork => {
   switch (d.do) { case 'flock': return new Flock(sim, d, say); case 'race': return new Race(sim, d, say); case 'flame': return new Flame(sim, d, say); case 'walk': return new Walk(sim, d, say); case 'place': return new Place(sim, d, say); case 'trail': return new Trail(sim, d, say); case 'knock': return new Knock(sim, d, say); case 'catch': return new Catch(sim, d, say); case 'still': return new Still(sim, d, say); case 'clear': return new Clear(sim, d, say); }
+};
+
+/** What is still there when a job has been done: a table that was laid, a lamp that was lit. Everything else was carried off, caught, or walked home. */
+export const LASTS = new Set<string>(['place', 'flock', 'flame', 'knock'] satisfies Errand['do'][]);
+/** Two jobs at the same spot leave one thing there between them. */
+export const ground = (d: { do: string }) => { const e = d as Errand, p = e.do === 'place' ? e.spots[0]! : e.do === 'flock' ? e.to : e.do === 'flame' ? e.path[0]! : e.do === 'knock' ? e.at : null; return p ? `${d.do} ${p.x} ${p.z}` : ''; };
+/** A job as it was left by whoever finished it. */
+export const settled = (sim: Sim, d: Errand): ErrandWork => {
+  const made = beginErrand(sim, d, () => {}), w: Work = made; w.resume?.(d.do === 'place' ? [(1 << d.spots.length) - 1, 0] : d.do === 'flock' ? [(1 << d.n) - 1] : d.do === 'flame' ? [d.path.length - 1] : d.do === 'knock' ? [d.rounds.length] : []); w.over = true; return made;
+};
+/** Nobody walks through the furniture: how far to keep from each bit of it. */
+export const inTheWay = (d: Errand): (P & { r: number })[] => {
+  if (d.do === 'knock') return [{ ...d.at, r: 0.75 }]; if (d.do !== 'place' || d.look === 'duck' || d.look === 'ribbon') return [];
+  if (d.look !== 'plate') return d.spots.map((p) => ({ ...p, r: d.look === 'chair' ? 0.7 : 0.55 })); const n = d.spots.length; return [{ x: d.spots.reduce((a, p) => a + p.x, 0) / n, z: d.spots.reduce((a, p) => a + p.z, 0) / n, r: 2.2 }];
 };

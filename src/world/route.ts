@@ -14,16 +14,21 @@ function blocked(t: Terrain, wide: number) {
   for (const [px, pz, r] of solid) { const m = r + wide; for (let z = idx(pz - m); z <= idx(pz + m); z++) for (let x = idx(px - m); x <= idx(px + m); x++) if (Math.hypot(pos(x) - px, pos(z) - pz) < m) block[z * N + x] = 1; }
   all.set(wide, block); return block;
 }
+const furniture = new WeakMap<Terrain, Uint8Array>();
+/** Things people have put down since. Ways go round them, but nothing else is moved to make room. */
+export function furnish(t: Terrain, list: readonly (P & { r: number })[]) {
+  const on = new Uint8Array(N * N); for (const o of list) { const m = o.r + 0.15; for (let z = idx(o.z - m); z <= idx(o.z + m); z++) for (let x = idx(o.x - m); x <= idx(o.x + m); x++) if (Math.hypot(pos(x) - o.x, pos(z) - o.z) < m) on[z * N + x] = 1; } furniture.set(t, on);
+}
 /** Shortest dry way there. Nothing when there is none. */
 export function route(t: Terrain, from: P, to: P, slack = 1.6, wide = 0.55): P[] | null {
-  const block = blocked(t, wide), start = idx(from.z) * N + idx(from.x), prev = new Int32Array(N * N).fill(-1), q = [start]; prev[start] = start;
+  const block = blocked(t, wide), put = furniture.get(t), start = idx(from.z) * N + idx(from.x), prev = new Int32Array(N * N).fill(-1), q = [start]; prev[start] = start;
   let end = -1;
   for (let h = 0; h < q.length; h++) {
     const c = q[h]!, x = c % N, z = (c / N) | 0;
     if (Math.hypot(pos(x) - to.x, pos(z) - to.z) < slack) { end = c; break; }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
       const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-      const k = nz * N + nx; if (prev[k] !== -1 || block[k] || dx && dz && (block[z * N + nx] || block[nz * N + x])) continue;
+      const k = nz * N + nx; if (prev[k] !== -1 || block[k] || put?.[k] && !put[c] || dx && dz && (block[z * N + nx] || block[nz * N + x])) continue;
       prev[k] = c; q.push(k);
     }
   }

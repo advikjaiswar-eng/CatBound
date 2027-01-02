@@ -6,6 +6,7 @@ import { SPELL_IDS, SPELLS, type SpellId } from '../data/spells';
 import { WEAPON_IDS, WEAPONS, type WeaponId } from '../data/weapons';
 import { SPELL_ICON, WEAPON_ICON } from './icons';
 import { Book, top, type Page } from './book';
+import type { PlayLog } from '../save/playlog';
 import { ICON, WICK } from './art';
 import type { Bench, Story } from '../story/story';
 import type { UpgradeId } from '../story/state';
@@ -40,6 +41,13 @@ export class Menu {
   get page() { return this.screen === 'book' ? this.pages.page : null; }
   book(page: Page, bench: Bench | null = null, made: UpgradeId | null = null) { this.input.cancelCapture(); this.screen = 'book'; this.pages.show(page, bench, made); }
 
+  /** How long things have taken, for whoever is playing to read or pass on. */ plog: PlayLog | null = null;
+  private log(fromTitle: boolean) {
+    const l = this.plog!; l.save(); this.root.innerHTML = `<div class="panel kit nap" role="dialog" aria-label="Play log"><header><h2>Play log</h2><div class="row"><button class="main" id="logback">Back</button></div></header><p class="note">How long things took. It is kept on this device and never sent anywhere.</p><pre class="log" tabindex="0"></pre><div class="row" style="margin-top:12px"><button id="logcopy">Copy it</button><button id="logclear">Start it again</button></div></div>`;
+    const pre = this.root.querySelector<HTMLElement>('.log')!; pre.textContent = l.report; this.on('logback', () => this.pause(fromTitle));
+    this.on('logcopy', (b) => { const pick = () => { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r); b.textContent = document.execCommand('copy') ? 'Copied' : 'Selected. Copy it now'; }; if (navigator.clipboard) navigator.clipboard.writeText(l.report).then(() => { b.textContent = 'Copied'; }, pick); else pick(); });
+    this.on('logclear', (b) => { if (b.dataset.sure) { l.clear(); this.log(fromTitle); } else { b.dataset.sure = '1'; b.textContent = 'Lose the log? Press again'; } });
+  }
   close() { this.screen = 'none'; this.root.className = ''; this.root.innerHTML = ''; this.input.cancelCapture(); }
 
   private woken = false;
@@ -93,7 +101,7 @@ export class Menu {
       <label class="set">Scenes play by themselves<input type="checkbox" id="set-autoplay" ${s.autoplay ? 'checked' : ''}></label>
       <label class="set">Graphics<select id="set-quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>High</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>Low</option></select></label>
       <p class="note">Resolution drops automatically if the frame rate falls.</p>
-      <div class="row" style="margin-top:14px">${this.canLive() ? '<button id="life" class="main">Begin another life</button>' : ''}<button id="progress">Restart adventure</button></div>${this.canLive() ? '<p class="note">Wake in the lantern again. Keep your upgrades, petals and keepsakes. Everything fights harder.</p>' : ''}</section>
+      <div class="row" style="margin-top:14px">${this.canLive() ? '<button id="life" class="main">Begin another life</button>' : ''}<button id="progress">Restart adventure</button><button id="plog">Play log</button></div>${this.canLive() ? '<p class="note">Wake in the lantern again. Keep your upgrades, petals and keepsakes. Everything fights harder.</p>' : ''}</section>
       ${this.input.device === 'touch' ? thumbs(s.pad === 'right') : `<section><h3>Controls</h3><div class="keys">${ACTIONS.map((a) => `<div>${ACTION_LABELS[a]}<button data-a="${a}" data-d="kb">${codeName(this.save.bindings[a].kb)}</button><button data-a="${a}" data-d="pad">${codeName(this.save.bindings[a].pad)}</button></div>`).join('')}</div>
       <p class="note">Select a control, then press the new key or button. Left stick moves and right stick looks.</p><div class="row" style="margin-top:12px"><button id="defaults">Reset to defaults</button></div></section>`}</div></div>`;
     const back = () => (fromTitle ? this.title() : this.onPlay());
@@ -116,6 +124,7 @@ export class Menu {
     this.on('life', (b) => { if (b.dataset.sure) this.onLife(); else { b.dataset.sure = '1'; b.textContent = 'Start again? Press again'; } });
     this.on('fight', () => this.onFight()); this.on('ending', () => this.onEnding()); this.on('skip', () => this.onSkip());
     this.on('defaults', () => { Object.assign(s, DEFAULT_SETTINGS); Object.assign(this.save.bindings, structuredClone(DEFAULT_BINDINGS)); this.onChange(); this.pause(fromTitle); });
+    this.on('plog', () => this.log(fromTitle));
     this.on('progress', (b) => { if (b.dataset.sure) this.onReset(); else { b.dataset.sure = '1'; b.textContent = 'Lose progress? Press again'; } });
     this.root.querySelectorAll<HTMLButtonElement>('.keys button').forEach((b) => {
       b.onclick = () => {

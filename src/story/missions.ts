@@ -24,6 +24,11 @@ export interface Mission {
   readonly prompt: string;
   tick(dt: number): boolean;
   use(): void;
+  /** Finished with. Nothing is in anyone's paws, and what was put down is still down. */
+  over?: boolean;
+  /** How far it has got, in whole numbers, to be picked up again later. */
+  keep?(): number[];
+  resume?(a: readonly number[]): void;
 }
 type Say = (id: string, gap?: number) => void;
 
@@ -34,6 +39,8 @@ const keepOut = (sim: Sim, p: P, r: number) => { sim.terrain.resolveCircle(p, r)
 export class Herd implements Mission {
   readonly kind = 'herd'; readonly ball = { x: 0, z: 0, vx: 0, vz: 0, spin: 0, r: 0.62 }; prompt = ''; home = false; private nudged = 0;
   constructor(private readonly sim: Sim, private readonly d: Extract<Task, { do: 'herd' }>, private readonly say: Say) { this.ball.x = d.from.x; this.ball.z = d.from.z; }
+  keep() { return [Math.round(this.ball.x), Math.round(this.ball.z)]; }
+  resume([x = this.d.from.x, z = this.d.from.z]: readonly number[]) { this.ball.x = x; this.ball.z = z; }
   get tally() { return `${Math.max(0, Math.round(distXZ(this.ball, this.d.to) - 1.6))} m to go`; }
   get marks() { const near = distXZ(this.ball, this.sim.player.pos) < 5; return [near ? { ...this.d.to } : { x: this.ball.x, z: this.ball.z }]; }
   get helm() {
@@ -70,12 +77,15 @@ export class Carry implements Mission {
   readonly kind = 'carry'; prompt = ''; jars: number; stop = 0; /** -1 to 1: how far over the stack is, and which way. */ tip = 0; /** 1 is a jar on the floor. */ wobble = 0; broke = 0;
   private vx = 0; private vz = 0; private tipV = 0; private had: number;
   constructor(private readonly sim: Sim, readonly d: Extract<Task, { do: 'carry' }>, private readonly say: Say) { this.jars = d.jars; this.had = d.jars; }
+  over = false; keep() { return [this.stop, this.jars]; }
+  resume([stop = 0, jars = 0]: readonly number[]) { this.stop = Math.min(stop, this.d.stops.length); this.jars = this.had = Math.min(jars, this.d.jars - this.stop); }
   get tally() { const [one, many] = this.d.what ?? ['jar', 'jars']; return this.jars ? `${this.jars} ${this.jars === 1 ? one : many} left` : `fetch more ${many}`; }
   get marks() { return [this.jars ? { x: this.d.stops[this.stop]!.x, z: this.d.stops[this.stop]!.z } : { ...this.d.from }]; }
   get helm() { return this.marks[0]!; }
   use() {}
   private drop() { this.jars--; this.broke++; this.wobble = 0.15; const p = this.sim.player.pos; this.sim.emit({ type: 'jar', pos: { x: p.x, y: p.y + 1.2, z: p.z } }); this.say(this.jars ? 'jar-broke' : 'jars-gone', 0.5); }
   tick(dt: number) {
+    if (this.stop >= this.d.stops.length) return true;
     const p = this.sim.player, ax = p.vel.x - this.vx, az = p.vel.z - this.vz; this.vx = p.vel.x; this.vz = p.vel.z;
     if (!this.jars) { this.wobble = this.tip = 0; if (distXZ(this.d.from, p.pos) < 3) { this.jars = this.d.jars - this.stop; this.say('jars-more', 0.5); } return false; }
     const side = ax * Math.cos(p.yaw) - az * Math.sin(p.yaw), jolt = Math.hypot(ax, az);
@@ -96,6 +106,9 @@ export interface Kid { x: number; z: number; yaw: number; state: 'hidden' | 'fol
 export class Lead implements Mission {
   readonly kind = 'lead'; prompt = ''; readonly kids: Kid[];
   constructor(private readonly sim: Sim, private readonly d: Extract<Task, { do: 'lead' }>, private readonly say: Say) { this.kids = d.kids.map((k, i) => ({ x: k.x, z: k.z, yaw: i, state: 'hidden', fear: 0, speed: 0 })); }
+  keep() { return [this.kids.reduce((a, k, i) => (k.state === 'hidden' ? a : a | (1 << i)), 0)]; }
+  /** Whoever had been found has waited where you are now. */
+  resume([m = 0]: readonly number[]) { const p = this.sim.player.pos; this.kids.forEach((k, i) => { if (m & (1 << i)) { k.state = 'follow'; k.x = p.x + Math.sin(i * 2.1) * 1.3; k.z = p.z + Math.cos(i * 2.1) * 1.3; } }); }
   private count(s: Kid['state']) { return this.kids.filter((k) => k.state === s).length; }
   get tally() { const h = this.count('hidden'); return h ? `${3 - h} of 3 found` : `${this.count('safe')} of 3 on the road`; }
   get marks() { const h = this.kids.filter((k) => k.state === 'hidden'), back = this.kids.filter((k) => k.state === 'follow' && distXZ(k, this.sim.player.pos) > 13); return (h.length ? h : back.length ? back : [this.d.to]).map((k) => ({ x: k.x, z: k.z })); }
@@ -129,6 +142,8 @@ export class Bells implements Mission {
   /** The bell being hummed, or -1. */ hum = -1;
   private t = 0; private lost = false; readonly mid: P;
   constructor(private readonly sim: Sim, private readonly d: Extract<Task, { do: 'bells' }>, private readonly say: Say) { const b = d.bells; this.swing = b.map(() => 0); this.mid = { x: b.reduce((a, q) => a + q.x, 0) / b.length, z: b.reduce((a, q) => a + q.z, 0) / b.length }; }
+  keep() { return [this.round]; }
+  resume([n = 0]: readonly number[]) { this.round = Math.min(n, this.d.tunes.length); if (this.round === this.d.tunes.length) this.phase = 'done'; }
   get tune() { return this.d.tunes[Math.min(this.round, this.d.tunes.length - 1)]!; }
   get tally() { return `call ${Math.min(this.round + 1, this.d.tunes.length)} of ${this.d.tunes.length}`; }
   private get far() { return distXZ(this.mid, this.sim.player.pos) > 13; }
@@ -166,6 +181,8 @@ export class Bells implements Mission {
 export class Seek implements Mission {
   readonly kind = 'seek'; prompt = ''; readonly found: boolean[]; /** Time since each was found. */ readonly out: number[]; giggle = -1; giggleT = 0; private quiet = 2; private slow = 0;
   constructor(private readonly sim: Sim, readonly d: Extract<Task, { do: 'seek' }>, private readonly say: Say) { this.found = d.kids.map(() => false); this.out = d.kids.map(() => 0); }
+  keep() { return [this.found.reduce((a, on, i) => (on ? a | (1 << i) : a), 0)]; }
+  resume([m = 0]: readonly number[]) { this.found.forEach((_, i) => { if (m & (1 << i)) { this.found[i] = true; this.out[i] = 9; } }); }
   get tally() { return `${this.found.filter(Boolean).length} of ${this.found.length} found`; }
   private get left() { return this.d.kids.filter((_, i) => !this.found[i]); }
   /** Pointed out only when the looking has stopped being fun. */

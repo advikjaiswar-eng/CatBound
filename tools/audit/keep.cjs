@@ -1,0 +1,30 @@
+/** Does anything a favour leaves behind go missing? In the built game: finishes the job, tells whoever asked, walks away and back, reloads, and takes a picture before and after. `npx vite build && node tools/audit/keep.cjs <out folder> [quest.part ...]`. `DIST` for another build. */
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.resolve(process.env.DIST ?? path.join(__dirname, '../../dist')), out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
+/** region, quest, part, where to look at */
+const ALL = [['meadow', 'wool', 0, -16, 18], ['meadow', 'ribbon', 0, 18, 2], ['amberwood', 'rhyme', 0, -6, -17.5], ['amberwood', 'table', 0, -9.8, -10.8], ['amberwood', 'box', 2, -4.2, -39], ['amberwood', 'shoes', 0], ['hollows', 'tree', 1, -46, 13], ['hollows', 'ducks', 0, 36, -30], ['hollows', 'furnace', 0], ['lowtide', 'flame', 0, -18, 6], ['lowtide', 'chairs', 0, -42, -10.4], ['lowtide', 'sea', 0, 10, 30], ['harbour', 'lamps', 0], ['harbour', 'dance', 0, 18, -12], ['meadow', 'bees', 0, -21, -21], ['amberwood', 'amber', 0, 34, -12], ['meadow', 'saucer', 1, -20, -37], ['lowtide', 'blue', 1, 36, -2]];
+const want = process.argv.length > 3 ? ALL.filter((a) => process.argv.slice(3).includes(`${a[1]}.${a[2]}`)) : ALL, R = ['meadow', 'amberwood', 'hollows', 'lowtide', 'harbour'], types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split(/[?#]/)[0]), f = path.join(root, u === '/' ? 'index.html' : u); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404).end(); return; } r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }).end(fs.readFileSync(f)); });
+(async () => {
+  await new Promise((r) => server.listen(0, r)); let bad = 0; const par = 3, list = [...want];
+  await Promise.all(Array.from({ length: Math.min(par, list.length) }, async () => {
+    const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    for (let a; (a = list.shift());) {
+      const [region, id, n, X, Z] = a, name = `${id}.${n}`, c = await b.newContext({ viewport: { width: 480, height: 300 } }), p = await c.newPage(); p.setDefaultTimeout(60000); p.on('pageerror', (e) => { bad++; console.log('ERR', name, e.message); });
+      const story = { v: 4, region, step: Object.fromEntries(R.map((r) => [r, 99])), camps: {}, lanterns: Object.fromEntries(R.map((r) => [r, { now: 'blaze', first: 'blaze' }])), flags: { joined: true, veil: true, lift: true, journey: true, ...Object.fromEntries(R.map((r) => [`seen-${r}`, true])) }, taken: [], petals: 60, quests: { [id]: n }, track: id };
+      await p.addInitScript((s) => { if (!localStorage.getItem('whiskerbound.save')) localStorage.setItem('whiskerbound.save', s); }, JSON.stringify({ version: 1, settings: { quality: 'low' }, story }));
+      const boot = async () => { await p.goto(`http://localhost:${server.address().port}/#debug`); await p.waitForFunction('window.wb'); await p.evaluate(() => { wb.play(); wb.input.onPause = () => {}; wb.quiet = (n) => { const r = wb.renderer.render; wb.renderer.render = () => {}; for (let i = 0; i < n; i++) wb.step(33); wb.renderer.render = r; }; wb.quiet(8); }); };
+      /** Everything quest-made that can be seen: what it is shaped like and where it stands. */
+      const seen = () => p.evaluate(() => { const l = []; for (const w of wb.story.side.stays) l.push(`${w.kind}:${w.tally}`); for (const r of wb.story.relics) l.push(r.id); return l.sort().join(' | '); });
+      const shot = async (k, x, z) => { await p.evaluate(([x, z]) => { const h = wb.sim.terrain.heightAt(x, z); document.querySelector('#hud').style.opacity = 0; wb.step(16, (c) => { c.position.set(x, h + 5, z + 7.5); c.lookAt(x, h + 0.5, z); }); }, [x, z]); await p.screenshot({ path: path.join(out, `${name}-${k}.png`) }); };
+      try {
+        await boot();
+        // The job itself, by the answer. Where hands matter is in tests/keep.test.ts.
+        const at = await p.evaluate(([id, n]) => { const s = wb.story.side, q = s.open.find((o) => o.id === id), m = q.parts[n]; let w = null; if (m.do === 'look') { const l = s.spots.map((o) => ({ ...o })); wb.sim.player.carry(l[0].x + 1.5, l[0].z + 1.5); wb.quiet(4); for (const o of l) s.looked(o.id, q); w = l[0]; } else { w = (m.task.spots ?? m.task.path ?? [m.task.to ?? m.task.at])[0]; wb.sim.player.carry(w.x + 2, w.z + 3); wb.quiet(6); const d = m.task, f = (1 << (d.spots?.length ?? d.n ?? 0)) - 1; s.work.resume(d.do === 'place' ? [f, 0] : d.do === 'flock' ? [f] : d.do === 'flame' ? [d.path.length - 1] : [d.rounds.length]); if (d.do === 'flame') s.linger(s.work, `${id}.${n}`), s.advance(q); for (let k = 0; k < 30 && wb.story.s.quests[id] === n; k++) wb.quiet(6); } return { x: w.x, z: w.z, on: wb.story.s.quests[id] }; }, [id, n]);
+        const x = X ?? at.x, z = Z ?? at.z; if (at.on !== n + 1) { bad++; console.log('BAD', name, 'did not finish', at.on); } await p.evaluate('wb.quiet(4)'); const one = await seen(); await shot('1', x, z);
+        await p.evaluate(([id]) => { const s = wb.story.side, q = s.open.find((o) => o.id === id); while (q && wb.story.s.quests[id] < q.parts.length) s.advance(q); wb.sim.player.carry(x0(), 45); function x0() { return 0; } wb.quiet(20); }, [id]); await p.evaluate(([x, z]) => { wb.sim.player.carry(x + 3, z + 3); wb.quiet(6); }, [x, z]); const two = await seen(); await shot('2', x, z);
+        await boot(); await p.evaluate(([x, z]) => { wb.sim.player.carry(x + 3, z + 3); wb.quiet(6); }, [x, z]); const three = await seen(); await shot('3', x, z);
+        const ok = one && one === two && two === three; if (!ok) bad++; console.log(ok ? 'ok ' : 'BAD', name, one, ok ? '' : `/ ${two} / ${three}`);
+      } catch (e) { bad++; console.log('BAD', name, e.message.slice(0, 200)); } await c.close();
+    } await b.close();
+  })); server.close(); process.exit(bad ? 1 : 0);
+})();

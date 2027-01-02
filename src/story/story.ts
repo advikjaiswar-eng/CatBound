@@ -71,7 +71,7 @@ export class Story {
   climb: Climb | null = null; summit = false; /** Flicker has just made herself scarce. */ private hid = false;
   /** The main road's own work. */ private chore: Mission | null = null;
   /** Whatever is being done with the paws, for the story or for somebody else. */
-  get mission(): Mission | ErrandWork | null { return this.chore ?? this.side.work; }
+  get mission(): Mission | ErrandWork | null { return this.chore ?? (this.side.paused ? null : this.side.work); }
   /** The main road wants something done right now. */ get chosen() { return !!this.chore; }
   /** Favours. */ readonly side: Side;
   /** On the cart. */ ride: Ride | null = null; /** Where it stands while it waits. */ readonly cart: { x: number; z: number; yaw: number };
@@ -92,7 +92,7 @@ export class Story {
   constructor(readonly s: StoryState, private readonly sim: Sim, private readonly hooks: Hooks) {
     // Whoever lit the first lantern before he stood in front of it was saved off the page.
     if (Story.litIn(s, 'meadow')) s.flags.joined = true;
-    this.side = new Side({ s, sim, bark: (w, x) => this.hooks.bark?.(w, x), earn: (n) => this.earn(n), save: () => this.hooks.save(), title: (a, b) => this.hooks.title?.(a, b), npcs: () => this.npcs });
+    this.side = new Side({ s, sim, bark: (w, x) => this.hooks.bark?.(w, x), earn: (n) => this.earn(n), save: () => this.hooks.save(), title: (a, b) => this.hooks.title?.(a, b), npcs: () => this.npcs, home: (id) => [...this.place.npcs, ...this.people].find((n) => n.id === id && (!('when' in n) || !n.when || n.when(s))) });
     this.cart = stopOf(sim, s.region); this.settle(); this.apply(); sim.steer = (i) => this.steer(i); if (s.going === s.region) s.going = null;
   }
   /** Everyone finds somewhere to stand that is not already somebody else's. */
@@ -109,7 +109,7 @@ export class Story {
   get flame(): Flame | null { return this.s.lanterns[this.region]?.now ?? null; }
   get place() { return placeOf(this.region); }
   has(f: string) { return this.s.flags[f] === true; }
-  get npcs(): readonly NpcSpot[] { const q = this.step, off = this.side.job?.part.away; return [...this.place.npcs, ...this.people].filter((n) => (!n.when || n.when(this.s)) && !(this.ride && n.id === 'hob') && !(q.do === 'task' && q.away?.includes(n.id)) && !off?.includes(n.id)); }
+  get npcs(): readonly NpcSpot[] { const q = this.step, off = this.side.job?.part.away ?? this.side.late?.away; return [...this.place.npcs, ...this.people].filter((n) => (!n.when || n.when(this.s)) && !(this.ride && n.id === 'hob') && !(q.do === 'task' && q.away?.includes(n.id)) && !off?.includes(n.id)); }
   /** Anything is on that the player only watches or answers. */
   /** Where the cat is, for the map. */ get hero() { const p = this.sim.player; return { x: p.pos.x, z: p.pos.z, yaw: p.yaw }; }
   get scene() { return !!this.talk || !!this.staging || !!this.film || !!this.cross || !!this.climb || !!this.ride || this.summit; }
@@ -157,6 +157,8 @@ export class Story {
   /** People with something on their mind. */
   get wanting(): Set<string> { const w = new Set<string>(); if (this.scene || !this.idle) return w; for (const q of this.side.offers()) w.add(q.by); for (const n of this.people) if (this.side.wordFor(n.id)) w.add(n.id); return w; }
   /** Nothing in the main story needs both paws. */
+  /** Room to get on with a favour. Having a lantern to light does not stop anybody laying a table. */
+  private get roomy() { return !this.chore && !this.boss && !this.hold.on && !['film', 'chase', 'cross', 'climb'].includes(this.step.do); }
   get idle() { return ['free', 'talk', 'camps', 'take', 'listen', 'cross'].includes(this.step.do); }
   /** Places worth marking on the way, nearest first. */
   get marks(): { x: number; z: number }[] {
@@ -182,6 +184,8 @@ export class Story {
   private campClear(id: string) { const i = CAMPS.findIndex((c) => c.id === id); return this.s.camps[this.region].includes(id) || !!this.sim.campDone[i]; }
   private heard(id: string) { return this.s.taken.includes(`${this.region}:${this.step.id}:${id}`); }
 
+  /** Things that were only looked at, or opened, or uncovered. They are still there. */
+  get relics(): { id: string; x: number; z: number; look: SpotDef['look'] }[] { return [...this.place.spots.filter((p) => this.s.taken.includes(p.id) && /^(Look|Open|Uncover)/.test(p.label)), ...this.side.seen]; }
   /** Things lying about that can be picked up now. */
   get spots(): SpotDef[] {
     const q = this.step, j = this.job, want = new Set<string>();
@@ -378,8 +382,9 @@ export class Story {
     if (this.entered !== at) { this.entered = at; this.enter(this.step); if (this.talk) return; }
     if (p.alive) this.run(this.step, dt);
     if (this.scene) return;
-    const done = this.side.tick(dt, this.idle && !this.chore); if (done) { const { q, part } = done, end = () => this.side.advance(q); if (part.after) { this.facing = null; this.open(part.after, end); return; } end(); }
+    const done = this.side.tick(dt, this.roomy); if (done) { const { q, part } = done, end = () => this.side.advance(q); if (part.after) { this.facing = null; this.open(part.after, end); return; } end(); }
     this.ink(); this.reckon(dt); this.potter(dt); if (this.carted) { const c = this.cart, d = distXZ(c, p.pos); if (d < 1.35 && d > 1e-3) { const k = 1.35 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
+    for (const c of this.side.solid) { const d = distXZ(c, p.pos); if (c.on && d < c.r && d > 1e-3) { const k = c.r / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
     for (const c of this.benches) { const d = distXZ(c, p.pos); if (d < 0.85 && d > 1e-3) { const k = 0.85 / d, v = { ...p.vel }; p.carry(c.x + (p.pos.x - c.x) * k, c.z + (p.pos.z - c.z) * k); Object.assign(p.vel, v); } }
 
     this.reach = this.findReach();
@@ -463,7 +468,7 @@ export class Story {
     this.thief = q.do === 'chase' ? { x: RAFTERS[0]![0], z: RAFTERS[0]![1], stop: 0, moving: false } : null;
     if (q.do === 'kindle') { this.sim.allowKindle(); this.sim.fated = this.region === 'meadow' && !this.has('saved'); }
     const was = this.sim.flicker.known > 0; this.hid = false; this.apply(); if (this.region === 'meadow' && was !== this.friend && (was || q.do === 'free')) this.bark(was ? 'hides' : 'back', 1e9);
-    this.chore = q.do === 'task' ? begin(this.sim, q.task, (id, gap = 0) => this.bark(id, gap)) : null;
+    this.chore = q.do === 'task' ? begin(this.sim, q.task, (id, gap = 0) => this.bark(id, gap)) : null; const kept = this.s.bits[`${this.region}/${q.id}`]; if (kept) (this.chore as Mission | null)?.resume?.(kept);
     if (q.do === 'task') { const hint = { herd: 'yarn-start', carry: 'jar-start', lead: '', bells: 'bells-start', seek: '' }[q.task.do]; if (hint) this.bark(hint, 1); }
   }
 
@@ -478,7 +483,7 @@ export class Story {
       case 'film': this.film ??= { t: 0 }; break;
       case 'climb': this.start(); break;
       case 'task':
-        if (this.chore?.tick(dt)) { if (q.task.do === 'lead') this.s.flags.led = true; this.earn(10); this.chore = null; this.advanceStep(); }
+        if (this.chore && this.side.carryOn(this.chore, `${this.region}/${q.id}`, dt)) { delete this.s.bits[`${this.region}/${q.id}`]; if (q.task.do === 'carry' || q.task.do === 'herd') this.side.linger(this.chore); if (q.task.do === 'lead') this.s.flags.led = true; this.earn(10); this.chore = null; this.advanceStep(); }
         break;
       case 'talk': if (q.npcs.every((n) => this.heard(n))) this.advanceStep(); break;
       case 'camps': if (q.camps.every((c) => this.campClear(c)) && this.wait > 0.5) this.advanceStep(); break;

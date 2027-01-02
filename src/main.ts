@@ -30,6 +30,9 @@ import { NAMES, STEPS } from './story/script';
 import { face as portrait, ICON } from './ui/art';
 import { artOf } from './ui/book';
 import { nameOf } from './ui/sheet';
+import { PlayLog } from './save/playlog';
+import { finished, QUEST } from './story/quests';
+import { Clear } from './story/errands';
 import { lampsOf } from './story/pace';
 import { another, freshStory, type StoryState, type UpgradeId } from './story/state';
 import { keepsakes } from './story/quests';
@@ -191,6 +194,18 @@ async function boot() {
     // The game was closed somewhere on the way to Act 2, or the save is from before there was one.
     if (intro && L.story?.bound && !trip) { intro = false; L.rig.snap(L.sim.player.pos, L.sim.player.yaw); playing = input.playing = false; void embark().catch((e: unknown) => { console.error(e); }).then(play); return; }
     if (intro) { if (L.story) arrival.begin(L.story.s, { short: false, lead: 1.1, walk: false, film: L.story.step.do === 'film' }); else { intro = false; L.hud.setVisible(true); L.rig.snap(L.sim.player.pos, L.sim.player.yaw); arriveBanner(); } }
+  };
+  // --- a private note of how long things take, for whoever is playing ---
+  const plog = new PlayLog((() => { try { return localStorage; } catch { return null; } })()); menu.plog = plog; let duelling = true;
+  for (const e of ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'wheel'] as const) document.addEventListener(e, () => plog.touch(), { passive: true });
+  addEventListener('pagehide', () => plog.save()); document.addEventListener('visibilitychange', () => { if (document.hidden) plog.save(); });
+  /** Places looked at with the test buttons are not play. */
+  const note = (real: number) => {
+    const s = L.story; if (!s || home || real > 1 || document.hidden || L.sim.player.speedXZ > 0.5 && (plog.touch(), false)) return; const st = s.s, p = L.sim.player, reading = menu.screen === 'book';
+    if (away) { const d = away.lab.lab.duel; duelling = d.wick.hp > 0; } else duelling = true; if (!playing && !reading && !away && !trip) return;
+    const job = s.side.job?.q.id ?? st.track, near = () => { const c = [...CAMPS].map((o) => ({ o, d: Math.hypot(o.x - p.pos.x, o.z - p.pos.z) })).sort((a, b) => a.d - b.d)[0]; return c && c.d < 30 ? c.o.name : `loose ones in ${nameOf(st.region)}`; };
+    const fight = away ? 'the Snuffer' : L.sim.inCombat ? (s.side.work instanceof Clear && s.side.work.wave >= 0 ? `${s.side.job ? QUEST[s.side.job.q.id]!.name : 'Marrow\'s ring'}` : near()) : null;
+    plog.tick(real, { region: st.region, place: nameOf(st.region), reached: s.reached, step: s.step.id, quest: job, done: Object.keys(st.quests).filter((q) => QUEST[q] && finished(st, q)), fight, alive: away ? duelling : p.alive, x: p.pos.x, z: p.pos.z, kind: fight ? 'fighting' : reading ? 'reading' : s.talk || s.staging ? 'talking' : trip || s.film || arrival.on ? 'watching' : 'walking' });
   };
   const pause = () => { if (!playing || travelling || leaving) return; playing = input.playing = false; input.clear(); input.release(); menu.pause(); };
   const openLoadout = () => { if (travelling || L.story?.scene) return; if (playing) { playing = input.playing = false; input.clear(); input.release(); menu.loadout(); } else if (menu.screen === 'loadout') play(); };
@@ -402,7 +417,7 @@ async function boot() {
     focus(J.place === 'deep' ? 0.3 : d * 0.55, J.place === 'deep' ? 1.1 : d * 1.35 + 0.4, 0.85 * (1 - smooth(5, 12, d)), 1, dt, cut);
   };
   const frame = (now: number) => {
-    const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now;
+    const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, 0.1); last = now; if (!travelling) note(real);
     if (travelling || away) { if (!manual) requestAnimationFrame(frame); return; }
     if (trip) { renderer.info.reset(); if (dt > 0) fps = lerp(fps, 1 / Math.max(real, 0.001), 0.06); passage(dt); pace(real, dt); if (!manual) requestAnimationFrame(frame); return; }
     shared.uAsh.value = L.story?.after ? 1 : 0;

@@ -107,6 +107,7 @@ export interface StoryState {
   moths: number;
   /** Favours for people: how many parts are behind you. */
   quests: Record<string, number>;
+  /** How far a job that was left in the middle had got. Gone once it is done. */ bits: Record<string, number[]>;
   /** Which life this is, less one. Everything is a little harder in each. */ life: number;
   /** Favours finished in lives before this one. Their keepsakes came too. */ kept: string[];
   /** Advancements earned. They are never taken back. */ feats: string[]; /** How often things have happened that nothing else writes down. */ tally: Record<string, number>;
@@ -121,7 +122,7 @@ export const cellAt = (x: number, z: number) => { const k = (v: number) => Math.
 const each = <T>(f: () => T) => Object.fromEntries(REGION_IDS.map((r) => [r, f()])) as Record<RegionId, T>;
 export const freshStory = (): StoryState => ({
   v: 4, region: 'meadow', step: each(() => 0), camps: each(() => []), taken: [], lanterns: {}, flags: {}, petals: 0,
-  upgrades: Object.fromEntries(UPGRADE_IDS.map((u) => [u, 0])) as Record<UpgradeId, number>, moths: 0, quests: {}, life: 0, kept: [], feats: [], tally: {}, best: {}, track: null, going: null, trod: each(() => []),
+  upgrades: Object.fromEntries(UPGRADE_IDS.map((u) => [u, 0])) as Record<UpgradeId, number>, moths: 0, quests: {}, bits: {}, life: 0, kept: [], feats: [], tally: {}, best: {}, track: null, going: null, trod: each(() => []),
 });
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -141,6 +142,7 @@ export function parseStory(v: unknown): StoryState {
   s.petals = count(d.petals, 9999); s.moths = count(d.moths, 99999);
   for (const u of UPGRADE_IDS) s.upgrades[u] = count(obj(d.upgrades)[u], UPGRADES[u].max);
   for (const [k, n] of Object.entries(obj(d.quests))) if (k.length < 24 && typeof n === 'number' && Number.isFinite(n)) s.quests[k] = count(n, 99);
+  for (const [k, a] of Object.entries(obj(d.bits))) if (k.length < 40 && Array.isArray(a) && a.length < 4 && a.every((n) => Number.isInteger(n) && Math.abs(n) < 65536)) s.bits[k] = [...a] as number[];
   s.life = count(d.life, 8); s.kept = words(d.kept); s.feats = words(d.feats);
   for (const [k, n] of Object.entries(obj(d.tally))) if (k.length < 24) { const v = count(n, 999999); if (v) s.tally[k] = v; }
   for (const [k, n] of Object.entries(obj(d.best))) if (k.length < 24 && typeof n === 'number' && Number.isFinite(n) && n > 0) s.best[k] = Math.min(n, 9999);

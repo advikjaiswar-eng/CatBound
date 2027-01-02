@@ -26,9 +26,10 @@ const mug = () => model('mug', (k) => { k.cyl(0.075, 0.06, 0.13, 0xf6ead2, 'line
 /** Old Tansy's knitting is pink, so it can be told from every other ball in the meadow. */
 export const wool = () => { const o = assets.create('yarn'); personalise(o).tint(0.95, 0.42, 0.58, 0.72); return o; };
 
-/** Whatever the current job needs you to see. Built when it starts and thrown away when it is over. */
+type Work = NonNullable<Story['mission']>;
+/** Whatever the current job needs you to see, and whatever finished ones have left behind. Each is built once and keeps its own things, so a table that has been laid is the same table afterwards. */
 export class MissionView {
-  private root: THREE.Group | null = null; private of: unknown = null; private play: ((dt: number, time: number, hero: THREE.Vector3) => void) | null = null;
+  private root: THREE.Group | null = null; private of: unknown = null; private readonly shown = new Map<Work, { root: THREE.Group; play: ((dt: number, time: number, hero: THREE.Vector3) => void) | null }>();
   private readonly bellSet: { s: THREE.Group; mat: ReturnType<typeof craft> }[] = []; private loose: THREE.Object3D | null = null; private looseT = 0; private readonly far = new THREE.Group(); private farT = 0;
   constructor(private readonly scene: THREE.Scene, private readonly sim: Sim, private readonly story: Story, private readonly mat: THREE.Material) {
     // Somewhere to sit.
@@ -43,13 +44,17 @@ export class MissionView {
 
   update(dt: number, time: number, hero: THREE.Vector3) {
     const m = this.story.mission;
-    if (m !== this.of) { if (this.root) this.scene.remove(this.root); for (const b of this.bellSet) { b.s.rotation.x = 0; b.mat.emissiveIntensity = 0; } this.of = m; this.root = null; this.play = null; if (m) { this.root = new THREE.Group(); this.scene.add(this.root); this.play = m instanceof Herd ? this.herd(m) : m instanceof Carry ? this.carry(m) : m instanceof Lead ? this.lead(m) : m instanceof Bells ? this.bells(m) : m instanceof Seek ? this.seek(m) : errandPlay(m as ErrandWork, this.sim, this.root, this.mat); } }
-    this.play?.(dt, time, hero);
+    if (m !== this.of) { for (const b of this.bellSet) { b.s.rotation.x = 0; b.mat.emissiveIntensity = 0; } this.of = m; }
+    const want = new Set<Work>(this.story.side.stays); if (m) want.add(m);
+    for (const [w, v] of this.shown) if (!want.has(w)) { this.scene.remove(v.root); this.shown.delete(w); }
+    for (const w of want) { if (!this.shown.has(w)) { this.root = new THREE.Group(); this.scene.add(this.root); this.shown.set(w, { root: this.root, play: this.make(w) }); } this.shown.get(w)!.play?.(dt, time, hero); }
     // Old Tansy's knitting makes a run for it while she is still talking.
     const off = !m && this.story.step.id === 'tansy' && this.story.region === 'meadow' && this.story.has('yarn-off'); if (off && !this.loose) { this.loose = wool(); this.loose.scale.setScalar(0.8); this.looseT = 0; this.scene.add(this.loose); }
     if (this.loose) { if (!off) { this.scene.remove(this.loose); this.loose = null; } else { this.looseT += dt; const k = Math.min(1, this.looseT / 4.2) ** 1.5, x = 3.2 - 16.2 * k, z = -8.8 - 14.2 * k; this.loose.position.set(x, this.sim.terrain.heightAt(x, z) + 0.35 + 0.22 * Math.abs(Math.sin(k * 26)) * (1 - k), z); this.loose.rotation.set(-k * 42, 0, k * 30); } }
     const on = this.story.region === 'lowtide' && this.story.has('answered'); this.far.visible = on; if (on) { this.farT += dt; this.far.children.forEach((l, i) => { ((l as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = smooth(0.4 + [0, 2, 1, 3][i]! * 0.5, 0.7 + [0, 2, 1, 3][i]! * 0.5, this.farT); }); }
   }
+
+  private make(m: Work) { return m instanceof Herd ? this.herd(m) : m instanceof Carry ? this.carry(m) : m instanceof Lead ? this.lead(m) : m instanceof Bells ? this.bells(m) : m instanceof Seek ? this.seek(m) : errandPlay(m as ErrandWork, this.sim, this.root!, this.mat); }
 
   private herd(m: Herd) {
     const o = wool(), t = this.sim.terrain, box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), k = (m.ball.r * 2) / Math.max(size.x, size.y, size.z), pivot = new THREE.Group(), mid = box.getCenter(new THREE.Vector3());
@@ -73,7 +78,7 @@ export class MissionView {
       if (m.jars < had) { const o = this.mesh(geo()), safe = m.stop > stop; if (safe) { o.position.set(hero.x + s * 0.9, t.heightAt(hero.x + s * 0.9, hero.z + c * 0.9), hero.z + c * 0.9); } else { o.position.set(hero.x, hero.y + 1.6, hero.z); left.push({ o, t: 0, vx: c * 1.6 * Math.sign(m.tip || 1), vz: -s * 1.6 * Math.sign(m.tip || 1), y: 1 }); } }
       had = m.jars; stop = m.stop;
       const sway = m.tip * 0.5 + m.wobble * 0.28 * Math.sin(time * 9.5); let x = hero.x, y = hero.y + 1.26, z = hero.z, lean = 0;
-      jars.forEach((o, i) => { o.visible = i < m.jars; lean += sway * 0.45; o.position.set(x, y, z); o.rotation.set(0, p.yaw + i * 0.7, 0); o.rotateOnWorldAxis(tv.set(s, 0, c), -lean); x += c * Math.sin(lean) * 0.25; z -= s * Math.sin(lean) * 0.25; y += 0.25 * Math.cos(lean); });
+      jars.forEach((o, i) => { o.visible = i < m.jars && !m.over; lean += sway * 0.45; o.position.set(x, y, z); o.rotation.set(0, p.yaw + i * 0.7, 0); o.rotateOnWorldAxis(tv.set(s, 0, c), -lean); x += c * Math.sin(lean) * 0.25; z -= s * Math.sin(lean) * 0.25; y += 0.25 * Math.cos(lean); });
       for (const f of left) { if (!f.o.visible) continue; f.t += dt; f.y -= 12 * dt; f.o.position.x += f.vx * dt; f.o.position.z += f.vz * dt; f.o.position.y += f.y * dt; f.o.rotation.x += 7 * dt; if (f.o.position.y < t.heightAt(f.o.position.x, f.o.position.z) + 0.05) f.o.visible = false; }
     };
   }
