@@ -2,6 +2,7 @@ import { ELITES } from './data/elites';
 import { Bells } from './story/missions';
 import * as THREE from 'three';
 import './ui/style.css';
+import { MOTION } from './ui/motion';
 import { shared } from './assets/materials';
 import { assets } from './assets/registry';
 import { Audio } from './audio/audio';
@@ -222,7 +223,7 @@ async function boot() {
   input.onPause = () => { if (playing) pause(); else if (menu.screen === 'pause' || menu.screen === 'loadout' || menu.screen === 'book') document.querySelector<HTMLElement>('#resume')?.click(); };
   input.onDevice = () => { document.body.classList.toggle('touch', input.device === 'touch'); resize(); L.hud.device = input.device; L.hud.refreshKeys(); };
   input.onFirstGesture = () => { if (!away) audio.unlock(); menu.wake(); };
-  menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui();
+  menu.onPlay = play; menu.onChange = applySettings; menu.onSound = () => audio.ui(); MOTION.lock = (hard) => { if (!playing) audio.lock(hard); };
   menu.onReset = () => { const f = freshSave(); save.progress = f.progress; save.story = f.story; keep(); location.reload(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 

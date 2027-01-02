@@ -260,6 +260,7 @@ export class Audio {
     r.play(g, { rank: 'step', gain: gallop ? 0.42 : 0.3 }); if (gallop) r.play(g, { rank: 'step', gain: 0.34, in: 0.055 + Math.random() * 0.02 });
     r.play('cloth', { rank: 'step', gain: gallop ? 0.17 : 0.1, in: 0.03 }); if (n % 2) r.play('strap', { rank: 'step', gain: gallop ? 0.15 : 0.08, in: 0.02 });
   }
+  /** Something on a page goes home: a tin lid, or Marrow's anvil a long way off. */ lock(hard: boolean) { this.rec?.play(hard ? 'clang' : 'lid', { rank: 'voice', gain: hard ? 0.16 : 0.2, rate: hard ? 1 : 1.25 }); }
   ui() { this.rec?.play('pluck', { rank: 'voice', gain: 0.3, take: this.said++ % 3 }); }
 
   update(mood: Mood, dt: number, time: number, playing: boolean) {

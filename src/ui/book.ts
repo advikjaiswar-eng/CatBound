@@ -17,6 +17,8 @@ import type { SaveData } from '../save/save';
 import { CLOUD, face, ICON, KEEP_ART, lamp, PLACE_ART, PRIZE_ART, UP_ART } from './art';
 import { COMMAND_ICON, PETAL, SPELL_ICON, WEAPON_ICON } from './icons';
 import { campsIn, centreOf, drawPins, drawSheet, mapped, nameOf, SHEET, spotOn } from './sheet';
+import { fill, hop, land, type Spot, shownAt, slide, spot, stamp, toss } from './motion';
+import { look, type Look, news } from '../story/news';
 import { ONCE, READ, shown, value } from './stats';
 
 export type Page = 'map' | 'journal' | 'craft' | 'people';
@@ -24,6 +26,8 @@ export const PAGES: readonly (readonly [Page | 'bag', string, Action | null])[] 
 /** An advancement borrows its picture from somewhere else in the book. */
 export const artOf = (a: string) => { const [k, v = ''] = a.split(':') as [string, string?], from = (o: object) => (o as Record<string, string>)[v] ?? ''; return k === 'lamp' ? lamp(v === 'none' ? null : v as 'blaze' | 'ember') : k === 'face' ? face(v) : k === 'petal' ? PETAL : from(k === 'place' ? PLACE_ART : k === 'up' ? UP_ART : k === 'keep' ? KEEP_ART : k === 'prize' ? PRIZE_ART : k === 'weapon' ? WEAPON_ICON : k === 'spell' ? SPELL_ICON : k === 'command' ? COMMAND_ICON : ICON); };
 const SHELF_ART: Record<Shelf, string> = { road: 'lamp:blaze', kind: 'art:heart', make: 'art:craft', scrap: 'art:bag', nose: 'art:map' };
+/** Which promise is being followed. The same pin as on the map. */
+const TACK = '<svg class="tack" viewBox="-19 -44 38 48" aria-hidden="true"><path d="M0 0C-18-19-14-41 0-41S18-19 0 0Z" fill="#2fd0b8" stroke="#24163a" stroke-width="4" stroke-linejoin="round"/><circle cy="-25" r="6" fill="#fff"/></svg>';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 /** The top of every page: where you are, what you have, and the way out. */
 export const top = (on: Page | 'bag', save: SaveData, touch: boolean, petals: number | null, /** Upgrades that can be paid for now. */ ready = 0, /** Something learned or found, not yet looked at. */ fresh = false) => `<header class="top"><nav class="tabs" role="tablist">${PAGES.map(([id, name, key]) => `<button role="tab" aria-selected="${id === on}" class="t-${id} ${id === on ? 'on' : ''}" data-page="${id}">${ICON[id]}<b>${name}</b>${id === 'craft' && ready ? `<i class="ready" title="Ready to be made">${ready}</i>` : ''}${id === 'bag' && fresh ? '<i class="ready" title="Something new">1</i>' : ''}${touch || !key ? '' : `<kbd>${codeName(save.bindings[key].kb)}</kbd>`}</button>`).join('')}</nav><div class="ends">${petals === null ? '' : `<span class="purse" title="Moon petals">${PETAL}<b>${petals}</b></span>`}<button class="main" id="resume">${ICON.shut}<b>Close</b></button></div></header>`;
@@ -48,7 +52,7 @@ export class Book {
   show(page: Page, bench: Bench | null = null, /** Just finished, and not looked at yet. */ made: UpgradeId | null = null) {
     const st = this.d.story(); if (!st) return; this.page = page; this.bench = bench === 'map' ? null : bench; if (st !== this.seen) { this.seen = st; this.at = st.region; this.find(); }
     if (page === 'map') { this.at = st.region; this.find(); } if (this.bench) this.smith = this.bench as Maker; else if (page === 'craft') this.smith = made ? UPGRADES[made].by : null;
-    if (page === 'craft') { if (made) this.pick = made; else this.pick = this.best(st); } this.bought = made ?? ''; this.draw(); this.bought = ''; if (page === 'journal') this.centre();
+    if (page === 'craft') { if (made) this.pick = made; else this.pick = this.best(st); } this.bought = made ?? ''; this.draw(); this.bought = ''; if (page === 'journal') this.centre(); if (made) this.hammered(made);
   }
   /** Something worth showing first: what can be had now, or else what is nearest. */
   private best(st: Story): UpgradeId { const mine = UPGRADE_IDS.filter((u) => (this.smith ? UPGRADES[u].by === this.smith : knows(st.s, UPGRADES[u].by))); return mine.find((u) => !barredBy(st.s, u, st.keepsakes)) ?? mine.find((u) => barredBy(st.s, u, st.keepsakes) === 'Not enough petals') ?? mine[0] ?? 'edge'; }
@@ -57,11 +61,11 @@ export class Book {
   private draw(focus = '') {
     const st = this.d.story()!, s = st.s, root = this.d.root, rolls = '.leaf, .roll', was = [...root.querySelectorAll(rolls)].map((e) => [e.scrollTop, e.scrollLeft] as const), same = root.querySelector('.book')?.getAttribute('data-page') === this.page; root.className = 'on pause';
     const body = this.page === 'map' ? this.map(st) : this.page === 'journal' ? this.journal(st) : this.page === 'craft' ? this.craft(st) : this.people(st);
-    root.innerHTML = `<div class="panel book kit ${same ? '' : 'fresh'}" data-page="${this.page}" role="dialog" aria-label="${PAGES.find(([p]) => p === this.page)![1]}">${top(this.page, this.d.save, this.d.input.device === 'touch', s.petals, st.affordable, st.fresh)}${body}</div>`;
+    root.innerHTML = `<div class="panel book kit ${same || this.bought ? '' : 'fresh'}" data-page="${this.page}" role="dialog" aria-label="${PAGES.find(([p]) => p === this.page)![1]}">${top(this.page, this.d.save, this.d.input.device === 'touch', s.petals, st.affordable, st.fresh)}${body}</div>`;
     const on = (sel: string, fn: (b: HTMLElement) => void) => root.querySelectorAll<HTMLElement>(sel).forEach((b) => { b.onclick = () => { this.d.sound(); fn(b); }; });
     on('#resume', () => this.d.close()); on('.tabs [data-page]', (b) => this.turn(b.dataset.page as Page | 'bag'));
-    on('button[data-track]', (b) => { s.track = s.track === b.dataset.track ? null : b.dataset.track!; this.d.kept(); this.draw(`[data-track="${b.dataset.track}"]`); });
-    on('[data-go]', (b) => { const to = b.dataset.go as RegionId; s.going = s.going === to ? null : to; this.d.kept(); this.draw('[data-go]'); });
+    on('button[data-track]', (b) => { const old = root.querySelector('.tack'), from = old ? spot(old) : null, btn = spot(b); s.track = s.track === b.dataset.track ? null : b.dataset.track!; this.d.kept(); this.draw(`button[data-track="${b.dataset.track}"]`); this.pinned(old, from, btn); });
+    on('[data-go]', (b) => { const to = b.dataset.go as RegionId; s.going = s.going === to ? null : to; this.d.kept(); this.draw('[data-go]'); if (s.going) stamp(root.querySelector('[data-go]')); });
     on('[data-at]', (b) => { this.at = b.dataset.at as RegionId; const c = centreOf(this.at); this.eye.x = c.x; this.eye.y = c.y; this.eye.w = Math.min(this.eye.w, 900); this.draw(`[data-at="${this.at}"]`); });
     on('[data-where]', (b) => this.goTo(b.dataset.where as RegionId));
     on('[data-seek]', (b) => { const id = b.dataset.seek!, r = findOf(st, id); if (!r) return; st.seek = id; s.going = r === st.region ? null : r; this.d.kept(); this.goTo(r); });
@@ -75,6 +79,27 @@ export class Book {
     on('[data-buy]', (b) => { if (st.make(b.dataset.buy as UpgradeId)) this.d.close(); else this.draw(); });
     if (this.page === 'map') this.hold(); if (same) root.querySelectorAll(rolls).forEach((e, i) => { e.scrollTop = was[i]?.[0] ?? 0; e.scrollLeft = was[i]?.[1] ?? 0; });
     (focus && root.querySelector<HTMLElement>(focus) || root.querySelector<HTMLElement>('.tabs .on'))?.focus({ preventScroll: true });
+    if (this.page === 'journal' && !this.bought) this.fresh(st); if (!focus) return; const hit = root.querySelector(focus); hop(hit?.querySelector('.art, svg, .face')); if (!hit?.closest('.sign, .portrait, .label')) hop(root.querySelector('.about .sign .art, .who .portrait .face, .satchel .label > svg, .place .sign > svg'));
+  }
+  /** The pin that says which promise is being followed goes from one to the other, and is never in two places. */
+  private pinned(old: Element | null, from: Spot | null, btn: Spot) { const root = this.d.root, pin = root.querySelector('.tack'), card = pin?.parentElement ?? null; if (pin) land(pin, from ?? btn, { slot: card }); else if (old && from) toss(root.querySelector('.book'), old, from, null); }
+  /** Home from a bench: the petals go in, it rattles on its nail, and the new pip is lit. */
+  private hammered(u: UpgradeId) {
+    const root = this.d.root, tile = root.querySelector<HTMLElement>(`.trees [data-pick="${u}"]`), art = tile?.querySelector('.art'), roll = root.querySelector<HTMLElement>('.trees'), purse = root.querySelector('.purse svg'), head = root.querySelector('.about .sign .art'); if (!tile || !art || !roll) return;
+    const a = roll.getBoundingClientRect(), b = tile.getBoundingClientRect(); roll.scrollTop += VIEW.turned ? a.right - b.right - (a.width - b.width) / 2 : b.top - a.top - (a.height - b.height) / 2;
+    if (purse) for (let i = 0; i < 6; i++) toss(root.querySelector('.book'), purse.cloneNode(true) as Element, spot(purse), spot(art), i * 70);
+    stamp(art, { slot: art, hard: true, wait: 560 }); hop(head, 900); hop([...tile.querySelectorAll('.pips .on')].at(-1), 1000); hop(root.querySelector('.about .gain .to'), 1100);
+  }
+  /** How it all stood when the journal was last open. */ private told: Look | null = null; private telling: Story | null = null;
+  /** Called as play goes on, so that what happens next counts as news. */
+  mind() { const st = this.d.story(); if (st && st !== this.telling) { this.telling = st; this.told = look(st.s); } }
+  private fresh(st: Story) {
+    this.mind(); const was = this.told!, now = look(st.s), n = news(was, now), root = this.d.root, q = <T extends Element>(s: string) => root.querySelector<T>(s);
+    if (this.feats) { n.feats.forEach((f, i) => { const e = q(`.grove [data-feat="${f}"] .art`); if (!e) return; was.feats.add(f); shownAt(e, () => stamp(e, { slot: e, wait: i * 120 })); }); return; }
+    root.querySelectorAll('.sums > div > i').forEach((e, i) => fill(e, was.parts[i] ?? 0, now.parts[i] ?? 0, '::after'));
+    n.made.forEach((id, i) => slide(q(`[data-deed="${id}"]`), 120 + i * 90)); n.done.forEach((d, i) => { const e = q(`[data-deed="${d.id}"] .steps i:nth-child(${d.n + 1})`); if (e) shownAt(e, () => stamp(e, { slot: e, wait: 300 + i * 160 })); });
+    n.kept.forEach((id, i) => { const e = q(`[data-keep="${id}"] svg`); if (e) shownAt(e, () => { const p = spot(e); land(e, { x: p.x, y: p.y - 80, w: p.w * 2.2 }, { slot: e.parentElement, wait: 200 + i * 260 }); }); });
+    this.told = { ...now, feats: was.feats };
   }
   private bought = '';
   private goTo(r: RegionId) { this.at = r; this.page = 'map'; const c = centreOf(r); this.eye = { x: c.x, y: c.y, w: VIEW.w < 700 ? 420 : 760 }; this.draw(); }
@@ -94,7 +119,7 @@ export class Book {
       ${on ? `<div class="stats">${tile(lamp(l?.now ?? null), !l ? 'Dark' : l.now === 'blaze' ? 'Bright' : 'Low', 'Lantern')}${tile(done < camps.length ? ICON.nest : ICON.tick, `${done}/${camps.length}`, 'Nests cleared')}${tile(ICON.ask, asks, asks === 1 ? 'Favour' : 'Favours')}</div><div class="inked"><i style="--k:${ink / 100}"></i><b>${ink}% mapped</b></div>` : ''}${way}
       ${open.length ? `<h4>Promised here</h4>${open.map((q) => this.line(st, q)).join('')}` : ''}${on && folk.length ? `<h4>Who lives here</h4><div class="heads">${folk.map((id) => `<button data-who="${id}" data-turn="people" title="${met(s, id) ? NAMES[id as NpcId] : 'Not met'}">${face(id, met(s, id))}</button>`).join('')}</div>` : ''}</aside></div>`;
   }
-  private line(st: Story, q: Quest) { const p = st.side.part(q), on = st.s.track === q.id; return `<button class="promise ${on ? 'on' : ''}" data-track="${q.id}" aria-pressed="${on}">${face(q.by)}<b>${esc(q.name)}</b><small>${esc(p?.goal ?? '')}</small><i>${on ? 'Following' : 'Follow'}</i></button>`; }
+  private line(st: Story, q: Quest) { const p = st.side.part(q), on = st.s.track === q.id; return `<button class="promise ${on ? 'on' : ''}" data-track="${q.id}" aria-pressed="${on}">${on ? TACK : ''}${face(q.by)}<b>${esc(q.name)}</b><small>${esc(p?.goal ?? '')}</small><i>${on ? 'Following' : 'Follow'}</i></button>`; }
   /** Dragging, pinching, scrolling and the three small buttons. */
   private hold() {
     const box = this.d.root.querySelector<HTMLElement>('#sheet')!, svg = box.querySelector<SVGSVGElement>('#map')!, marks = svg.querySelector<SVGGElement>('#marks')!, size = () => (VIEW.turned ? { w: box.offsetWidth, h: box.offsetHeight } : { w: box.clientWidth, h: box.clientHeight }), e = this.eye;
@@ -126,7 +151,7 @@ export class Book {
     const s = st.s, open = st.side.open, done = keepsakes(s), asks = st.reached.map((r) => ({ r, n: st.side.offers(r).length })).filter((q) => q.n), i = REGION_IDS.indexOf(st.region), best = Object.entries(s.best), got = (q: Quest) => finished(s, q.id) || s.kept.includes(q.id), held = QUESTS.find((q) => q.id === this.keep && got(q)) ?? done[done.length - 1] ?? null;
     return `<div class="leaf diary">${this.sum(st)}<section class="board"><div class="main-line"><div class="medal">${PLACE_ART[st.region]}</div><div><small>The road, chapter ${i + 1}</small><h3>${placeOf(st.region).name}</h3><p>${esc(st.goal)}</p></div></div>
       <div class="walked">${REGION_IDS.map((r) => { const n = STEPS[r].length, k = Math.min(n - 1, s.step[r]), l = s.lanterns[r], on = st.reached.includes(r); return `<div class="${r === st.region ? 'now' : ''} ${on ? '' : 'veil'}">${on ? lamp(l?.now ?? null) : CLOUD}<i style="--k:${on ? Math.max(0.06, k / (n - 1)) : 0}"></i><small>${on ? nameOf(r) : '?'}</small></div>`; }).join('')}</div>
-      <h3 class="title">Promises <em>${open.length}</em></h3><div class="notes">${open.length ? open.map((q) => `<article class="deed ${s.track === q.id ? 'on' : ''}">${face(q.by)}<div><h4>${esc(q.name)}</h4>${q.from ? `<small class="since">Goes on from ${esc(QUESTS.find((o) => o.id === q.from)!.name)}</small>` : ''}<p>${esc(q.about)}</p></div><p class="next">${ICON.foot}<b>${esc(st.side.part(q)?.goal ?? '')}</b></p><div class="steps">${q.parts.map((_, n) => `<i class="${n < (s.quests[q.id] ?? 0) ? 'on' : ''}"></i>`).join('')}<em>${PETAL}${q.petals}</em></div><div class="col"><button data-track="${q.id}">${s.track === q.id ? 'Following' : 'Follow'}</button><button data-where="${st.side.whereIs(q)}">On the map</button></div></article>`).join('') : '<p class="empty">Nothing promised. Look for three dots over somebody\'s head.</p>'}</div>
+      <h3 class="title">Promises <em>${open.length}</em></h3><div class="notes">${open.length ? open.map((q) => `<article class="deed ${s.track === q.id ? 'on' : ''}" data-deed="${q.id}">${s.track === q.id ? TACK : ''}${face(q.by)}<div><h4>${esc(q.name)}</h4>${q.from ? `<small class="since">Goes on from ${esc(QUESTS.find((o) => o.id === q.from)!.name)}</small>` : ''}<p>${esc(q.about)}</p></div><p class="next">${ICON.foot}<b>${esc(st.side.part(q)?.goal ?? '')}</b></p><div class="steps">${q.parts.map((_, n) => `<i class="${n < (s.quests[q.id] ?? 0) ? 'on' : ''}"></i>`).join('')}<em>${PETAL}${q.petals}</em></div><div class="col"><button data-track="${q.id}">${s.track === q.id ? 'Following' : 'Follow'}</button><button data-where="${st.side.whereIs(q)}">On the map</button></div></article>`).join('') : '<p class="empty">Nothing promised. Look for three dots over somebody\'s head.</p>'}</div>
       ${asks.length ? `<h3 class="title">Somebody wants a word</h3><div class="row wrap">${asks.map((q) => `<button class="call" data-where="${q.r}">${PLACE_ART[q.r]}<b>${nameOf(q.r)}</b><i>${q.n}</i></button>`).join('')}</div>` : ''}</section>
       <section class="satchel"><h3 class="title">Keepsakes <em>${done.length} of ${QUESTS.length}</em></h3><div class="shelf">${QUESTS.map((q) => (got(q) ? `<button class="on ${held === q ? 'held' : ''}" data-keep="${q.id}" aria-label="${esc(q.keep)}">${KEEP_ART[q.id] ?? ''}</button>` : `<span>${KEEP_ART[q.id] ?? ''}</span>`)).join('')}</div><div class="label">${held ? `${KEEP_ART[held.id] ?? ''}<div><b>${esc(held.keep)}</b><small>From ${NAMES[held.by]}. ${esc(held.name)}.</small></div>` : `${ICON.lock}<div><b>Do somebody a favour</b><small>They give you a keepsake. Keepsakes open better upgrades.</small></div>`}</div>
       <h3 class="title">From the big ones <em>${REGION_IDS.filter((r) => won(s, r)).length} of 5</em></h3><div class="prizes">${REGION_IDS.map((r) => (won(s, r) ? `<div class="on">${PRIZE_ART[r]}<p><b>${esc(ELITES[r].prize.name)}</b><small>${esc(ELITES[r].prize.does)}</small></p></div>` : `<div><i>?</i><p><b>${st.reached.includes(r) ? `Something in ${nameOf(r)}` : '?'}</b><small>${st.reached.includes(r) ? 'It is not always there.' : 'Somewhere else.'}</small></p></div>`)).join('')}</div>

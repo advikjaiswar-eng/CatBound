@@ -1,3 +1,4 @@
+import { slide, stamp } from './motion';
 import { CHARMS, type CharmId } from '../data/charms';
 import { MASTERY } from '../data/mastery';
 import { learned, lessons } from '../story/pockets';
@@ -120,14 +121,14 @@ export class Hud {
   }
 
   private tell(st: Story, dt: number, w: number, h: number) {
-    const s = this.sim, talk = !!st.talk; if ((this.readyT -= dt) < 0) { this.readyT = 0.5; const n = st.affordable + (st.fresh ? 1 : 0); if (n !== this.readyN) { this.readyN = n; this.satchel.lastElementChild!.textContent = n ? String(n) : ''; this.onReady(n); } } this.satchel.classList.toggle('off', st.scene);
+    const s = this.sim, talk = !!st.talk; if ((this.readyT -= dt) < 0) { this.readyT = 0.5; const n = st.affordable + (st.fresh ? 1 : 0); if (n !== this.readyN) { if (n > this.readyN) stamp(this.satchel.querySelector('svg')); this.readyN = n; this.satchel.lastElementChild!.textContent = n ? String(n) : ''; this.onReady(n); } } this.satchel.classList.toggle('off', st.scene);
     if (st.s.petals !== this.lastPetals) { if (this.lastPetals >= 0) this.petals.animate([{ scale: 1.16 }, { scale: 1 }], 200); this.lastPetals = st.s.petals; this.petals.lastElementChild!.textContent = String(st.s.petals); this.petals.style.display = st.s.petals || st.has('joined') ? 'flex' : 'none'; }
     if (this.barkT > 0) { this.barkT -= dt; if (this.barkT <= 0) this.barkEl.classList.remove('on'); }
     const ck = st.side.work instanceof Clear ? st.side.work.chief : null, b = st.bossEnemy ?? (ck?.active && ck.state !== 'dead' ? ck : null); this.boss.classList.toggle('on', !!b && !talk); this.root.classList.toggle('bossy', !!b && !talk); if (b) { this.boss.firstElementChild!.textContent = b.def.name; this.bossFill.style.transform = `scaleX(${Math.max(0, b.hp / b.def.hp)})`; }
     // Goal markers, clamped to the edge of the screen when the goal is behind you.
     // Gold is the story, teal is a promise, white is a road being walked. While there is work in hand, only that is shown.
     const busy = !!st.side.work && !st.side.paused && st.idle && !st.chosen, calm = !(talk || s.inCombat && st.step.do !== 'hold'), marks = !calm ? [] : [...(busy ? [] : st.marks.slice(0, 6).map((m) => ({ ...m, c: '' }))), ...st.sideMarks.slice(0, 6).map((m) => ({ ...m, c: 'side' })), ...(busy ? [] : st.wayMarks.map((m) => ({ ...m, c: 'way' })))], p = s.player.pos;
-    const f2 = talk ? null : st.favour, dk = f2 ? `${f2.name}|${f2.text}` : st.s.going && st.wayMarks.length ? `|${st.s.going}` : ''; if (dk !== this.lastDeed) { this.lastDeed = dk; this.deed.innerHTML = ''; if (f2) { const b = document.createElement('b'); b.textContent = f2.name; this.deed.append(b, document.createTextNode(f2.text)); } else if (st.s.going && dk) { const b = document.createElement('b'); b.textContent = 'On the road'; this.deed.append(b, document.createTextNode(`to ${placeOf(st.s.going).name}`)); } this.deed.classList.toggle('on', !!dk); }
+    const f2 = talk ? null : st.favour, dk = f2 ? `${f2.name}|${f2.text}` : st.s.going && st.wayMarks.length ? `|${st.s.going}` : ''; if (dk !== this.lastDeed && !document.querySelector('#menu .kit')) { this.lastDeed = dk; this.deed.innerHTML = ''; if (f2) { const b = document.createElement('b'); b.textContent = f2.name; this.deed.append(b, document.createTextNode(f2.text)); } else if (st.s.going && dk) { const b = document.createElement('b'); b.textContent = 'On the road'; this.deed.append(b, document.createTextNode(`to ${placeOf(st.s.going).name}`)); } this.deed.classList.toggle('on', !!dk); if (dk) slide(this.deed); }
     this.pins.forEach((q, i) => {
       const m = marks[i]; if (!m) { q.e.style.display = 'none'; return; } if (this.pinKey[i] !== m.c) { this.pinKey[i] = m.c; q.e.className = `pin ${m.c}`; }
       const d = Math.hypot(m.x - p.x, m.z - p.z), y = s.terrain.heightAt(m.x, m.z) + 2.3, ok = this.project(m.x, y, m.z, w, h); let x = this.v.x, Y = this.v.y;
@@ -163,7 +164,7 @@ export class Hud {
     }
     const st = this.story; if (st) this.tell(st, dt, w, h);
     const g = st ? st.goal : s.objective === 'camps' ? TEXT.camps(CAMPS.length - s.campsLeft) : TEXT[s.objective];
-    if (g !== this.lastGoal) this.goal.textContent = this.lastGoal = g;
+    if (g !== this.lastGoal) { this.goal.textContent = this.lastGoal = g; if (g) slide(this.goal); }
     const pr = s.canKindle ? `${this.key('interact')} ${TEXT.kindlePrompt}` : st && !st.talk && (st.prompt || st.refusal) ? (st.listening > 0 ? `Listening ${'.'.repeat(1 + Math.floor(st.listening * 3))}` : st.refusal || `${this.key('interact')} ${st.prompt}`) : '';
     if (pr !== this.lastPrompt) { this.lastPrompt = pr; if (pr) this.prompt.innerHTML = pr; this.prompt.style.opacity = pr ? '1' : '0'; if (pr.startsWith('<kbd>')) this.prompt.dataset.act = 'interact'; else delete this.prompt.dataset.act; }
     this.toasts(dt); this.hintT -= this.device === 'touch' && MAP ? 99 : dt; this.hint.style.opacity = this.hintT > 0 ? '1' : '0';
