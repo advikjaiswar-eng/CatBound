@@ -59,7 +59,7 @@ import { WorldView } from './world/worldView';
 const FLAGS = location.hash.slice(1).split(','), PLAIN = FLAGS.includes('plain');
 /** One lit meadow at noon, or most of an evening: how far an Ember lantern lifts the first region. */
 const EMBER_MOOD = 0.18;
-const WARM = { fluffmite: 7, dartmoth: 4, puffspitter: 3, kettleback: 2, dustbunny: 2, dustkit: 6, fizzbug: 2, snagmole: 2, hushbell: 1, knitwitch: 1, silkblade: 1 } as const;
+const WARM = { fluffmite: 7, dartmoth: 4, puffspitter: 3, kettleback: 2, dustbunny: 2, fizzbug: 2, snagmole: 2, hushbell: 1, knitwitch: 1, silkblade: 1 } as const;
 
 async function boot() {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!, hudRoot = document.querySelector<HTMLElement>('#hud')!, curtain = document.querySelector<HTMLElement>('#curtain')!;
@@ -514,7 +514,7 @@ async function boot() {
     rowing?.signs.splice(0);
     debugView?.(rig.camera); fit(rig.camera, dt, input.device === 'touch' && !intro && !arrival.on && (!story?.scene || !!rowing?.steering || !!up?.steering));
     world.update(dt, time, stage, rig.camera, camp, sim.objective === 'kindle');
-    vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
+    vfx.feet.x = pos.x; vfx.feet.z = pos.z; vfx.update(playing || intro ? (frozen ? dt * 0.35 : dt) : 0, hero, p.guaranteedCrit, sim.objective === 'lit');
     rig.camera.getWorldDirection(face); audio.listen(rig.camera.position, face);
     audio.update(mood(dt), dt, time, playing);
     hud.update(live, a, fps); talkBox.update(story, input.device, playing, clamp(held / 0.75, 0, 1), showing ? film : ride ? { line: ride.line?.text ?? '', who: ride.line ? 'Hob' : '', dark: 0, title: false, hint: ride.t > 1.2 ? 'ride' : '' } : water && (apart || water.dark > 0) ? { line: '', dark: Math.max(rowing || !apart ? water.dark : 0, wall!.dark), title: false, hint: tips(dt) } : null); hull(rowing); hudRoot.classList.toggle('talking', !!story?.scene); titled = Math.max(0, titled - dt); hudRoot.classList.toggle('titled', titled > 0 || !!story?.talk?.cue.cam);

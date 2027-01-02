@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Sim } from '../src/core/sim';
-import { ENEMIES, harder } from '../src/data/enemies';
+import { ENEMIES, FURTHER, harder } from '../src/data/enemies';
 import { mapOf, placeOf } from '../src/data/regions';
 import { REGION_IDS, setMap, type RegionId } from '../src/data/world';
 import { nestsIn } from '../src/story/feats';
@@ -36,5 +36,7 @@ describe('nobody is hurried along', () => {
 
 describe('the road gets harder', () => {
   it('with every lantern', () => { expect(lampsOf(freshStory())).toBe(0); const t = REGION_IDS.map((r) => lampsOf(at(r))); for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThan(t[i - 1]!);
-    const e = ENEMIES.fluffmite, far = harder(e, 0, t[3]!); expect(far.hp / e.hp).toBeCloseTo(2, 1); expect(far.attack.damage / e.attack.damage).toBeCloseTo(2, 1); expect(far.attack.telegraph).toBe(e.attack.telegraph); });
+    const e = ENEMIES.fluffmite, far = harder(e, 0, t[3]!); const a = e.moves[0]!.strikes[0]!, b = far.moves[0]!.strikes[0]!; expect(far.hp).toBe(e.hp); expect(b.damage / a.damage).toBeCloseTo(1 + 4 * FURTHER, 0); expect(b.telegraph).toBe(a.telegraph);
+    // Further on they know more instead: two new things in every chapter after the first.
+    for (const n of [1, 2, 3, 4]) expect(Object.values(ENEMIES).filter((d) => !d.elite && d.moves.some((m) => m.from === n)).length, `after ${n}`).toBeGreaterThanOrEqual(2); });
 });

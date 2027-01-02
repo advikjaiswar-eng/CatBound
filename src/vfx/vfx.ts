@@ -5,6 +5,7 @@ import { ENEMIES } from '../data/enemies';
 import { MAGIC, SPELLS } from '../data/spells';
 import { clamp, lerp, TAU, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
+import { Timing } from './timing';
 import type { SimEvent } from '../core/events';
 import type { Terrain } from '../world/terrain';
 
@@ -154,12 +155,14 @@ class Markers {
             if (uKind > 1.5) { edge = min(min(vL.y, uR - vL.y), uW * 0.5 - abs(vL.x)); k = vL.y / uR; }
             else { float r = length(vL); edge = uR - r; k = r / uR; if (uKind > 0.5) { float a = abs(atan(vL.x, vL.y)); edge = min(edge, (uArc * 0.5 - a) * r); if (a > uArc * 0.5) discard; } }
             if (edge < 0.0) discard;
-            float filled = step(k, uFill), line = 1.0 - smoothstep(0.06, 0.1, edge), front = smoothstep(0.07, 0.0, abs(k - uFill)) * step(0.02, uFill);
+            float filled = step(k, uFill), line = 1.0 - smoothstep(0.06, 0.1, edge), front = smoothstep(0.07, 0.0, abs(k - uFill)) * step(0.02, uFill), timed = step(0.5, uAns); // A blow with an answer is timed by the ring round Wick. Two clocks would be one too many.
+            front *= 1.0 - timed;
             float hot = smoothstep(0.84, 1.0, uFill);
             vec3 c = uB; c = mix(c, vec3(1.1, 0.95, 0.65), max(line * 0.55, front * 0.8)); c = mix(c, vec3(1.25, 1.05, 0.8), hot * filled * (uAns > 0.5 ? 0.22 : 0.6)); float weave = 1.0;
             // Each answer has its own weave as well as its own colour: plain to parry, rings or bars to jump, slanting stripes to dodge.
-            if (uAns > 1.5) { float q = uAns < 2.5 ? fract((uKind > 1.5 ? vL.y : length(vL)) * 1.15) : fract((vL.x + vL.y) * 0.9), on = smoothstep(0.0, 0.06, q) - smoothstep(0.5, 0.56, q); c *= 0.45 + 0.7 * on; weave = 0.5 + 0.5 * on; }
-            gl_FragColor = vec4(c, max(max(filled * 0.68, uAns > 0.5 ? 0.36 : 0.24) * uSoft * weave, max(line * 0.95, front * uSoft)) * uA); }` });
+            if (uAns > 3.5) { vec2 g = abs(fract(vec2(vL.x + vL.y, vL.x - vL.y) * 1.4) - 0.5); float knit = smoothstep(0.1, 0.05, min(g.x, g.y)); weave = 0.25 + 2.2 * knit; c *= 0.6 + 0.6 * knit; }
+            else if (uAns > 1.5) { float q = uAns < 2.5 ? fract((uKind > 1.5 ? vL.y : length(vL)) * 1.15) : fract((vL.x + vL.y) * 0.9), on = smoothstep(0.0, 0.06, q) - smoothstep(0.5, 0.56, q); c *= 0.45 + 0.7 * on; weave = 0.5 + 0.5 * on; }
+            gl_FragColor = vec4(c, max(max(filled * mix(0.68, 0.42, timed), uAns > 0.5 ? 0.36 : 0.24) * uSoft * weave, max(line * 0.95, front * uSoft)) * uA); }` });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 3; scene.add(mesh); this.items.push({ mesh, id: 0, fade: 0 });
       const s = new THREE.Mesh(shot, sm); s.visible = false; scene.add(s); this.shots.push(s);
     }
@@ -170,7 +173,7 @@ class Markers {
       const it = this.items[i]!, u = it.mesh.material.uniforms, s = this.shots[i]!;
       if (t.active) {
         if (it.id !== t.id) this.drape(it, i);
-        it.fade = Math.min(1, it.fade + dt * 14); u.uFill!.value = t.fill; it.mesh.visible = true;
+        it.fade = Math.min(1, it.fade + dt * 14); u.uFill!.value = t.tone === 'web' ? 0 : t.fill; it.mesh.visible = true;
         const v = shared.uPress.value[slot];
         if (v) { slot++; if (t.shape === 'line') v.set(t.pos.x + Math.sin(t.yaw) * t.length / 2, t.pos.z + Math.cos(t.yaw) * t.length / 2, t.length / 2, it.fade); else v.set(t.pos.x, t.pos.z, t.radius, it.fade); }
       } else { it.fade -= dt * 7; if (it.fade <= 0) it.mesh.visible = false; u.uFill!.value = 1; }
@@ -178,7 +181,7 @@ class Markers {
       s.visible = t.active && (t.lob || t.bolt && t.left < 0.22);
       if (s.visible && t.bolt) { // It gets to him exactly when it counts.
         const sn = Math.sin(t.yaw), cs = Math.cos(t.yaw), h = this.sim.player.pos, far = clamp((h.x - t.pos.x) * sn + (h.z - t.pos.z) * cs, 1.5, t.length), k = clamp(1 - t.left / 0.22, 0, 1), x = t.pos.x + sn * far * k, z = t.pos.z + cs * far * k;
-        s.position.set(x, lerp(t.from.y, h.y + 0.7, k), z); s.scale.setScalar(0.95); if (dt > 0) this.parts.add({ x, y: s.position.y, z, life: 0.25, size: 0.13, color: 0x9ccbff, glow: 1.3 });
+        s.position.set(x, lerp(t.from.y, h.y + (t.answer === 'jump' ? 0.2 : 0.7), k), z); s.scale.setScalar(0.95); if (dt > 0) this.parts.add({ x, y: s.position.y, z, life: 0.25, size: 0.13, color: 0x9ccbff, glow: 1.3 });
       } else      if (s.visible) {
         const k = t.fill; s.position.set(lerp(t.from.x, t.pos.x, k), lerp(t.from.y, t.pos.y + 0.2, k) + Math.sin(k * Math.PI) * 5, lerp(t.from.z, t.pos.z, k)); s.scale.setScalar(1 + Math.sin(shared.uTime.value * 30) * 0.1);
         if (dt > 0 && Math.random() < dt * 40) this.parts.add({ x: s.position.x, y: s.position.y, z: s.position.z, life: 0.35, size: 0.14, color: 0xffb060, glow: 1.3 });
@@ -194,8 +197,8 @@ class Markers {
       p.setXYZ(j, wx, this.terrain.heightAt(wx, wz) + 0.07, wz); l.setXY(j, x, z);
     }
     p.needsUpdate = l.needsUpdate = true; it.id = t.id; it.fade = 0;
-    const u = it.mesh.material.uniforms; it.mesh.renderOrder = t.tone === 'danger' ? 3 : 2; u.uSoft!.value = t.tone === 'support' ? 0.4 : 1;
-    if (t.tone === 'support') u.uB!.value.setRGB(0.1, 0.72, 0.42); else if (t.tone === 'hero') u.uB!.value.setRGB(0.95, 0.5, 0.95); else if (t.answer === 'parry') u.uB!.value.setRGB(0.1, 0.38, 1.05); else if (t.answer === 'jump') u.uB!.value.setRGB(0.3, 0.85, 0.06); else if (t.answer === 'dodge') u.uB!.value.setRGB(1.05, 0.1, 0.68); else u.uB!.value.setRGB(0.95, 0.06, 0.1); u.uAns!.value = { parry: 1, jump: 2, dodge: 3 }[t.answer!] ?? 0; u.uKind!.value = line ? 2 : t.shape === 'cone' ? 1 : 0; u.uR!.value = line ? t.length : t.radius; u.uArc!.value = t.arc; u.uW!.value = t.width;
+    const u = it.mesh.material.uniforms; it.mesh.renderOrder = t.tone === 'danger' ? 3 : 2; u.uSoft!.value = t.tone === 'support' ? 0.4 : t.tone === 'web' ? 0.8 : 1;
+    if (t.tone === 'support') u.uB!.value.setRGB(1.0, 0.8, 0.3); else if (t.tone === 'web') u.uB!.value.setRGB(0.86, 0.3, 0.42); else if (t.tone === 'hero') u.uB!.value.setRGB(0.95, 0.5, 0.95); else if (t.answer === 'parry') u.uB!.value.setRGB(0.1, 0.38, 1.05); else if (t.answer === 'jump') u.uB!.value.setRGB(0.3, 0.85, 0.06); else if (t.answer === 'dodge') u.uB!.value.setRGB(1.05, 0.1, 0.68); else u.uB!.value.setRGB(0.95, 0.06, 0.1); u.uAns!.value = t.tone === 'web' ? 4 : { parry: 1, jump: 2, dodge: 3 }[t.answer!] ?? 0; u.uKind!.value = line ? 2 : t.shape === 'cone' ? 1 : 0; u.uR!.value = line ? t.length : t.radius; u.uArc!.value = t.arc; u.uW!.value = t.width;
   }
 }
 
@@ -247,9 +250,10 @@ const MEADOW_DUST = [0xf5e6c8, 0xe6d3ac, 0xfff6e0], ROOM_DUST = [0xd8b080, 0xc69
 
 const MOTHDUST = [0xcfe4d4, 0xe9f3e6, 0xa9c9b4] as const;
 export class Vfx {
+  private readonly timing: Timing; /** Where he is drawn, between one tick and the next. */ readonly feet = { x: 0, z: 0 };
   readonly parts: Particles; private readonly rings: Rings; private readonly trail: Trail; private readonly markers: Markers; private ambient = 0; private readonly spells: SpellFx; private emitT = 0;
   constructor(scene: THREE.Scene, private readonly sim: Sim) {
-    this.parts = new Particles(scene); this.rings = new Rings(scene); this.trail = new Trail(scene); this.markers = new Markers(scene, sim.terrain, sim, this.parts); this.spells = new SpellFx(scene, sim, this.parts);
+    this.parts = new Particles(scene); this.rings = new Rings(scene); this.trail = new Trail(scene); this.markers = new Markers(scene, sim.terrain, sim, this.parts); this.timing = new Timing(scene, sim, lifted); this.spells = new SpellFx(scene, sim, this.parts);
   }
 
   private burst(n: number, x: number, y: number, z: number, o: { speed: number; up?: number; size: number; life: number; color: number | readonly number[]; stretch?: number; grav?: number; drag?: number; glow?: number; end?: number; dx?: number; dz?: number; spread?: number; ring?: boolean }) {
@@ -277,7 +281,7 @@ export class Vfx {
         break;
       }
       // Said at the creature, where the eyes already are.
-      case 'tell': { const f = this.sim.enemies[e.enemy], c = ANSWER[e.answer], y = e.pos.y + (f ? f.def.height * 0.75 : 0.5); this.parts.add({ x: e.pos.x, y, z: e.pos.z, life: 0.2, size: 0.26, end: 0.05, color: c, glow: 1.9 }); this.rings.add(e.pos.x, e.pos.y + 0.12, e.pos.z, (f?.def.radius ?? 0.5) + 0.9, 0.24, c, 1.05); this.burst(10, e.pos.x, y, e.pos.z, { speed: 6, size: 0.05, life: 0.26, color: [c, 0xffffff], stretch: 0.5, glow: 1.6, end: 0.01 }); break; }
+      case 'tell': { const f = this.sim.enemies[e.enemy], c = ANSWER[e.answer], y = e.pos.y + (f ? f.def.height * 0.75 : 0.5); this.parts.add({ x: e.pos.x, y, z: e.pos.z, life: 0.2, size: 0.26, end: 0.05, color: c, glow: 1.9 }); this.burst(10, e.pos.x, y, e.pos.z, { speed: 6, size: 0.05, life: 0.26, color: [c, 0xffffff], stretch: 0.5, glow: 1.6, end: 0.01 }); break; }
       case 'parry': this.burst(e.sharp ? 26 : 12, e.pos.x, e.pos.y, e.pos.z, { speed: e.sharp ? 11 : 7, size: 0.05, life: 0.3, color: e.sharp ? [0xbfe0ff, 0xffffff, 0xffd27a] : [0xbfe0ff, 0xffffff], stretch: 0.5, glow: 1.7, dx: e.dx, dz: e.dz, end: 0.01 }); this.parts.add({ x: e.pos.x, y: e.pos.y, z: e.pos.z, life: 0.1, size: e.sharp ? 0.8 : 0.45, end: 0.1, color: 0xdcecff, glow: 1.6 }); if (e.sharp) this.rings.add(e.pos.x, e.pos.y - 0.6, e.pos.z, 2.4, 0.3, 0x9cc8ff, 1.05); break;
       case 'guard': this.burst(8, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 5, size: 0.05, life: 0.25, color: [0xffd27a, 0xff9a7a], stretch: 0.4, glow: 1.3 }); break;
       case 'rage': this.burst(18, e.pos.x, e.pos.y + 1.4, e.pos.z, { speed: 3, size: 0.28, end: 0.6, life: 0.9, color: 0xf3ece2, up: 4, drag: 3 }); this.burst(10, e.pos.x, e.pos.y + 0.6, e.pos.z, { speed: 7, size: 0.14, life: 0.7, color: [0xe9a566, 0x9c5a33], grav: 16, up: 5 }); break;
@@ -377,6 +381,6 @@ export class Vfx {
       this.parts.add({ x, y: this.sim.terrain.heightAt(x, z) + 0.3 + Math.random() * 3, z, vx: 0.5, vy: 0.15, vz: 0.2, life: 3.4, size: 0.028, end: 0.028, color: lit ? 0xffe9a0 : 0xe8d9ff, glow: 1.3, drag: 0 });
     }
     this.trail.update(dt, hero.trail > 0, hero.tip, hero.base, crit ? 0xd8dcd8 : hero.heavyTrail ? 0xc4bfb2 : 0xa8a69e, hero.heavyTrail || crit ? 0.5 : 0.3);
-    this.statuses(dt); this.spells.update(dt); this.markers.update(dt); this.parts.update(dt); this.rings.update(dt);
+    this.statuses(dt); this.spells.update(dt); this.markers.update(dt); this.timing.update(dt, this.feet.x, this.feet.z); this.parts.update(dt); this.rings.update(dt);
   }
 }

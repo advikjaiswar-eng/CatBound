@@ -1,6 +1,7 @@
 import type { Terrain } from '../world/terrain';
 import type { EnemyDef, EnemyId } from './enemies';
 import { ENEMIES } from './enemies';
+import { BOILER, BOILER_LATE, SABLE, SABLE_LATE } from './troupe';
 import { Rng, TAU } from '../core/math';
 import type { CampDef, MapDef, RegionId, Spawn } from './world';
 import type { StoryState } from '../story/state';
@@ -64,8 +65,8 @@ const AMBERWOOD: RegionDef = {
   id: 'amberwood', name: 'Amberwood', chapter: 'Chapter 2: A Moth in the Rafters', sub: 'A village that smells of hot iron and plums.', seed: 4127, hills: 0.75, rim: 12,
   start: { x: 0, z: -62, yaw: 0 }, lantern: { x: 4, z: 16 },
   camps: [
-    { id: 'orchard', name: 'Windfall Orchard', x: 38, z: 12, radius: 10, done: 'The plums are safe. Mostly.', spawns: [at('puffspitter', 0, 5), at('puffspitter', -5, 2), at('dustbunny', 2, -1), at('fluffmite', 5, -3)] },
-    { id: 'kiln', name: 'The Cold Kiln', x: -36, z: 18, radius: 10, done: 'Nothing left in there but soot.', spawns: [at('kettleback', 0, 2), at('fizzbug', 4, -3), at('fizzbug', -4, -3), at('snagmole', 0, -4)] },
+    { id: 'orchard', name: 'Windfall Orchard', x: 38, z: 12, radius: 10, done: 'The plums are safe. Mostly.', spawns: [at('puffspitter', 0, 5), at('dustbunny', 2, -1), at('fluffmite', 5, -3), at('fizzbug', -5, 2)] },
+    { id: 'kiln', name: 'The Cold Kiln', x: -36, z: 18, radius: 10, done: 'Nothing left in there but soot.', spawns: [at('kettleback', 0, 2), at('fizzbug', 4, -3), at('hushbell', 0, -4)] },
   ],
   ambush: [at('fluffmite', 8, 0), at('fluffmite', -8, 0), at('dustbunny', 0, 9), at('snagmole', 7, -7), at('snagmole', -7, -7), at('hushbell', 0, 11)],
   flats: [{ x: 0, z: -32, r: 21 }],
@@ -80,7 +81,7 @@ const AMBERWOOD: RegionDef = {
     { id: 'a-bell1', x: 26, z: -46, look: 'cache', label: 'Take the small bell' }, { id: 'a-bell2', x: 42, z: 40, look: 'cache', label: 'Take the small bell' }, { id: 'a-bell3', x: -46, z: -14, look: 'cache', label: 'Take the small bell' },
   ],
   gates: [{ to: 'meadow', x: 0, z: -69, name: 'Lantern Meadow', back: true }, { to: 'hollows', x: 0, z: 68, name: 'the deep wood' }],
-  night: { id: 'night', name: 'Night walkers', x: -14, z: 46, radius: 8, spawns: [at('dustbunny', 0, 0), at('dustbunny', 4, 2), at('hushbell', -4, 3)] },
+  night: { id: 'night', name: 'Night walkers', x: -14, z: 46, radius: 8, spawns: [at('snagmole', 0, 0), at('fizzbug', 4, 2), at('hushbell', -4, 3)] },
   // Late autumn, late afternoon. Everything that can fall has fallen.
   look: {
     cover: 'leaves', sward: [0.34, 1.15], range: [0.2, 9, 0xb8764c], turf: 0xb8702c, dry: 0xd89a38, soil: 0x7c5440, rock: 0xc89468, rockDark: 0x94603f, grass: 0xd2a648,
@@ -94,8 +95,8 @@ const HOLLOWS: RegionDef = {
   id: 'hollows', name: 'The Hollows', chapter: 'Chapter 3: What the Trees Heard', sub: 'The old trees keep what is said beside them.', seed: 7351, hills: 1.15, rim: 34,
   start: { x: 0, z: -64, yaw: 0 }, lantern: { x: 2, z: -4 },
   camps: [
-    { id: 'rootknot', name: 'Rootknot', x: 22, z: -46, radius: 9, done: 'The roots let go.', spawns: [at('snagmole', 0, 0), at('snagmole', 4, 3), at('fluffmite', -3, 2), at('fluffmite', -1, -4)] },
-    { id: 'doorstep', name: 'The Dark House', x: -40, z: -14, radius: 9, done: 'The house is only a house again.', spawns: [at('kettleback', 0, 0), at('knitwitch', -4, 3), at('fizzbug', 4, -2), at('hushbell', 2, 5)] },
+    { id: 'rootknot', name: 'Rootknot', x: 22, z: -46, radius: 9, done: 'The roots let go.', spawns: [at('snagmole', 0, 0), at('snagmole', 4, 3), at('fluffmite', -3, 2), at('fizzbug', -1, -4)] },
+    { id: 'doorstep', name: 'The Dark House', x: -40, z: -14, radius: 9, done: 'The house is only a house again.', spawns: [at('kettleback', 0, 0), at('knitwitch', -4, 3), at('hushbell', 2, 5)] },
   ],
   ambush: [at('fluffmite', 8, 0), at('fluffmite', -8, 0), at('fluffmite', 0, -9), at('snagmole', 8, 7), at('puffspitter', -9, 8), at('knitwitch', 0, 11), at('kettleback', 0, 8)],
   flats: [{ x: 0, z: 46, r: 14 }, { x: -46, z: -12, r: 8 }],
@@ -123,8 +124,8 @@ const LOWTIDE: RegionDef = {
   id: 'lowtide', name: 'Saltwhisker Coast', chapter: 'Chapter 4: Low Tide', sub: 'The sea goes out twice a cup of tea.', seed: 2203, hills: 0.6, rim: 7,
   start: { x: 0, z: -62, yaw: 0 }, lantern: { x: -28, z: -20 },
   camps: [
-    { id: 'pots', name: 'The Crab Pots', x: 34, z: -14, radius: 9, done: 'No crabs. There were never any crabs.', spawns: [at('snagmole', 0, 0), at('snagmole', -4, 3), at('puffspitter', 3, 5), at('puffspitter', 5, -2)] },
-    { id: 'dune', name: 'Whistling Dune', x: -2, z: -40, radius: 9, done: 'The dune stops whistling. Rude, really.', spawns: [at('dustbunny', 0, 1), at('fluffmite', 4, 0), at('fluffmite', -4, 0), at('fizzbug', 0, -4)] },
+    { id: 'pots', name: 'The Crab Pots', x: 34, z: -14, radius: 9, done: 'No crabs. There were never any crabs.', spawns: [at('snagmole', 0, 0), at('puffspitter', 3, 5), at('knitwitch', 5, -2), at('fizzbug', -4, 3)] },
+    { id: 'dune', name: 'Whistling Dune', x: -2, z: -40, radius: 9, done: 'The dune stops whistling. Rude, really.', spawns: [at('dustbunny', 0, 1), at('dustbunny', 4, -2), at('hushbell', -3, -4)] },
   ],
   ambush: [at('snagmole', 8, 0), at('snagmole', -8, 0), at('dustbunny', 0, 9), at('puffspitter', 9, -8), at('kettleback', -7, 7), at('hushbell', 0, -11)],
   flats: [{ x: 8, z: 54, r: 13, h: 1.15 }, { x: 8, z: -20, r: 9, h: 2.1 }],
@@ -137,7 +138,7 @@ const LOWTIDE: RegionDef = {
     { id: 'l-lamp1', x: -48, z: 4, look: 'cache', label: 'Uncover the marker' }, { id: 'l-lamp2', x: -20, z: 40, look: 'cache', label: 'Uncover the marker' }, { id: 'l-lamp3', x: 30, z: 42, look: 'cache', label: 'Uncover the marker' },
   ],
   gates: [{ to: 'hollows', x: 0, z: -69, name: 'the Hollows', back: true }, { to: 'harbour', x: 62, z: -28, name: 'Bristle Harbour' }],
-  night: { id: 'night', name: 'Night walkers', x: 24, z: -38, radius: 8, spawns: [at('snagmole', 0, 0), at('snagmole', 4, 2), at('kettleback', -4, 0)] },
+  night: { id: 'night', name: 'Night walkers', x: 24, z: -38, radius: 8, spawns: [at('kettleback', 0, 0), at('puffspitter', 4, 2), at('fluffmite', -4, 0)] },
   // Nothing taller than a sand hill for miles, and a great deal of light.
   look: {
     cover: 'dune', sward: [0.3, 1.5], range: [0.085, 5, 0xa8cce0], turf: 0xe6c696, dry: 0xd4b27e, soil: 0xecce9c, rock: 0xf0a88c, rockDark: 0xc07a70, grass: 0x86ac68, water: [0x58e0d0, 0x2aa4d4],
@@ -151,8 +152,8 @@ const HARBOUR: RegionDef = {
   id: 'harbour', name: 'Bristle Harbour', chapter: 'Chapter 5: The Harbour Vote', sub: 'Everyone is on the quay. Nobody is fishing.', seed: 8843, hills: 0.5, rim: 30,
   start: { x: 0, z: -64, yaw: 0 }, lantern: { x: -24, z: -34 },
   camps: [
-    { id: 'ropewalk', name: 'The Ropewalk', x: 36, z: -36, radius: 9, done: 'All that rope and nobody tied up.', spawns: [at('knitwitch', 0, -3), at('kettleback', 0, 3), at('fluffmite', 4, 1), at('fluffmite', -4, 1)] },
-    { id: 'saltpans', name: 'The Salt Pans', x: -46, z: -2, radius: 9, done: 'Seasoned, and swept.', spawns: [at('snagmole', 0, 0), at('puffspitter', -4, 3), at('puffspitter', 4, 3), at('fizzbug', 0, -5), at('hushbell', 2, 4)] },
+    { id: 'ropewalk', name: 'The Ropewalk', x: 36, z: -36, radius: 9, done: 'All that rope and nobody tied up.', spawns: [at('kettleback', 0, 3), at('knitwitch', 0, -3), at('puffspitter', -4, 1)] },
+    { id: 'saltpans', name: 'The Salt Pans', x: -46, z: -2, radius: 9, done: 'Seasoned, and swept.', spawns: [at('dustbunny', 0, 0), at('snagmole', -4, 3), at('hushbell', 2, 4), at('fizzbug', 0, -5)] },
   ],
   ambush: [at('kettleback', 8, 0), at('kettleback', -8, 0), at('knitwitch', 0, -10), at('fizzbug', 8, 8), at('fizzbug', -8, 8), at('snagmole', 0, 10), at('puffspitter', 11, -4)],
   flats: [{ x: 2, z: 0, r: 23, h: 1.5 }, { x: 10, z: 19, r: 9, h: 1.3 }, { x: 10, z: 27, r: 4.5, h: 1.28 }],
@@ -194,31 +195,13 @@ export type BossId = 'sable' | 'boiler';
 export const BOSSES: Record<BossId, EnemyDef> = {
   /** A knight of the moths, holding a road so that others can use it. */
   sable: {
-    ...ENEMIES.silkblade, name: 'Sable, Knight of Dust', hp: 620, poise: 130, scale: 1.18, height: 2.25, aggro: 60, leash: 70, evade: 0.3, yields: true,
-    phase: {
-      at: 0.5, next: {
-        speed: 6.4, evade: 0.42,
-        chain: [
-          { shape: { kind: 'cone', reach: 3.6, arcDeg: 150 }, telegraph: 0.5, damage: 13, range: 5, recover: 1, cooldown: 1 },
-          { shape: { kind: 'line', length: 10, width: 1.6, dashTime: 0.12 }, telegraph: 0.65, damage: 17, range: 11, recover: 1.2, cooldown: 1 },
-          { shape: { kind: 'circle', radius: 4.2 }, telegraph: 0.85, damage: 20, range: 12, recover: 1.9, cooldown: 1.8 },
-        ],
-      },
-    },
+    ...ENEMIES.silkblade, name: 'Sable, Knight of Dust', hp: 620, poise: 130, scale: 1.18, height: 2.25, aggro: 60, leash: 70, evade: 0.3, yields: true, moves: SABLE,
+    phase: { at: 0.5, next: { speed: 6.4, evade: 0.42, moves: SABLE_LATE } },
   },
   /** The dark got cold and climbed inside a ship's boiler. */
   boiler: {
-    ...ENEMIES.kettleback, name: 'The Ship\'s Boiler', hp: 760, radius: 1.5, height: 2.9, poise: 150, mass: 6, scale: 2, speed: 3.6, elite: true, aggro: 60, leash: 60, ring: 6,
-    attack: { shape: { kind: 'circle', radius: 4.8 }, telegraph: 1, damage: 20, range: 3.8, recover: 1.5, cooldown: 1.6 },
-    chain: [{ shape: { kind: 'line', length: 11, width: 2.6, dashTime: 0.16 }, telegraph: 0.95, damage: 20, range: 14, recover: 1.7, cooldown: 1.7 }],
-    phase: {
-      at: 0.55, reshield: true, next: {
-        chain: [
-          { shape: { kind: 'line', length: 11, width: 2.6, dashTime: 0.16 }, telegraph: 0.85, damage: 20, range: 14, recover: 1.2, cooldown: 1.4 },
-          { shape: { kind: 'circle', radius: 6.2 }, telegraph: 1, damage: 24, range: 16, recover: 2.1, cooldown: 1.8 },
-        ],
-      },
-    },
+    ...ENEMIES.kettleback, name: 'The Ship\'s Boiler', hp: 760, radius: 1.5, height: 2.9, poise: 150, mass: 6, scale: 2, speed: 3.6, elite: true, aggro: 60, leash: 60, ring: 6, moves: BOILER,
+    phase: { at: 0.55, next: { shieldDeg: 0, speed: 4.2, moves: BOILER_LATE } },
   },
 };
 

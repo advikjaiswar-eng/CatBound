@@ -62,7 +62,7 @@ export class Hud {
     this.satchel.querySelector('kbd')!.textContent = keyName(this.binds(), 'map', this.device); this.lastPrompt = ''; this.gearKey = this.mothKey = '';
   }
   /** Said without stopping anything. */
-  bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\S+\u00a0\{\w+\}/g, (m) => `<span class="pair">${m}</span>`).replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
+  bark(who: Who, text: string) { this.barkEl.children[0]!.textContent = NAMES[who]; this.barkEl.children[1]!.innerHTML = text.replace(/\S+\u00a0\{\w+\}/g, (m) => `<span class="pair">${m}</span>`).replace(/\{(\w+)\}/g, (_, a: string) => this.key(a as Action)); this.barkEl.classList.toggle('low', text.includes('\u00a0{') || this.sim.director.busy > 0); this.barkEl.classList.add('on'); this.barkT = 2.4 + text.length * 0.045; }
   hush() { this.barkT = 0; this.barkEl.classList.remove('on'); }
   private buildGear() {
     const p = this.sim.player;

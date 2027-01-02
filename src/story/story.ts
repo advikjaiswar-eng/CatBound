@@ -573,14 +573,14 @@ export class Story {
       case 'enemyDeath': {
         const foe = sim.enemies[e.enemy]!, moth = e.kind === 'dartmoth' || e.kind === 'silkblade';
         if (moth) { s.moths++; if (this.friend) this.bark(this.said.has('first-moth') ? 'more-moths' : 'first-moth', 45); }
-        if (e.kind !== 'dustkit') { if (!s.petals) this.bark('petals', 1e9); this.earn(foe.def.elite ? 6 : 1, e.pos); }
+        if (!foe.crumb) { if (!s.petals) this.bark('petals', 1e9); this.earn(foe.def.elite ? 6 : 1, e.pos); }
         break;
       }
       case 'blocked': if (!this.has('knows-shield')) this.bark('shield', 9); break;
       case 'shieldBreak': if (!this.has('knows-shield')) { s.flags['knows-shield'] = true; this.bark('lid', 1); } break;
       case 'swept': this.bark('swept', 1); break;
       // Said as the first of them winds up, and until he has done it a few times.
-      case 'telegraph': if (sim.enemies[e.enemy]?.troupe && !this.has('knows-parry')) this.bark('answers', 40); break;
+      case 'telegraph': if (!this.has('knows-parry')) this.bark('answers', 40); break;
       case 'guard': if (!this.has('knows-parry')) this.bark('parry-early', 12); break;
       case 'parry': if (++this.parries >= 3) s.flags['knows-parry'] = true; break;
       case 'yield': {

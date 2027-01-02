@@ -3,7 +3,7 @@ import { FixedLoop } from '../src/core/loop';
 import { Sim } from '../src/core/sim';
 import { distXZ } from '../src/core/math';
 import type { SimEvent } from '../src/core/events';
-import { AI, ATTACK, DODGE, HERO, HIT, MOVE, SIM } from '../src/data/tuning';
+import { ATTACK, DODGE, HERO, HIT, MOVE, SIM } from '../src/data/tuning';
 import { ENEMIES, type EnemyId } from '../src/data/enemies';
 import { WEAPONS } from '../src/data/weapons';
 import { CAMPS } from '../src/data/world';
@@ -251,17 +251,16 @@ describe('player attacks', () => {
 });
 
 describe('enemies', () => {
-  it('telegraphs last 0.5-1.0 s', () => {
-    for (const d of Object.values(ENEMIES)) { expect(d.attack.telegraph).toBeGreaterThanOrEqual(0.5); expect(d.attack.telegraph).toBeLessThanOrEqual(1); }
+  it('warnings last 0.5-1.2 s', () => {
+    for (const d of Object.values(ENEMIES)) for (const a of d.moves.flatMap((m) => m.strikes)) { expect(a.telegraph).toBeGreaterThanOrEqual(0.5); expect(a.telegraph).toBeLessThanOrEqual(1.2); }
   });
-  for (const type of (Object.keys(ENEMIES) as EnemyId[]).filter((t) => ENEMIES[t].role !== 'support')) {
+  for (const type of (Object.keys(ENEMIES) as EnemyId[])) {
     it(`${type} damages exactly when its marker fills`, () => {
       const { sim, run, of } = make(); run(1.2);
       sim.spawn({ type, x: 0, z: 5 }, sim.player.pos.x, sim.player.pos.z, -1, true);
       run(8, {}, () => of('hurt').length > 0);
-      const start = of('telegraph').at(-1)!, hurt = of('hurt')[0]!;
-      expect(hurt.at - start.at).toBeCloseTo(ENEMIES[type].attack.telegraph, 5);
-      expect((hurt as { damage: number }).damage).toBe(ENEMIES[type].attack.damage);
+      const start = of('telegraph').at(-1)!, hurt = of('hurt')[0]!, a = ENEMIES[type].moves.flatMap((m) => m.strikes).filter((q) => Math.abs(hurt.at - start.at - q.telegraph) < 1e-4);
+      expect(a.map((q) => q.damage)).toContain((hurt as { damage: number }).damage);
     });
   }
   it('moving out of the marker avoids the hit', () => {
@@ -271,21 +270,18 @@ describe('enemies', () => {
     run(4, () => ({ moveZ: e.attacking ? -1 : 0 }), () => of('impact').length > 0);
     expect(of('impact').length).toBe(1); expect(of('hurt').length).toBe(0);
   });
-  it('never exceeds 2 melee + 1 ranged attackers in a 90 s brawl, and never deadlocks', () => {
+  it('never exceeds 2 attackers in a 90 s brawl, and never deadlocks', () => {
     const { sim, run, of } = make();
     const types: EnemyId[] = ['fluffmite', 'fluffmite', 'fluffmite', 'dartmoth', 'dartmoth', 'kettleback', 'puffspitter', 'puffspitter', 'puffspitter'];
     types.forEach((type, k) => sim.spawn({ type, x: Math.sin(k) * 7, z: Math.cos(k) * 7 }, sim.player.pos.x, sim.player.pos.z, -1, true));
-    let m = 0, r = 0;
+    let m = 0;
     run(90, (k) => ({ moveX: Math.sin(k / 50), moveZ: Math.cos(k / 70), attackPressed: k % 25 === 0, attackHeld: k % 25 < 3, dodgePressed: k % 90 === 0 }), () => {
       sim.player.hp = HERO.maxHp;
       for (const e of sim.enemies) if (e.targetable) e.hp = e.def.hp;
-      m = Math.max(m, sim.director.count('melee')); r = Math.max(r, sim.director.count('ranged'));
-      const lobs = sim.telegraphs.pool.filter((t) => t.active && t.lob).length;
-      expect(lobs).toBeLessThanOrEqual(AI.maxRanged);
-      expect(sim.telegraphs.pool.filter((t) => t.active && !t.lob && t.tone === 'danger').length).toBeLessThanOrEqual(AI.maxMelee);
+      m = Math.max(m, sim.director.busy);
       expect(Number.isFinite(sim.player.pos.x + sim.player.pos.y)).toBe(true);
     });
-    expect(m).toBe(2); expect(r).toBe(1);
+    expect(m).toBe(2);
     const late = of('telegraph').filter((e) => e.at > 75) as { lob: boolean }[];
     expect(late.some((e) => e.lob)).toBe(true); expect(late.some((e) => !e.lob)).toBe(true);
   });

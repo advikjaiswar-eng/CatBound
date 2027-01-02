@@ -1,10 +1,11 @@
 import { Sim } from '../src/core/sim';
 import { Rng } from '../src/core/math';
 import { distXZ, yawOf, angleDelta } from '../src/core/math';
-import { CAMPS, setMap } from '../src/data/world';
+import { CAMPS, setMap, type RegionId } from '../src/data/world';
+import { BOSSES, MEADOW, REGIONS } from '../src/data/regions';
 import { GROUP } from '../src/data/troupe';
 import { idleIntent } from '../src/player/player';
-import type { Answer } from '../src/data/enemies';
+import type { Answer, EnemyId } from '../src/data/enemies';
 
 /** Who is playing. `late` seconds to see a warning, `wobble` either side of the right moment, `miss` is how often they do nothing at all. */
 export interface Style { late: number; wobble: number; miss: number; answers: boolean; mash?: boolean; heals?: boolean; parryMash?: boolean; flees?: boolean }
@@ -15,18 +16,20 @@ export const STYLES = {
   masher: { late: 0.25, wobble: 0, miss: 1, answers: false, mash: true },
   parryMasher: { late: 0.25, wobble: 0, miss: 1, answers: false, parryMash: true },
 } satisfies Record<string, Style>;
+/** Who anybody goes for first, all else being equal. */
+const EASY: Record<EnemyId, number> = { puffspitter: 0, hushbell: 0, knitwitch: 0, dartmoth: 1, fizzbug: 1, fluffmite: 1, snagmole: 2, dustbunny: 3, kettleback: 3, silkblade: 3 };
 /** How long before the blow each answer wants to be pressed. */
 const WHEN: Record<Answer, number> = { parry: 0.11, jump: 0.28, dodge: 0.2 };
 
-/** The Kettle Rise group against somebody with no upgrades. */
-export function bout(seed: number, style: Style, opts: { secs?: number; weapon?: 'sword' | 'claws' | 'hammer' | 'staff'; each?: (s: Sim) => void } = {}) {
-  setMap(null); const sim = new Sim({ seed, empty: true }), c = CAMPS.find((q) => q.id === 'kettle')!, k = CAMPS.indexOf(c), rng = new Rng(seed * 7 + 3), p = sim.player;
-  for (const s of c.spawns) sim.spawn(s, c.x, c.z, k); p.carry(c.x, c.z - 14); if (opts.weapon) p.setWeapon(opts.weapon); p.mana = 60; if (style.heals) p.loadout[3] = 'purr';
+/** Any group or boss against somebody with no upgrades. Kettle Rise, if nobody says. */
+export function bout(seed: number, style: Style, opts: { in?: RegionId; camp?: string; lamps?: number; boss?: keyof typeof BOSSES; secs?: number; weapon?: 'sword' | 'claws' | 'hammer' | 'staff'; each?: (s: Sim) => void } = {}) {
+  const at = opts.in && opts.in !== 'meadow' ? REGIONS[opts.in] : null; setMap(at ?? null); const sim = new Sim({ seed, empty: true, lamps: opts.lamps ?? 0 }), c = opts.camp === 'night' ? { ...(at ?? MEADOW).night, id: 'night' } : CAMPS.find((q) => q.id === (opts.camp ?? 'kettle'))!, k = CAMPS.findIndex((q) => q.id === c.id), rng = new Rng(seed * 7 + 3), p = sim.player;
+  const big = opts.boss && BOSSES[opts.boss]; if (big) sim.spawn({ type: big.id, x: 0, z: 0 }, c.x, c.z, -1, true)!.become(big); else for (const s of c.spawns) sim.spawn(s, c.x, c.z, k); p.carry(c.x, c.z - (big ? 9 : 14)); if (opts.weapon) p.setWeapon(opts.weapon); p.mana = 60; if (style.heals) p.loadout[3] = 'purr';
   const plan = new Map<number, { at: number; do: Answer | 'none'; seen: number }>(), log = { most: 0, near: Infinity, unseen: 0, calls: 0, parries: 0, sharp: 0, guards: 0, hurt: 0, dodged: 0, blind: 0, by: {} as Record<string, number>, used: {} as Record<string, number>, rage: 0, panic: 0, lost: 0, heals: 0, warn: Infinity };
   const calledAt = new Map<number, number>(), landed: number[] = []; let hold = 0, tick = 0, hp = p.hp;
   for (; tick < 60 * (opts.secs ?? 180); tick++) {
-    const i = idleIntent(), foes = sim.enemies.filter((e) => e.targetable && !e.buried); if (!sim.enemies.some((e) => e.targetable) || !p.alive) break;
-    const order = ['puffspitter', 'dartmoth', 'snagmole', 'kettleback'], near = foes.slice().sort((a, b) => distXZ(a.pos, p.pos) - distXZ(b.pos, p.pos) + (order.indexOf(a.def.id) - order.indexOf(b.def.id)) * 0.6)[0];
+    const i = idleIntent(), foes = sim.enemies.filter((e) => e.targetable && !e.buried && !e.yielded); if (!sim.enemies.some((e) => e.targetable && !e.yielded) || !p.alive) break;
+    const near = foes.slice().sort((a, b) => distXZ(a.pos, p.pos) - distXZ(b.pos, p.pos) + (EASY[a.def.id] - EASY[b.def.id]) * 0.6)[0];
     i.camYaw = near ? yawOf(near.pos.x - p.pos.x, near.pos.z - p.pos.z) : sim.camYaw;
     let acted = false;
     for (const m of sim.telegraphs.pool) {
@@ -46,7 +49,7 @@ export function bout(seed: number, style: Style, opts: { secs?: number; weapon?:
     sim.tick(i); opts.each?.(sim);
     log.most = Math.max(log.most, sim.director.busy);
     for (const e of sim.events) {
-      if (e.type === 'telegraph') { const f = sim.enemies[e.enemy]!; if (!f.troupe) continue; const id = `${f.def.id}:${f.move!.id}`; if (f.step === 0) log.used[id] = (log.used[id] ?? 0) + 1; log.warn = Math.min(log.warn, f.atk.telegraph);
+      if (e.type === 'telegraph') { const f = sim.enemies[e.enemy]!; if (f.atk === f.def.mend) continue; const id = `${f.def.id}:${f.move!.id}`; if (f.step === 0) log.used[id] = (log.used[id] ?? 0) + 1; log.warn = Math.min(log.warn, f.atk.telegraph);
         if (f.step === 0 && !f.buried && Math.abs(angleDelta(i.camYaw, yawOf(f.pos.x - p.pos.x, f.pos.z - p.pos.z))) > GROUP.side + 0.05 && tick - (calledAt.get(e.enemy) ?? -1e9) > 200) log.unseen++; }
       else if (e.type === 'call') { log.calls++; calledAt.set(e.enemy, tick); } else if (e.type === 'parry') { log.parries++; if (e.sharp) log.sharp++; } else if (e.type === 'guard') log.guards++; else if (e.type === 'perfectDodge') log.dodged++;
       else if (e.type === 'hurt') { log.hurt++; } else if (e.type === 'rage' || e.type === 'panic' || e.type === 'lost') log[e.type]++;
@@ -55,6 +58,6 @@ export function bout(seed: number, style: Style, opts: { secs?: number; weapon?:
     sim.events.length = 0; hp = p.hp;
   }
   for (let n = 1; n < landed.length; n++) log.near = Math.min(log.near, landed[n]! - landed[n - 1]!);
-  const left = sim.enemies.filter((e) => e.targetable).length; sim.dispose();
+  const left = sim.enemies.filter((e) => e.targetable && !e.yielded).length; setMap(null); sim.dispose();
   return { won: !left && hp > 0, hp, secs: tick / 60, left, ...log };
 }

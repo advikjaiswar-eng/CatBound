@@ -99,7 +99,7 @@ export class Sim {
   spawn(s: Spawn, cx = 0, cz = 0, camp = -1, angry = false): Enemy | null {
     const e = this.enemies.find((q) => !q.active);
     if (!e) return null;
-    e.spawn(s.type, cx + s.x, cz + s.z, camp, angry, s.troupe);
+    e.spawn(s.type, cx + s.x, cz + s.z, camp, angry);
     return e;
   }
 

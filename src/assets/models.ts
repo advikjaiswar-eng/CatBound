@@ -241,7 +241,6 @@ function bunny(name: string, r: number, main: number, pale: number, angry: boole
   return group(name, group('body', b.mesh('fluff'), at(ear(1), r * 0.32, r * 1.75, 0), at(ear(-1), -r * 0.32, r * 1.75, 0)), at(foot('footL'), r * 0.5, r * 0.13, r * 0.25), at(foot('footR'), -r * 0.5, r * 0.13, r * 0.25));
 }
 export const dustbunny = () => bunny('dustbunny', 0.72, 0xb09c8c, 0xe2d4c4, true);
-export const dustkit = () => bunny('dustkit', 0.3, 0xc9b6a5, 0xf0e5d8, true);
 
 export function fizzbug() {
   const b = new Shape().ball(0xff5f45, 0.4, { p: [0, 0.48, 0], s: [1, 0.95, 1.05] }, 20).ball(EYE, 0.24, { p: [0, 0.44, 0.24], s: [1.15, 1, 0.9] }).box(EYE, 0.03, 0.5, 0.6, { p: [0, 0.62, -0.12] });

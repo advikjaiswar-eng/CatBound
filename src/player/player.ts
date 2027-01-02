@@ -2,6 +2,7 @@ import { ATTACK, DODGE, HERO, MOVE, PARRY, SIM } from '../data/tuning';
 import { DEFAULT_LOADOUT, MAGIC, MANA, SPELLS, type Loadout, type SpellId } from '../data/spells';
 import { WEAPON_IDS, WEAPONS, type AttackMove, type WeaponDef, type WeaponId } from '../data/weapons';
 import { START, WORLD } from '../data/world';
+import { GROUP } from '../data/troupe';
 import { angleDelta, approachAngle, clamp, copy, DEG, EPS, v3, yawOf, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
 import type { Enemy } from '../enemies/enemy';
@@ -209,7 +210,7 @@ export class Player {
   private locomotion(i: Intent, scale: number) {
     const len = Math.min(1, Math.hypot(i.moveX, i.moveZ));
     this.galloping = i.gallopHeld && len > 0.3 && !this.sim.inCombat && scale === 1 && (this.grounded || this.galloping);
-    const target = len * scale * (this.galloping ? MOVE.gallopSpeed * this.sim.perks.gallop : MOVE.runSpeed) * this.sim.perks.run;
+    const target = len * scale * (this.galloping ? MOVE.gallopSpeed * this.sim.perks.gallop : MOVE.runSpeed) * this.sim.perks.run * (this.grounded && this.sim.telegraphs.tangled(this.pos) ? GROUP.wool : 1);
     if (len < 0.05) { this.brake(); return; }
 
     const tx = (i.moveX / Math.hypot(i.moveX, i.moveZ)) * target, tz = (i.moveZ / Math.hypot(i.moveX, i.moveZ)) * target;

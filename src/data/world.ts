@@ -1,7 +1,7 @@
 import type { EnemyId } from './enemies';
 
-export interface Spawn { type: EnemyId; x: number; z: number; /** Fights as one of a group, with more than one thing to do. */ troupe?: true }
-export interface CampDef { id: string; name: string; x: number; z: number; radius: number; spawns: Spawn[]; /** Said when it is cleared. */ done?: string }
+export interface Spawn { type: EnemyId; x: number; z: number }
+export interface CampDef { id: string; name: string; x: number; z: number; radius: number; spawns: Spawn[]; /** Said when it is cleared. */ done?: string; /** How many may attack at once here, if not two. */ most?: number }
 
 export const WORLD = {
   seed: 9119 as number,
@@ -22,22 +22,21 @@ export const WORLD = {
 const MEADOW_START = { x: 0, z: -15, yaw: 0 };
 const MEADOW_LANTERN = { x: 0, z: 0, clearRadius: 11, interactRange: 3.6 };
 
-const at = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z }), together = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z, troupe: true });
+const at = (type: EnemyId, x: number, z: number): Spawn => ({ type, x, z });
 
 /** Roughly in order of difficulty. Each camp introduces one or two ideas. */
 export const MEADOW_CAMPS: readonly CampDef[] = [
-  { id: 'lint', name: 'Lint Hollow', x: 27, z: 27, radius: 9, spawns: [at('fluffmite', 0, 2), at('fluffmite', -3, -1), at('fluffmite', 3, -1)] },
-  { id: 'warren', name: 'Dustbowl Warren', x: 40, z: -12, radius: 10, spawns: [at('dustbunny', 0, 1), at('dustbunny', 4, -3), at('fizzbug', -4, -3), at('fizzbug', -5, 3)] },
-  { id: 'unravel', name: 'The Unravelling', x: -40, z: 22, radius: 11, spawns: [at('fluffmite', 2, 2), at('fluffmite', -2, 2), at('dartmoth', 5, -2), at('dartmoth', -5, -2), at('puffspitter', 0, -6)] },
-  { id: 'chapel', name: 'Hushed Chapel', x: -42, z: -24, radius: 11, spawns: [at('hushbell', 0, -5), at('snagmole', 4, 2), at('snagmole', -4, 2), at('fluffmite', 2, 5), at('fluffmite', -2, 5)] },
-  { id: 'kettle', name: 'Kettle Rise', x: 6, z: 58, radius: 12, spawns: [together('kettleback', 0, -3), together('puffspitter', 3, 3), together('dartmoth', -5, 0), together('snagmole', 6, -1)] },
-  { id: 'circle', name: 'The Knitting Circle', x: 14, z: -52, radius: 12, spawns: [at('silkblade', 0, 2), at('knitwitch', 0, -6), at('puffspitter', 6, -4)] },
+  { id: 'lint', name: 'Lint Hollow', x: 27, z: 27, radius: 9, spawns: [at('fluffmite', 0, 2), at('fluffmite', -3, -1), at('fluffmite', 3, -1)], most: 1 },
+  { id: 'warren', name: 'Dustbowl Warren', x: 40, z: -12, radius: 10, spawns: [at('dustbunny', 0, 1), at('dartmoth', 4, -3), at('fizzbug', -4, -3)] },
+  { id: 'unravel', name: 'The Unravelling', x: -40, z: 22, radius: 11, spawns: [at('fluffmite', 2, 2), at('dartmoth', 5, -2), at('dartmoth', -5, -2), at('puffspitter', 0, -6)] },
+  { id: 'chapel', name: 'Hushed Chapel', x: -42, z: -24, radius: 11, spawns: [at('hushbell', 0, -5), at('kettleback', 0, 1), at('snagmole', -4, 2)] },
+  { id: 'kettle', name: 'Kettle Rise', x: 6, z: 58, radius: 12, spawns: [at('kettleback', 0, -3), at('puffspitter', 3, 3), at('dartmoth', -5, 0), at('snagmole', 6, -1)] },
+  { id: 'circle', name: 'The Knitting Circle', x: 14, z: -52, radius: 12, spawns: [at('silkblade', 0, 2), at('knitwitch', 0, -6)] },
 ];
 
 /** The Hollow Night's last word before the lantern catches. */
 const MEADOW_AMBUSH: readonly Spawn[] = [
-  { type: 'fluffmite', x: 8, z: 0 }, { type: 'fluffmite', x: -8, z: 0 }, { type: 'fluffmite', x: 0, z: -9 },
-  { type: 'dartmoth', x: 7, z: 7 }, { type: 'dartmoth', x: -7, z: 7 },
+  { type: 'fluffmite', x: 8, z: 0 }, { type: 'fluffmite', x: -8, z: 0 }, { type: 'dartmoth', x: 7, z: 7 },
   { type: 'kettleback', x: 0, z: 9 }, { type: 'hushbell', x: -10, z: -8 }, { type: 'puffspitter', x: 10, z: -8 },
 ];
 

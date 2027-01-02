@@ -73,7 +73,7 @@ retakes the ten locked reference views, and `node tools/audit/regions.cjs <folde
 - **"Twin claws, low damage"** is per hit. Their total output is close to the sword's once critical hits build up.
 - **Staff aim and still casts** follow the camera. Everything else follows the stick, then the assist.
 - **Dodging out of a cast** before it goes off costs no mana.
-- **Healers and summoners** do not use up the 2 melee + 1 ranged attack slots, because their markers are harmless.
+- **Mending** does not use up one of the two turns a group shares, because it is harmless. The healer's own attacks do.
 
 ## Plan
 

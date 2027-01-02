@@ -1,6 +1,6 @@
 # The enemies, honestly
 
-Stage 2, first half. What each creature was before the change, and what is wrong with it. Only the four at **Kettle Rise** have been rebuilt. Everyone else still works as described here, until the author has seen that fight and said yes.
+Stage 2. What each creature was before the change, and what was wrong with it. All of them have been rebuilt since; what they do now is in the second half of this page.
 
 ## What is wrong with all of them
 1. Every ordinary creature had exactly **one** attack. After two fights you have seen everything it does.
@@ -11,7 +11,7 @@ Stage 2, first half. What each creature was before the change, and what is wrong
 6. Each lit lantern adds 25% health. That makes late fights longer, not better.
 
 ## One by one
-| Creature | Job | Boring | Unfair | Repeated | Plan |
+| Creature | Job | Boring | Unfair | Repeated | Plan at the time |
 |---|---|---|---|---|---|
 | Fluffmite | rusher | one claw swipe, no reason to fear or remember it | three at once can chain hits | 8 of 14 camps | keep for the first fight only, then cut |
 | Dust Kit | rusher | one tiny claw | none found | a small Fluffmite | merge into Fluffmite |
@@ -29,23 +29,35 @@ Stage 2, first half. What each creature was before the change, and what is wrong
 
 "None found" means none seen in the code or by bots. A person may find some.
 
-## Kettle Rise: the one rebuilt fight
-| Creature | Job | Blue: parry | Green: jump | Pink: dodge |
-|---|---|---|---|---|
-| Kettleback | blocker | shove; double knock, the second one waits | stomp | charge, once angry |
-| Puffspitter | archer | seed, which flies back at it; two seeds when angry | spores, if you stand close | lob; three lobs in a row |
-| Dartmoth | rusher | dart; there and back | low skim | drop from above |
-| Snagmole | ambusher | two claws | sweep | up from under you |
+## What they do now
+The author approved Kettle Rise, and asked for the closing ring and for the same fight everywhere. Moves are in `src/data/troupe.ts`. The last column is what each learns once that many lanterns are lit.
 
-Health is the same as before. Rules, all in `src/data/troupe.ts`:
-- At most 2 attack at once, and blows land at least a third of a second apart.
+| Creature | Job | Blue: parry | Green: jump | Pink: dodge | Learns |
+|---|---|---|---|---|---|
+| Fluffmite | rusher, the first fight | swipe | tumble | pounce | 1: two swipes |
+| Dartmoth | rusher | dart; there and back | low skim | drop from above | 1: dart, then skim |
+| Kettleback | blocker | shove; double knock, the second waits | stomp | charge, once angry | 4: stomp, then shove |
+| Dust Bunny | heavy, comes apart into two small Fluffmites | hug | two hops | sits on you | 3: three hops, the last one pink |
+| Puffspitter | archer | seed; two seeds when angry | spores, close up | lob; three lobs | 3: seed, then lob |
+| Snagmole | ambusher | two claws | sweep | up from under you | 2: under, then claw |
+| Fizzbug | bomber | kicks a spark | sparks all round | tosses one; blows itself up at the end | 1: kick, then toss |
+| Hushbell | healer, 25% | chime | toll | hush | 4: two tolls |
+| Knitwitch | controller | needle; shoo | trip thread | wool, which slows the ground for 6 s | 2: two needles |
+| Silkblade | duellist | two cuts; one late; lunge | low reap | falls on you | 1: cut, reap, lunge |
+| Sable | boss | as the Silkblade | | | second half: a longer dance, and lunges both ways |
+| The Ship's Boiler | boss | shove twice; rivet | stomp | charge | second half, lid off: three rivets, a rolling stomp, steam |
+
+The Dust Kit is gone. The Dust Bunny shares the blocker's weight but not its shield; it is the weakest case for one job each.
+
+Rules, all in `src/data/troupe.ts`:
+- **The ring.** It closes on Wick at the Snuffer's own speed and shape: plain to parry, teeth to jump, dashes to dodge. When it touches the small one at his feet, press. It is only there if the blow would land on him.
+- At most 2 attack at once, and blows land at least 0.4 s apart. In the first fight, one at a time.
 - An attack from behind is called out first, with a sound and an arrow.
-- The Kettleback stands between Wick and the Puffspitter. The Dartmoth goes round the side.
-- Healing calls the Snagmole.
-- When one goes down the others react: some freeze, the Kettleback gets angry, a hurt Dartmoth backs off.
-- Lose them and they search, then go home.
-- A sharp parry knocks the Kettleback's lid off.
+- Blockers stand in front of archers, healers and the controller. Rushers go round the side. Healing calls the Snagmole.
+- When one goes down the others react. Lose them and they search, then go home.
+- Quick cuts do not stop a blow that has begun. Heavy attacks, magic and a parry do.
+- Lanterns add no health. They add damage (45% each, 25% for the big ones), new moves, and a shorter rest between attacks. Warnings never get shorter.
 
 ## SUGGESTIONS
-- Drop the 25% health per lantern once groups are better. Keep the extra damage and add new attacks instead.
-- The healer's and controller's markers are green too. Change that colour before they join a group, because green now means jump.
+- One named elite in each area, with one move nobody else has, a reason to be there, and something worth winning.
+- Weapons that change the answer: what a parry leads to should differ for each of them.

@@ -1,7 +1,7 @@
 import { clamp, distXZ, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
 import type { Spawn } from '../data/world';
-import { ENEMIES, type EnemyDef } from '../data/enemies';
+import { ENEMIES, strikes, type EnemyDef } from '../data/enemies';
 import type { Enemy } from '../enemies/enemy';
 import { clearing, route, smoothed, Walker, wayThrough, type P } from '../world/route';
 import type { NpcId } from '../data/regions';
@@ -283,7 +283,7 @@ export class Clear implements Work {
   }
   private next() {
     this.wave++; this.t = 0; this.foes = []; const c = this.d.chief;
-    for (const s of this.d.waves[this.wave]!) { const at = clearing(this.sim.terrain, { x: this.d.x + s.x, z: this.d.z + s.z }), e = this.sim.spawn({ type: s.type, ...at }, 0, 0, -1, true); if (e) { const k = 1 + (this.d.steeper ?? 0) * Math.max(0, this.wave - 5); if (k > 1) { e.def = { ...e.def, hp: Math.round(e.def.hp * k), attack: { ...e.def.attack, damage: Math.round(e.def.attack.damage * (1 + (k - 1) * 0.5)) } }; e.hp = e.def.hp; } this.foes.push(e); this.sim.emit({ type: 'enemySpawn', pos: { ...e.pos } }); } }
+    for (const s of this.d.waves[this.wave]!) { const at = clearing(this.sim.terrain, { x: this.d.x + s.x, z: this.d.z + s.z }), e = this.sim.spawn({ type: s.type, ...at }, 0, 0, -1, true); if (e) { const k = 1 + (this.d.steeper ?? 0) * Math.max(0, this.wave - 5); if (k > 1) { e.def = { ...strikes(e.def, (a) => ({ ...a, damage: Math.round(a.damage * (1 + (k - 1) * 0.5)) })), hp: Math.round(e.def.hp * k) }; e.hp = e.def.hp; } this.foes.push(e); this.sim.emit({ type: 'enemySpawn', pos: { ...e.pos } }); } }
     if (c && this.wave === this.d.waves.length - 1) { const at = clearing(this.sim.terrain, this.d), e = this.sim.spawn({ type: c.type, ...at }, 0, 0, -1, true), q = ENEMIES[c.type]; if (e) { e.become({ ...q, name: c.name, hp: c.hp, scale: (q.scale ?? 1) * c.scale, radius: q.radius * Math.sqrt(c.scale), height: q.height * c.scale, poise: q.poise * 1.6, elite: true }); this.chief = e; this.foes.push(e); this.sim.emit({ type: 'enemySpawn', pos: { ...e.pos } }); } }
   }
 }

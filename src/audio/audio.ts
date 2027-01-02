@@ -15,7 +15,7 @@ type Foe = EnemyId;
 /** What each thing in the dark is made of, so it sounds like that when it notices you, winds up, and comes apart. */
 const FOES: Record<Foe, { alert: [Cut, number]; wind: [Cut, number]; end: [Cut, number]; hard?: boolean }> = {
   fluffmite: { alert: ['rustle', 1], wind: ['twist', 1], end: ['lint', 1] }, dartmoth: { alert: ['wings', 1.3], wind: ['wings', 1.7], end: ['wings', 0.9] }, puffspitter: { alert: ['pop', 0.8], wind: ['pop', 0.6], end: ['splat', 1.1] },
-  kettleback: { alert: ['lid', 1], wind: ['lid', 0.6], end: ['clang', 0.8], hard: true }, dustbunny: { alert: ['lint', 1.3], wind: ['stones', 1.3], end: ['lint', 0.8] }, dustkit: { alert: ['lint', 1.7], wind: ['lint', 1.5], end: ['lint', 1.4] },
+  kettleback: { alert: ['lid', 1], wind: ['lid', 0.6], end: ['clang', 0.8], hard: true }, dustbunny: { alert: ['lint', 1.3], wind: ['stones', 1.3], end: ['lint', 0.8] },
   fizzbug: { alert: ['buzz', 1.1], wind: ['buzz', 1.6], end: ['pop', 1] }, snagmole: { alert: ['stones', 1], wind: ['stones', 0.8], end: ['stones', 0.7] }, hushbell: { alert: ['chime', 0.5], wind: ['chime', 0.7], end: ['ring', 0.6], hard: true },
   knitwitch: { alert: ['steel', 1.3], wind: ['twist', 1.4], end: ['cloth', 0.8] }, silkblade: { alert: ['steel', 1], wind: ['steel', 0.8], end: ['wings', 0.7] },
 };

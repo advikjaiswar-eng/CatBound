@@ -1,45 +1,48 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PARRY, SIM } from '../src/data/tuning';
-import { ENEMIES } from '../src/data/enemies';
-import { MOVES, TROUPE } from '../src/data/troupe';
+import { ENEMIES, type EnemyId } from '../src/data/enemies';
+import { BOILER, BOILER_LATE, MOVES, SABLE_LATE, type Move } from '../src/data/troupe';
+import { LEAD, PRESS } from '../src/duel/warn';
+import { closing, untilPress } from '../src/vfx/timing';
 import { MEADOW_CAMPS } from '../src/data/world';
-import { REGIONS } from '../src/data/regions';
+import { BOSSES, REGIONS } from '../src/data/regions';
 import { WICK } from '../src/duel/wick';
 import { initPhysics } from '../src/world/physics';
 import { freshSave, parseSave } from '../src/save/save';
 import { make } from './helpers';
 beforeAll(() => initPhysics());
 
-const all = Object.entries(MOVES).flatMap(([who, list]) => list.map((m) => ({ who, m })));
+const BIG = { boiler: BOSSES.boiler, sable: BOSSES.sable }, EXTRA: Record<string, readonly Move[]> = { boiler: [...BOILER, ...BOILER_LATE.filter((m) => !BOILER.some((q) => q.id === m.id))], sable: SABLE_LATE.filter((m) => m.id === 'dance' || m.id === 'there') };
+const all = Object.entries({ ...MOVES, ...EXTRA }).flatMap(([who, list]) => list.map((m) => ({ who, m })));
 /** One creature, told to do one thing, with Wick standing where it will land. */
-const one = (who: keyof typeof MOVES, id: string, dist: number) => {
-  const g = make(), e = g.sim.spawn({ type: who, x: 0, z: 0, troupe: true }, g.p.pos.x, g.p.pos.z + dist, -1, true)!, m = MOVES[who].find((q) => q.id === id)!;
-  e.def = { ...e.def, moves: [{ ...m, when: undefined }], poise: 1e6, hp: 9999 }; e.hp = 9999; e.cooldown = 0; e.yaw = Math.PI; return { ...g, e, m };
+const one = (who: string, id: string, dist: number) => {
+  const big = BIG[who as keyof typeof BIG], g = make(), e = g.sim.spawn({ type: big?.id ?? who as EnemyId, x: 0, z: 0 }, g.p.pos.x, g.p.pos.z + dist, -1, true)!, m = (EXTRA[who] ?? MOVES[who as EnemyId]).find((q) => q.id === id)!; if (big) e.become(big);
+  e.def = { ...e.def, moves: [{ ...m, when: undefined, from: 0 }], poise: 1e6, hp: 9999, phase: undefined, evade: 0 }; e.hp = 9999; e.cooldown = 0; e.yaw = Math.PI; return { ...g, e, m };
 };
-const reach = (who: string, id: string) => (who === 'puffspitter' && id !== 'spores' ? 7 : who === 'dartmoth' ? 5 : who === 'snagmole' && id === 'under' ? 6 : 2);
+const reach = (who: string, m: Move) => { const a = m.strikes[0]!; return Math.max(m.near ?? 0, who === 'boiler' ? 3 : 0) ? Math.min(a.range - 0.5, Math.max((m.near ?? 0) + 1.5, who === 'boiler' ? 3 : 0)) : a.shape.kind === 'burrow' ? 6 : a.shape.kind === 'leap' ? 5 : 2; };
 
 describe('what each of them can do', () => {
   it('is three or more things, in different rhythms, with fair warning and time to hit back', () => {
-    for (const [who, list] of Object.entries(MOVES)) {
+    for (const [who, list] of Object.entries({ ...MOVES, boiler: BOILER, late: BOILER_LATE })) {
       expect(list.filter((m) => m.when !== 'angry').length, who).toBeGreaterThanOrEqual(3); expect(new Set(list.flatMap((m) => m.strikes.map((s) => s.answer))).size, who).toBe(3);
       expect(new Set(list.map((m) => m.strikes.map((s) => s.telegraph).join())).size, who).toBeGreaterThanOrEqual(3);
-      for (const m of list) for (const s of m.strikes) { expect(s.answer, m.id).toBeTruthy(); expect(s.pose, m.id).toBeTruthy(); expect(s.telegraph).toBeGreaterThanOrEqual(0.5); expect(s.telegraph).toBeGreaterThan(PARRY.tell); expect(s.recover).toBeGreaterThanOrEqual(0.5); }
+      for (const m of list) for (const s of m.strikes) { expect(s.answer, m.id).toBeTruthy(); expect(s.pose, m.id).toBeTruthy(); expect(s.telegraph).toBeGreaterThanOrEqual(0.5); expect(s.telegraph).toBeGreaterThan(PARRY.tell); if (s.shape.kind !== 'blast') expect(s.recover).toBeGreaterThanOrEqual(0.5); }
     }
   });
-  it('is not more health than before', () => { for (const k of Object.keys(TROUPE) as (keyof typeof TROUPE)[]) { expect(TROUPE[k].hp).toBe(ENEMIES[k].hp); expect(TROUPE[k].poise).toBe(ENEMIES[k].poise); } });
+  it('is not more health further on', () => { expect(Object.fromEntries(Object.values(ENEMIES).map((d) => [d.id, d.hp]))).toEqual({ fluffmite: 42, dartmoth: 34, puffspitter: 38, kettleback: 110, dustbunny: 85, fizzbug: 24, snagmole: 58, hushbell: 40, knitwitch: 78, silkblade: 260 }); expect(BOSSES.boiler.hp).toBe(760); expect(BOSSES.sable.hp).toBe(620); });
 
   // Every blow: it lands if nothing is done, the right answer gets past it, and a jump or a parry at the wrong colour does not.
   for (const { who, m } of all) it(`${who} ${m.id}`, () => {
-    const play = (answer: 'none' | 'parry' | 'jump' | 'dodge') => {
-      const g = one(who as keyof typeof MOVES, m.id, reach(who, m.id)); const used = new Set<number>();
-      g.run(5.5, () => {
-        const t = g.sim.telegraphs.pool.find((q) => q.active && q.tone === 'danger' && !used.has(q.id) && q.contains(g.p.pos) && q.left < { none: -1, parry: 0.1, jump: 0.28, dodge: 0.2 }[answer]); if (!t) return {};
+    const play = (how: 'none' | 'right' | 'parry' | 'jump' | 'dodge') => {
+      const g = one(who, m.id, reach(who, m)); const used = new Set<number>();
+      g.run(9, () => {
+        const t = g.sim.telegraphs.pool.find((q) => q.active && q.tone === 'danger' && !used.has(q.id) && q.contains(g.p.pos) && q.left < { none: -1, parry: 0.1, jump: 0.28, dodge: 0.2 }[how === 'right' ? q.answer! : how]); if (!t) return {}; const answer = how === 'right' ? t.answer! : how;
         used.add(t.id); return answer === 'parry' ? { parryPressed: true } : answer === 'jump' ? { jumpPressed: true } : { dodgePressed: true, moveX: 1 };
       }, () => { g.p.hp = 100; return g.e.state === 'chase' && g.of('telegraph').length > 0 && g.e.lands.length === 0; });
       return { hurt: g.of('hurt').length, parry: g.of('parry').length, blows: g.of('telegraph').length };
     };
-    const want = m.strikes[0]!.answer!; expect(play('none').hurt, 'left alone').toBeGreaterThan(0); expect(play(want).hurt, want).toBe(0); expect(play('dodge').hurt, 'dodge').toBe(0);
-    for (const wrong of ['parry', 'jump'] as const) if (wrong !== want) expect(play(wrong).hurt, `${wrong} at a ${want}`).toBeGreaterThan(0);
+    expect(play('none').hurt, 'left alone').toBeGreaterThan(0); expect(play('right').hurt, 'the right answers').toBe(0); expect(play('dodge').hurt, 'dodge').toBe(0);
+    for (const wrong of ['parry', 'jump'] as const) if (wrong === 'parry' ? m.strikes[0]!.answer !== 'parry' : m.strikes.some((q) => q.answer !== 'jump')) expect(play(wrong).hurt, `only ever a ${wrong}`).toBeGreaterThan(0);
   }, 20000);
 });
 
@@ -52,7 +55,6 @@ describe('the parry', () => {
   it('works with every weapon', () => { for (const w of ['sword', 'claws', 'hammer', 'staff'] as const) expect(at(5, w).of('parry').length, w).toBe(1); });
   it('takes the lid off when it is sharp, and not when it is only clean', () => { expect(at(4).e.shielded).toBe(false); expect(at(11).e.shielded).toBe(true); });
   it('sends a seed home', () => { const g = one('puffspitter', 'seed', 7); let done = false; g.run(4, () => { const t = g.sim.telegraphs.pool.find((q) => q.active); if (!done && t && t.left < 0.09) { done = true; return { parryPressed: true }; } return {}; }, () => g.of('hit').length > 0); expect(g.of('parry')[0]?.bolt).toBe(true); expect(g.e.hp).toBeLessThan(9999); });
-  it('does nothing to the creatures who have not learned this yet', () => { const g = make(); g.sim.spawn({ type: 'fluffmite', x: 0, z: 2 }, g.p.pos.x, g.p.pos.z, -1, true); g.run(6, (k) => ({ parryPressed: k % 9 === 0 }), () => g.of('hurt').length > 0); expect(g.of('hurt').length).toBe(1); expect(g.of('parry').length).toBe(0); });
 });
 
 describe('the group', () => {
@@ -72,7 +74,20 @@ describe('the group', () => {
   it('looks for him when it loses him, and goes home', () => {
     const g = camp(); g.run(2, {}, () => { g.p.hp = 100; }); g.p.carry(6, 24); g.run(1); expect(g.of('lost').length).toBeGreaterThan(0); expect(g.sim.enemies.some((e) => e.active && e.state === 'search')).toBe(true); g.run(14); expect(g.sim.enemies.filter((e) => e.active).every((e) => ['idle', 'patrol'].includes(e.state))).toBe(true);
   });
-  it('is only at Kettle Rise, until it is liked', () => { const spots = [...MEADOW_CAMPS, ...Object.values(REGIONS).flatMap((r) => r?.camps ?? [])].filter((c) => c.spawns.some((s) => s.troupe)); expect(spots.map((c) => c.id)).toEqual(['kettle']); });
+  it('is in every fight, a mixture and not a crowd', () => { for (const c of [...MEADOW_CAMPS, ...Object.values(REGIONS).flatMap((r) => r?.camps ?? [])]) { const kinds = new Set(c.spawns.map((s) => s.type)).size; expect(c.spawns.length, c.id).toBeLessThanOrEqual(4); if (c.id !== 'lint') expect(kinds, c.id).toBeGreaterThanOrEqual(2); } });
+});
+
+describe('the closing ring', () => {
+  it('says press at the moment pressing works, for every blow there is', () => {
+    for (const { who, m } of all) {
+      if (m.strikes[0]!.shape.kind === 'blast') continue;
+      const g = one(who, m.id, reach(who, m)), used = new Set<number>(); let rings = 0;
+      g.run(9, () => { const q = closing(g.sim).find((t) => !used.has(t.id) && untilPress(t) <= 0.5); if (!q) return {}; used.add(q.id); rings++; return q.answer === 'parry' ? { parryPressed: true } : q.answer === 'jump' ? { jumpPressed: true } : { dodgePressed: true, moveX: 1 }; }, () => { g.p.hp = 100; return g.e.state === 'chase' && g.of('telegraph').length > 0 && g.e.lands.length === 0; });
+      expect(rings, `${who} ${m.id}: rings`).toBeGreaterThan(0); expect(g.of('hurt').length, `${who} ${m.id}`).toBe(0); expect(g.of('parry').every((p) => p.sharp), `${who} ${m.id}: sharp`).toBe(true);
+    }
+  }, 60000);
+  it('is the same ring as the Snuffer\'s', () => { expect(LEAD).toBe(36); expect(PRESS).toEqual({ parry: 4, jump: 10, dodge: 7 }); });
+  it('is only there for a blow that would land', () => { const g = one('kettleback', 'shove', 2); g.run(3, {}, () => g.sim.telegraphs.pool.some((t) => t.active && t.left < 0.3)); expect(closing(g.sim).length).toBe(1); g.p.carry(g.p.pos.x + 12, g.p.pos.z); expect(closing(g.sim).length).toBe(0); });
 });
 
 describe('controls', () => {

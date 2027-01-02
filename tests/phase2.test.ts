@@ -96,7 +96,7 @@ describe('spells', () => {
     const g = make(); const e = g.sim.spawn({ type: 'silkblade', x: 0, z: 2 }, g.p.pos.x, g.p.pos.z, -1, true)!; e.yaw = Math.PI;
     e.chill(); (e as unknown as { freezeIn: number }).freezeIn = 0;
     g.run(6, () => { (e as unknown as { chillT: number }).chillT = 5; return {}; }, () => { const m = g.sim.telegraphs.pool.find((q) => q.active); if (m) expect(m.fill).toBeCloseTo(e.windup, 5); return g.of('hurt').length > 0; });
-    expect(g.of('hurt')[0]!.at - g.of('telegraph')[0]!.at).toBeCloseTo(0.6 / MAGIC.chill.scale, 1);
+    const took = g.of('hurt')[0]!.at - g.of('telegraph').at(-1)!.at; expect(e.def.moves.flatMap((m) => m.strikes).some((s) => Math.abs(s.telegraph / MAGIC.chill.scale - took) < 0.05), `${took}`).toBe(true);
   });
   it('Thunder Pounce crosses 11 m, hits, and chains to three more', () => {
     const g = cast('thunder'); const a = dummy(g.sim, 'fluffmite', 11); for (const x of [3, 6, 9, 12]) dummy(g.sim, 'fluffmite', 11, x);
@@ -121,35 +121,33 @@ describe('spells', () => {
 
 describe('new enemies', () => {
   const put = (g: ReturnType<typeof make>, type: EnemyId, z: number, x = 0) => g.sim.spawn({ type, x, z }, g.p.pos.x, g.p.pos.z, -1, true)!;
-  it('Dust Bunny splits into three on death, and the kits do not split', () => {
+  it('Dust Bunny comes apart into two small Fluffmites, and they do not', () => {
     const g = make(); const e = put(g, 'dustbunny', 5); e.takeHit(999, 0, 0, 0); g.run(0.1);
-    const kits = g.sim.enemies.filter((q) => q.targetable); expect(kits.map((k) => k.def.id)).toEqual(['dustkit', 'dustkit', 'dustkit']); for (const k of kits) k.takeHit(999, 0, 0, 0); g.run(0.1); expect(g.sim.enemies.some((q) => q.targetable)).toBe(false);
+    const kits = g.sim.enemies.filter((q) => q.targetable); expect(kits.map((k) => k.def.id)).toEqual(['fluffmite', 'fluffmite']); expect(kits.every((k) => k.hp === 16 && k.crumb)).toBe(true); for (const k of kits) k.takeHit(999, 0, 0, 0); g.run(0.1); expect(g.sim.enemies.some((q) => q.targetable)).toBe(false);
   });
   it('Fizzbug hurts its friends, and killing it first defuses it', () => {
-    const g = make(); put(g, 'fizzbug', 3); const pal = dummy(g.sim, 'fluffmite', 1.5, 1.5); g.run(5, {}, () => g.of('blast').length > 0); expect(g.of('blast').length).toBe(1); expect(g.of('hurt')[0]!.damage).toBe(22); expect(pal.hp).toBeLessThan(1e6); g.run(0.6); expect(g.sim.enemies.filter((q) => q.active && q.def.id === 'fizzbug').length).toBe(0);
-    const h = make(); const f = put(h, 'fizzbug', 2); h.run(5, {}, () => f.state === 'telegraph'); f.takeHit(99, 0, 0, 0); h.run(2); expect(h.of('blast').length + h.of('hurt').length).toBe(0);
+    const g = make(); put(g, 'fizzbug', 3).angry = true; const pal = dummy(g.sim, 'fluffmite', 1.5, 1.5); g.run(12, {}, () => { g.p.hp = 100; return g.of('blast').length > 0; }); expect(g.of('blast').length).toBe(1); expect(g.of('hurt').at(-1)!.damage).toBe(22); expect(pal.hp).toBeLessThan(1e6); g.run(1.1); expect(g.sim.enemies.filter((q) => q.active && q.def.id === 'fizzbug').length).toBe(0);
+    const h = make(); const f = put(h, 'fizzbug', 2); f.angry = true; h.run(5, {}, () => f.state === 'telegraph'); f.takeHit(99, 0, 0, 0); h.run(2); expect(h.of('blast').length + h.of('hurt').length).toBe(0);
   });
   it('Snagmole is untouchable underground, then exposed after erupting', () => {
-    const g = make(); const e = put(g, 'snagmole', 9); g.run(6, {}, () => e.buried); expect(e.buried).toBe(true); expect(g.sim.combat.inRadius(e.pos, 5)).toHaveLength(0);
+    const g = make(); const e = put(g, 'snagmole', 9); e.def = { ...e.def, moves: e.def.moves.filter((m) => m.id === 'under') }; g.run(6, {}, () => e.buried); expect(e.buried).toBe(true); expect(g.sim.combat.inRadius(e.pos, 5)).toHaveLength(0);
     g.run(6, {}, () => g.of('emerge').length > 0); expect(e.hittable).toBe(true); expect(g.of('hurt').length).toBe(1); g.run(0.5); expect(e.state).toBe('recover');
   });
   it('Hushbell heals allies only if its marker completes', () => {
-    const go = (interrupt: boolean) => { const g = make(); const pal = dummy(g.sim, 'fluffmite', 9, 2, 100); pal.hp = 20; const b = put(g, 'hushbell', 9); b.cooldown = 0; g.run(4, {}, () => { if (interrupt && b.state === 'telegraph') b.takeHit(1, 99, 0, 0); return g.of('enemyHeal').length > 0 || g.of('stagger').length > 0; }); return pal.hp; };
-    expect(go(false)).toBe(55); expect(go(true)).toBe(20);
+    const go = (interrupt: boolean) => { const g = make(); const pal = dummy(g.sim, 'fluffmite', 9, 2, 100); pal.hp = 20; const b = put(g, 'hushbell', 9); b.cooldown = 99; g.run(4, {}, () => { if (interrupt && b.state === 'telegraph') b.takeHit(1, 99, 0, 0); return g.of('enemyHeal').length > 0 || g.of('stagger').length > 0; }); return pal.hp; };
+    expect(go(false)).toBe(45); expect(go(true)).toBe(20);
   });
-  it('Knitwitch never exceeds four kits', () => {
-    const g = make(); const w = put(g, 'knitwitch', 10); w.hp = 1e6; let most = 0; g.run(40, {}, () => { g.p.hp = 100; most = Math.max(most, g.sim.enemies.filter((q) => q.targetable && q.def.id === 'dustkit').length); }); expect(most).toBe(4);
-  });
-  it('Silkblade chains three attacks, each telegraphed', () => {
-    const g = make(); const e = put(g, 'silkblade', 3); g.run(8, {}, () => { g.p.hp = 100; return e.state === 'recover'; }); expect(g.of('telegraph').length).toBe(3); for (const a of [ENEMIES.silkblade.attack, ...ENEMIES.silkblade.chain!]) { expect(a.telegraph).toBeGreaterThanOrEqual(0.5); expect(a.telegraph).toBeLessThanOrEqual(1); }
+  it('Knitwitch leaves wool that slows him, hurts nobody, and goes away', () => {
+    const g = make(); const w = put(g, 'knitwitch', 8); w.def = { ...w.def, moves: w.def.moves.filter((m) => m.id === 'wool') }; w.cooldown = 0; g.run(8, {}, () => { g.p.hp = 100; return g.sim.telegraphs.tangled(g.p.pos); }); expect(g.sim.telegraphs.tangled(g.p.pos)).toBe(true); w.active = false;
+    for (const m of g.sim.telegraphs.pool) if (m.tone !== 'web') m.active = false; const n = g.of('hurt').length, z = g.p.pos.z; g.run(0.5); const from = g.p.pos.z; g.run(0.4, { moveZ: -1 }); const slow = Math.abs(g.p.pos.z - from); expect(slow).toBeLessThan(8 * 0.4 * 0.6); expect(z).toBeDefined(); g.run(7); expect(g.of('hurt').length).toBe(n); expect(g.sim.telegraphs.pool.some((m) => m.active)).toBe(false);
   });
   it('a two-minute brawl with everything stays bounded and finite', () => {
-    const g = make(true); (Object.keys(ENEMIES) as EnemyId[]).forEach((t, k) => put(g, t, Math.cos(k) * 9, Math.sin(k) * 9)); let m = 0, r = 0, most = 0;
+    const g = make(true); (Object.keys(ENEMIES) as EnemyId[]).forEach((t, k) => put(g, t, Math.cos(k) * 9, Math.sin(k) * 9)); let m = 0, most = 0;
     g.run(120, (k) => ({ moveX: Math.sin(k / 50), moveZ: Math.cos(k / 70), attackPressed: k % 22 === 0, attackHeld: k % 88 < 40, dodgePressed: k % 95 === 0, castSlot: k % 130 === 0 ? (k / 130) % 4 : -1, swapPressed: k % 600 === 0 }), () => {
-      g.p.hp = 100; g.p.mana = 100; for (const e of g.sim.enemies) if (e.targetable && e.def.id !== 'dustkit') e.hp = e.def.hp;
-      m = Math.max(m, g.sim.director.count('melee')); r = Math.max(r, g.sim.director.count('ranged')); most = Math.max(most, g.sim.enemies.filter((e) => e.active).length);
+      g.p.hp = 100; g.p.mana = 100; for (const e of g.sim.enemies) if (e.targetable && !e.crumb) e.hp = e.def.hp;
+      m = Math.max(m, g.sim.director.busy); most = Math.max(most, g.sim.enemies.filter((e) => e.active).length);
       for (const e of g.sim.enemies) if (e.active) expect(Number.isFinite(e.pos.x + e.pos.y + e.pos.z)).toBe(true);
-    }); expect(m).toBe(2); expect(r).toBe(1); expect(most).toBeLessThan(40); expect(g.of('telegraph').filter((e) => e.at > 100).length).toBeGreaterThan(3);
+    }); expect(m).toBe(2); expect(most).toBeLessThan(40); expect(g.of('telegraph').filter((e) => e.at > 100).length).toBeGreaterThan(3);
   });
 });
 
