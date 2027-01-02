@@ -290,3 +290,5 @@ the further Wick has come.
   stay as long as before. The Snuffer's fight is not touched.
 - Two farewell lines changed so that they do not send Wick off at once. Marrow: "East road, past the cliff. When you're done helping
   here." Bristle: "Shore road, when you're done here. I'll be there before you."
+- **A place has no name until Wick steps into it** (the author's rule). The goal, the gate, Hob's cart, the journal and the title
+  card leave it out, and so do Marrow's and Tansy's lines about the next lantern.

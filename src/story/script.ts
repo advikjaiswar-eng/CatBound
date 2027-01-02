@@ -103,7 +103,7 @@ const MEADOW: Step[] = [
     { show: { shot: 'low', do: 'stern', also: { marrow: 'stern' }, hero: 'up', secs: 1.8, sfx: 'strap' } },
     ['marrow', 'You\'re the one that lit it.', { shot: 'over', do: 'stern', hero: 'nod' }],
     ['marrow', 'Smaller than I\'d heard.', { shot: 'hero', hero: 'proud' }],
-    ['marrow', 'Marrow. I keep the forge at Amberwood. I saw the sky change, and I put my coat on. That was last night.', { shot: 'close', do: 'none' }],
+    ['marrow', 'Marrow. I keep a forge, past the cliff. I saw the sky change, and I put my coat on. That was last night.', { shot: 'close', do: 'none' }],
     ...(s.lanterns.meadow?.now === 'ember' ? [['marrow', 'Shutters half closed. That lets things in. You\'ll learn.', { shot: 'over', do: 'shake' }]] as Beat[] : [['marrow', 'Shutters wide. Good. That\'s how you do it. Leave them nowhere to stand.', { shot: 'over', do: 'nod' }]] as Beat[]),
     { ask: [
       { label: 'Tilt your head: leave who?', do: 'tilt', then: [['marrow', 'Moths.', { shot: 'close', do: 'stern' }], { show: { shot: 'hero', hero: 'startle', secs: 1.1 } }] },
@@ -112,7 +112,7 @@ const MEADOW: Step[] = [
     ['pip', 'It took ELEVEN JARS!', { shot: 'close', do: 'hop', put: { pip: [1.5, -0.2] } }],
     ['marrow', 'It took eleven jars.', { shot: 'close', do: 'sad' }],
     ['marrow', 'East road, past the cliff. When you\'re done helping here.', { shot: 'two', do: 'point', hero: 'nod' }]] } },
-  { id: 'free', goal: 'Take the road to Amberwood', do: 'free' },
+  { id: 'free', goal: 'Follow the open road', do: 'free' },
 ];
 
 // ---------------------------------------------------------------- chapter 2
@@ -185,9 +185,9 @@ const AMBERWOOD: Step[] = [
     { ask: [
       { label: 'Sit down next to him', flag: 'sat', do: 'sit', then: [{ show: { shot: 'back', hero: 'sit', also: { marrow: 'sit' }, secs: 3.4 } }, ['marrow', 'You don\'t say much.', { shot: 'close', do: 'sit', hero: 'sit' }], ['marrow', 'Good.', { shot: 'close', do: 'sit' }]] },
       { label: 'Look at Flicker', do: 'look', then: [['flicker', 'All going the same way? Towards what?', { shot: 'moth', do: 'tilt' }], ['marrow', 'Does it matter?', { shot: 'close', do: 'angry' }], ['flicker', '...No. I suppose not. I\'m sorry about your boy.', { shot: 'moth', do: 'sad' }], { show: { shot: 'close', on: 'marrow', also: { marrow: 'look' }, secs: 1.8 } }] }] },
-    ['marrow', 'There\'s a third lantern in the deep wood. Nobody goes there. The trees talk.', { shot: 'over', do: 'point' }],
+    ['marrow', 'There\'s a third lantern, further on. Nobody goes there. The trees talk.', { shot: 'over', do: 'point' }],
     ['marrow', 'And if you\'ve petals to spend, I\'ve an edge to put on that gate.', { shot: 'two', do: 'nod', hero: 'nod' }] ] } },
-  { id: 'free', goal: 'Take the path into the deep wood', do: 'free' },
+  { id: 'free', goal: 'Follow the open road', do: 'free' },
 ];
 
 // ---------------------------------------------------------------- chapter 3
@@ -287,8 +287,8 @@ const HOLLOWS: Step[] = [
       { label: 'Tilt your head: that\'s not what you said before', do: 'tilt', then: [['tansy', 'Isn\'t it? What did I say?', { shot: 'close', do: 'think' }], ['tansy', 'The sky crying. Did I? No... that\'s what we told the little ones, so they\'d go out and play in it.', { shot: 'over', do: 'look' }], { show: { shot: 'close', on: 'tansy', also: { tansy: 'down' }, secs: 2.4 } }] },
       { label: 'Lie down and make a shape in it', do: 'sprawl', then: [{ show: { shot: 'high', hero: 'sprawl', also: { tansy: 'laugh' }, secs: 2.2, sfx: 'land' } }, ['tansy', 'Ha! We did that! You\'d lie down, and wave your arms, and it made wings.', { shot: 'close', do: 'cheer', hero: 'sit' }], ['tansy', 'It made... wings.', { shot: 'close', do: 'down' }]] }] },
     ['tansy', 'Mother always shut the windows, when it snowed. Isn\'t that funny? I\'d not thought of that in years.', { shot: 'close', do: 'away' }],
-    ['tansy', 'The next one\'s on the coast. Mind the captain. She lies, but only about the important things.', { shot: 'two', do: 'wave', hero: 'nod' }]) } },
-  { id: 'free', goal: 'Follow the north road to the sea', do: 'free' },
+    ['tansy', 'The next one\'s further on. Mind the captain. She lies, but only about the important things.', { shot: 'two', do: 'wave', hero: 'nod' }]) } },
+  { id: 'free', goal: 'Follow the open road', do: 'free' },
 ];
 
 // ---------------------------------------------------------------- chapter 4
@@ -372,7 +372,7 @@ const LOWTIDE: Step[] = [
     ['flicker', 'We\'ve got the same one. At home. It\'s a lullaby.', { shot: 'moth', do: 'sad' }],
     ['bristle', 'Is it, now? It\'s what I sing to the engine.', { shot: 'close', do: 'down' }],
     ['bristle', 'Shore road, when you\'re done here. I\'ll be there before you.', { shot: 'two', do: 'wave', hero: 'nod' }]) },
-  { id: 'free', goal: 'Take the shore road to the harbour', do: 'free' },
+  { id: 'free', goal: 'Follow the open road', do: 'free' },
 ];
 
 // ---------------------------------------------------------------- chapter 5

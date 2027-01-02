@@ -353,7 +353,7 @@ export class Story {
   private rides(): Beat[] {
     const to = this.stops;
     if (!to.length) return [['hob', 'I only go where you\'ve been. Roads are funny like that.', { do: 'shrug' }]];
-    return [['hob', 'Where to?', { shot: 'two', do: 'nod' }], { ask: [...to.map((r) => ({ label: placeOf(r).name, note: placeOf(r).chapter.split(':')[0]!, act: `ride:${r}` })), { label: 'I\'ll walk', act: 'none' }] }];
+    return [['hob', 'Where to?', { shot: 'two', do: 'nod' }], { ask: [...to.map((r) => ({ label: this.reached.includes(r) ? placeOf(r).name : 'Somewhere new', note: placeOf(r).chapter.split(':')[0]!, act: `ride:${r}` })), { label: 'I\'ll walk', act: 'none' }] }];
   }
   /** Up on the seat, and away down the road. */
   setOff(to: RegionId) { if (to === this.region || this.ride || !this.stops.includes(to)) return; this.side.drop(); this.note('ride'); this.sim.lockTarget = -1; this.reach = null; this.s.going = null; this.ride = new Ride(this.sim, this.region, 'out', to, this.trips()); }
@@ -557,7 +557,7 @@ export class Story {
   private reckon(dt: number) {
     if ((this.tallyT -= dt) > 0) return; this.tallyT = 1; const got = review(this.s); if (got.length) { this.hooks.feat?.(got); this.hooks.save(); }
     if (!this.idle || this.chore) return; const on = this.onRoad && !this.has(`road-${this.region}`) && this.place.gates.find((g) => !g.back);
-    if (on) { this.s.flags[`road-${this.region}`] = true; this.hooks.save(); if (!this.s.step[on.to]) { this.hooks.title?.('The road is open', `On to ${on.name}. They hit harder there. See Marrow first.`); return; } }
+    if (on) { this.s.flags[`road-${this.region}`] = true; this.hooks.save(); if (!this.s.step[on.to]) { this.hooks.title?.('The road is open', 'They hit harder out there. See Marrow first.'); return; } }
     for (const r of this.reached) for (const q of this.side.offers(r)) { const k = `word:${q.id}`; if (!q.from || this.s.tally[k]) continue; this.note(k); this.hooks.word?.(q); this.hooks.save(); return; }
   }
   /** Everything the simulation reports passes through here, once. */
@@ -617,7 +617,7 @@ export class Story {
   get prompt(): string {
     const r = this.reach; if (this.listening > 0) return 'Listening';
     if (!r) return '';
-    return r.kind === 'boat' ? 'Take the oars' : r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' || r.kind === 'thing' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
+    return r.kind === 'boat' ? 'Take the oars' : r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' || r.kind === 'thing' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? (this.reached.includes(r.gate.to) ? `Take the road to ${r.gate.name}` : 'See where it goes') : '';
   }
   /** Shown instead of a prompt when a road is not open yet. */
   get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? this.step.do === 'free' ? `Not yet. ${this.shortBy}` : 'Not yet. You have things to do here' : ''; }
