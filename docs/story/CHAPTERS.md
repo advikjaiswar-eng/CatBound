@@ -268,6 +268,8 @@ best time, and beginning another life (the road starts over, upgrades and keepsa
 
 ### Built on request: the benches
 
+**Answered by the author: Marrow is "he".** Every line in the game already says so.
+
 Asked for: Marrow makes upgrades at a bench, in chapters 1 to 5, while Wick sits and watches. These parts are made up:
 
 - Marrow is now at the edge of the Hollows and on the Coast too. Marrow's line "Nobody goes there. The trees talk." is unchanged, so in
