@@ -6,7 +6,7 @@ import { MAGIC, SPELLS } from '../data/spells';
 import { clamp, lerp, TAU, type V3 } from '../core/math';
 import type { Sim } from '../core/sim';
 import { Timing } from './timing';
-import { Antics } from './antics';
+import { Antics, STONES } from './antics';
 import type { SimEvent } from '../core/events';
 import type { Terrain } from '../world/terrain';
 
@@ -226,7 +226,7 @@ class SpellFx {
     this.emit += dt; const puff = this.emit > 0.02; if (puff) this.emit = 0;
     let n = 0;
     for (const s of this.sim.combat.shots) {
-      if (!s.active) continue;
+      if (!s.active || s.def.blade) continue;
       const r = s.heavy ? 0.42 : s.def.splash ? 0.26 : 0.17; this.shots.setMatrixAt(n++, this.m.makeScale(r, r, r).setPosition(s.pos.x, s.pos.y, s.pos.z));
       if (puff) this.parts.add({ x: s.pos.x, y: s.pos.y, z: s.pos.z, life: 0.24, size: r * 0.75, color: 0x7fe0ff, glow: 1.3 });
     }
@@ -290,6 +290,9 @@ export class Vfx {
       case 'shrug': this.rings.add(e.pos.x, e.pos.y + 0.2, e.pos.z, 1.3 + 0.35 * e.held, 0.3, 0xffb347, 1.05); this.burst(8 + 6 * e.held, e.pos.x, e.pos.y + 0.9, e.pos.z, { speed: 5, size: 0.08, life: 0.35, color: [0xffb347, 0xffe98a], stretch: 0.3, glow: 1.5, up: 2 }); break;
       case 'fetch': this.burst(6 + e.n * 3, e.pos.x, e.pos.y + 1.1, e.pos.z, { speed: 5, size: 0.06, life: 0.35, color: 0x9af0ff, stretch: 0.4, glow: 1.6 }); break;
       case 'parked': this.burst(4, e.pos.x, e.pos.y, e.pos.z, { speed: 2, size: 0.05, life: 0.3, color: 0x9af0ff, glow: 1.5 }); break;
+      case 'ground': if (e.what === 'cobbles') { this.dust(22, e.pos, 7); this.burst(18, e.pos.x, e.pos.y + 0.2, e.pos.z, { speed: 6, size: 0.16, life: 0.6, color: STONES, grav: 15, up: 5 }); } else this.rings.add(e.pos.x, e.pos.y + 0.1, e.pos.z, e.radius, 0.4, 0x9af0ff, 1.05); break;
+      case 'lesson': this.burst(7, e.pos.x, e.pos.y + 1.2, e.pos.z, { speed: 2, size: 0.07, life: 0.6, color: 0xffd76a, up: 2.5, glow: 1.4 }); break;
+      case 'charm': this.burst(9, e.pos.x, e.pos.y + 0.8, e.pos.z, { speed: 3, size: 0.07, life: 0.45, color: [0xd3a1f2, 0xfff3c8], up: 1.5, glow: 1.4, ring: true }); break;
       // And the old ones.
       case 'hooked': { const o = this.sim.enemies.find((q) => q.active && q.def.id === 'knitwitch') ?? this.sim.enemies.find((q) => q.active && Math.hypot(q.pos.x - e.pos.x, q.pos.z - e.pos.z) < 0.5); if (o) this.antics.tight(e.wick, o.index); this.burst(14, e.pos.x, e.pos.y + 0.7, e.pos.z, { speed: 4, size: 0.09, life: 0.5, color: [0xd94a68, 0xff9fb2], grav: 6, up: 3 }); break; }
       case 'trip': this.burst(9, e.pos.x, e.pos.y + 0.15, e.pos.z, { speed: 4, size: 0.1, life: 0.7, color: [0x4fc3f7, 0xff6f91, 0x9be564, 0xffe066], grav: 14, up: 4 }); break;

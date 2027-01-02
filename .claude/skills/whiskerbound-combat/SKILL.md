@@ -38,6 +38,7 @@ Each blow has one answer, and says so in colour AND sound: **blue, high chime: p
 - A body right in front of the camera is hidden; its marker never is.
 
 ### The old ones and the weapons
+- Mastery and charms: `docs/MASTERY.md`. The sim reads `sim.arts` and `sim.worn`, both empty unless the story fills them, so bots and the two duels are unchanged. Anything new needs a test with and without it, and a bout with a masher.
 - `src/data/elites.ts`: one per area, `own` names the move only it has. `src/story/lair.ts` decides when it is home. Beaten for good: `tally['big:<area>']`. Beaten this life: flag `big-<area>`. Prizes are perks in `src/combat/perks.ts`.
 - `WAY` in `src/data/weapons.ts` holds what each weapon does differently. Damage is not a difference. `tests/arms.test.ts` and `tests/elites.test.ts` prove both.
 - "Next big one" in the pause menu goes to each in turn. Temporary, with the other test buttons.

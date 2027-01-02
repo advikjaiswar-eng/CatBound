@@ -1,9 +1,12 @@
+import { CHARMS, type CharmId } from '../data/charms';
+import { MASTERY } from '../data/mastery';
+import { learned, lessons } from '../story/pockets';
 import * as THREE from 'three';
 import { keyName, type Action, type Bindings, type Device } from '../data/bindings';
 import { TEXT } from '../data/text';
 import { VIEW } from '../core/view';
 import { CAMPS, MAP } from '../data/world';
-import { COMMAND_INFO, COMMANDS } from '../story/flicker';
+import { COMMANDS } from '../story/flicker';
 import { LANTERN_NAMES, NAMES, type Who } from '../story/script';
 import { Bells, BELLS } from '../story/missions';
 import { Clear, Knock } from '../story/errands';
@@ -30,7 +33,7 @@ export class Hud {
   private lastGoal = ''; private lastHp = -1; private lastPrompt = '';
   private readonly mana: HTMLElement; private readonly manaBox: HTMLElement; private readonly gear: HTMLElement; private slots: { e: HTMLElement; cd: HTMLElement; id: SpellId; k: number; poor: boolean }[] = []; private manaT = 0; private lastMana = -1; private gearKey = '';
   /** What the story adds to the screen. Null in the bare game. */
-  story: Story | null = null;
+  story: Story | null = null; private readonly toldOf = new Map<CharmId, number>();
   private readonly deed: HTMLElement; private lastDeed = ''; private pinKey: string[] = [];
   private readonly petals: HTMLElement; private readonly boss: HTMLElement; private readonly bossFill: HTMLElement; private readonly pins: { e: HTMLElement; d: HTMLElement }[] = []; private readonly barkEl: HTMLElement; private barkT = 0; private readonly moth: HTMLElement; private mothSlots: { e: HTMLElement; cd: HTMLElement; k: number }[] = []; private mothKey = ''; private lastPetals = -1; private readonly tide: HTMLElement; private readonly tune: HTMLElement; private lastTune = ''; private lastTide = '';
   showNumbers = true; device: Device = 'kb';
@@ -97,6 +100,9 @@ export class Hud {
       case 'tornado': this.number('Fire tornado!', 'crit', e.pos.x, e.pos.y + 3, e.pos.z, 1.2); break;
       case 'purrStop': if (e.broken) { const q = this.sim.player.pos; this.number('Purr interrupted', 'word', q.x, q.y + 1.8, q.z, 0.9); } break;
       case 'blocked': this.number('Blocked', 'word', e.pos.x, e.pos.y + 0.6, e.pos.z, 0.8); break;
+      case 'charm': { const q = this.sim.player.pos, t = this.sim.time; if (t - (this.toldOf.get(e.id) ?? -9) > 2.5) { this.toldOf.set(e.id, t); this.number(CHARMS[e.id].name, 'word', q.x, q.y + 2.1, q.z, 1); } break; }
+      // Counted here one early: the story writes it down a moment later.
+      case 'lesson': { const s = this.story?.s, row = s && MASTERY[e.weapon].rows[learned(s, e.weapon)]; if (row) this.number(`Lesson ${lessons(s, e.weapon) + 1} of ${row.at}`, 'word', e.pos.x, e.pos.y + 1.9, e.pos.z, 1.1); break; }
       case 'parry': this.number(e.sharp ? 'Sharp parry' : 'Parry', e.sharp ? 'crit' : 'word', e.pos.x, e.pos.y + 0.9, e.pos.z, 0.8); break;
       case 'guard': if (this.showNumbers && e.damage) this.number(`-${e.damage}`, 'hurt', e.pos.x, e.pos.y + 1.5, e.pos.z, 0.9); this.number('Too early', 'word', e.pos.x, e.pos.y + 1.9, e.pos.z, 0.9); break;
       case 'shieldBreak': this.number('Lid off!', 'word', e.pos.x, e.pos.y + 1.2, e.pos.z, 1.2); break;
@@ -114,7 +120,7 @@ export class Hud {
   }
 
   private tell(st: Story, dt: number, w: number, h: number) {
-    const s = this.sim, talk = !!st.talk; if ((this.readyT -= dt) < 0) { this.readyT = 0.5; const n = st.affordable; if (n !== this.readyN) { this.readyN = n; this.satchel.lastElementChild!.textContent = n ? String(n) : ''; this.onReady(n); } } this.satchel.classList.toggle('off', st.scene);
+    const s = this.sim, talk = !!st.talk; if ((this.readyT -= dt) < 0) { this.readyT = 0.5; const n = st.affordable + (st.fresh ? 1 : 0); if (n !== this.readyN) { this.readyN = n; this.satchel.lastElementChild!.textContent = n ? String(n) : ''; this.onReady(n); } } this.satchel.classList.toggle('off', st.scene);
     if (st.s.petals !== this.lastPetals) { if (this.lastPetals >= 0) this.petals.animate([{ scale: 1.16 }, { scale: 1 }], 200); this.lastPetals = st.s.petals; this.petals.lastElementChild!.textContent = String(st.s.petals); this.petals.style.display = st.s.petals || st.has('joined') ? 'flex' : 'none'; }
     if (this.barkT > 0) { this.barkT -= dt; if (this.barkT <= 0) this.barkEl.classList.remove('on'); }
     const ck = st.side.work instanceof Clear ? st.side.work.chief : null, b = st.bossEnemy ?? (ck?.active && ck.state !== 'dead' ? ck : null); this.boss.classList.toggle('on', !!b && !talk); this.root.classList.toggle('bossy', !!b && !talk); if (b) { this.boss.firstElementChild!.textContent = b.def.name; this.bossFill.style.transform = `scaleX(${Math.max(0, b.hp / b.def.hp)})`; }
@@ -138,7 +144,7 @@ export class Hud {
     if (tk !== this.lastTune && (kn || this.lastTune.startsWith('k') && !bells)) { this.lastTune = tk; this.tune.classList.toggle('on', !!kn); if (kn) this.tune.innerHTML = `<span>${kn.phase === 'show' ? 'Listen' : 'Knock'}</span>${kn.beats.map((t, i) => `<i class="beat ${i < kn.beat ? 'done' : i === kn.beat ? 'now' : ''}" style="margin-left:${i ? Math.round(Math.max(0, (t - kn.beats[i - 1]!) * 38 - 8)) : 0}px"></i>`).join('')}`; }
     else if (tk !== this.lastTune) { this.lastTune = tk; this.tune.classList.toggle('on', !!bells); if (bells) this.tune.innerHTML = `<span>${humming ? 'Listen' : 'Ring'}</span>${bells.tune.map((b, i) => `<i class="${humming ? (i === bells.hum ? 'now' : '') : i < bells.at ? 'done' : i === bells.at ? 'now' : ''}" style="--c:#${BELLS[b]!.color.toString(16).padStart(6, '0')}">${b + 1}</i>`).join('')}`; }
     const f = s.flicker, mk = String(f.known); if (mk !== this.mothKey) { this.mothKey = mk; this.moth.innerHTML = COMMANDS.slice(0, f.known).map((c) => `<div class="slot" data-act="${c}">${COMMAND_ICON[c]}<u></u>${this.key(c)}</div>`).join(''); this.mothSlots = [...this.moth.querySelectorAll<HTMLElement>('.slot')].map((e) => ({ e, cd: e.querySelector('u')!, k: -1 })); }
-    this.mothSlots.forEach((q, i) => { const c = COMMANDS[i]!, k = Math.ceil((f.cooldown[c] / (COMMAND_INFO[c].cooldown * f.haste)) * 60) / 60; if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.2 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; } q.e.classList.toggle('armed', c === 'veil' && f.veilT > 0); });
+    this.mothSlots.forEach((q, i) => { const c = COMMANDS[i]!, k = Math.ceil(f.wait(c) * 60) / 60; if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.2 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; } q.e.classList.toggle('armed', c === 'veil' && f.veilT > 0); });
   }
 
   /** Project to pixels. Returns false when behind the camera. */
@@ -151,7 +157,7 @@ export class Hud {
     this.manaT = Math.max(0, this.manaT - dt * 3); this.manaBox.style.translate = `${Math.sin(this.manaT * 20) * 6 * this.manaT}px`;
     const gk = `${p.weapon.id}|${p.loadout.join()}|${s.perks.purrcost}`; if (gk !== this.gearKey) { this.buildGear(); this.gearKey = gk; } const held = p.held[0]; if (held !== this.pipN) { this.pipN = held; this.pips.forEach((q, i) => q.classList.toggle('on', i < held)); }
     for (const q of this.slots) {
-      const k = Math.ceil((s.magic.cooldown[q.id] / (SPELLS[q.id].cooldown * s.perks.cool)) * 60) / 60, poor = p.mana < p.cost(q.id);
+      const k = Math.ceil((s.magic.cooldown[q.id] / (SPELLS[q.id].cooldown * s.perks.cool * (s.worn.has('shell') ? 2 : 1))) * 60) / 60, poor = !p.pays(q.id);
       if (k !== q.k) { if (k === 0 && q.k > 0) q.e.animate([{ scale: 1.22 }, { scale: 1 }], 220); q.k = k; q.cd.style.background = k ? `conic-gradient(rgb(30 18 52 / .78) ${k * 360}deg, transparent 0)` : 'none'; }
       if (poor !== q.poor) { q.poor = poor; q.e.classList.toggle('poor', poor); }
     }

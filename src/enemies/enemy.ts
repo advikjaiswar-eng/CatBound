@@ -86,9 +86,10 @@ export class Enemy {
   /** 0-1 progress of the current windup, for posing. */
   get windup() { return this.state === 'telegraph' ? clamp(this.stateT / this.atk.telegraph, 0, 1) : 0; }
 
+  /** What it has taught, and when it last did. */ lessons = 0; lessonT = 0;
   /** Was standing here all along, so it does not grow out of the ground. */ there = false;
   spawn(type: EnemyId, x: number, z: number, camp: number, angry: boolean) {
-    this.active = true; this.there = false;
+    this.active = true; this.there = false; this.lessons = 0;
     this.generation++;
     this.def = ENEMIES[type]; this.crumb = false; this.mendT = 2.5;
     this.move = null; this.last = ''; this.angry = this.wavered = false; this.scared = 0; this.lands.length = 0; this.callT = -1;
@@ -216,6 +217,7 @@ export class Enemy {
   }
   /** Met, and turned aside. */
   parried(sharp: boolean, dx: number, dz: number) {
+    if (sharp && this.sim.worn.has('saucer') && !this.move?.own) { this.sim.emit({ type: 'charm', id: 'saucer', pos: { ...this.pos } }); this.chillT = MAGIC.chill.time; this.freezeIn = 0.02; }
     this.sinceHit = 0; this.push(dx * 5, dz * 5); this.poise -= GROUP.parry[sharp ? 'sharp' : 'clean']; this.noticeHero();
     if (sharp && this.shielded) { this.breakShield(); this.sim.emit({ type: 'shieldBreak', enemy: this.index, pos: { x: this.pos.x, y: this.pos.y + this.def.height * 0.55, z: this.pos.z } }); }
     else if (this.poise <= 0) this.staggerNow(sharp ? GROUP.parry.open : AI.staggerTime);

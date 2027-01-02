@@ -1,3 +1,5 @@
+import type { CharmId } from '../data/charms';
+import { plainStyles, type Styles } from '../data/mastery';
 import { AI, CAMERA, HERO, HIT, LOCK, SIM } from '../data/tuning';
 import { AMBUSH, CAMPS, LANTERN, MAP, START, WORLD, type CampDef, type Spawn } from '../data/world';
 import type { EnemyId } from '../data/enemies';
@@ -51,6 +53,8 @@ export class Sim {
   power = 1;
   /** Everything else that can be bought. */
   readonly perks: Perks = { ...PLAIN };
+  /** Which way each weapon has been taught: nothing, or the first, second or third of three. */ arts: Styles = plainStyles();
+  /** Up to three small things, in the pocket that matters. */ readonly worn = new Set<CharmId>();
   /** Sea level now, and seconds until it next turns. */
   sea = -99; tideIn = 0; tideRising = false; private tideT = 0;
   private soaked = 0; private readonly dry = v3();
@@ -195,7 +199,7 @@ export class Sim {
     this.respawnT = 0;
     this.telegraphs.clear();
     this.magic.reset();
-    for (const q of this.combat.shots) q.active = false;
+    this.combat.still();
     this.lockTarget = -1;
     if (this.objective === 'ambush') {
       for (const e of this.enemies) if (e.camp < 0) e.active = false;

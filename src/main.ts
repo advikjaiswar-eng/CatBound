@@ -28,7 +28,8 @@ import type { ClimbSign } from './story/climb';
 import { CrossingView } from './story/crossingView';
 import { Story, type Arrive, type Bench } from './story/story';
 import { NAMES, STEPS } from './story/script';
-import { face as portrait, ICON } from './ui/art';
+import { CHARM_ART, face as portrait, ICON } from './ui/art';
+import { CHARMS } from './data/charms';
 import { artOf } from './ui/book';
 import { nameOf } from './ui/sheet';
 import { PlayLog } from './save/playlog';
@@ -84,7 +85,7 @@ async function boot() {
     const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit || story?.ride) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
     const scene = new THREE.Scene(), rig = new CameraRig(sim);
-    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at, made) => { page(at === 'map' ? 'map' : 'craft', at, made); }, summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; }, word: (q) => hud.toast(portrait(q.by), `In ${nameOf(q.at)}`, `${NAMES[q.by]} wants a word`, 'word'), feat: (got) => { const last = got[got.length - 1]!; menu.praise(last.id); if (got.length > 3) hud.toast(ICON.cup, 'For what you had already done', `${got.length} advancements`, 'long'); else for (const f of got) hud.toast(artOf(f.art), f.rank === 'crown' ? 'The end of a branch!' : f.rank === 'long' ? 'A long one, done!' : f.hidden ? 'A secret, found!' : 'Advancement made!', f.name, f.rank ?? ''); } });
+    const story: Story | null = PLAIN ? null : new Story(st, sim, { save: () => keep(), travel: (_, how) => { void travel(how); }, bark: (who, text) => hud.bark(who, text), bench: (at, made) => { page(at === 'map' ? 'map' : 'craft', at, made); }, summit: () => { void top(); }, title: (big, small) => { hud.say(big, small, 6); titled = 6; }, word: (q) => hud.toast(portrait(q.by), `In ${nameOf(q.at)}`, `${NAMES[q.by]} wants a word`, 'word'), charm: (got) => { if (got.length > 2) hud.toast(CHARM_ART(got[0]!), 'Look under Weapons', `${got.length} charms to wear`); else for (const c of got) hud.toast(CHARM_ART(c), 'A charm to wear', CHARMS[c].name); }, feat: (got) => { const last = got[got.length - 1]!; menu.praise(last.id); if (got.length > 3) hud.toast(ICON.cup, 'For what you had already done', `${got.length} advancements`, 'long'); else for (const f of got) hud.toast(artOf(f.art), f.rank === 'crown' ? 'The end of a branch!' : f.rank === 'long' ? 'A long one, done!' : f.hidden ? 'A secret, found!' : 'Advancement made!', f.name, f.rank ?? ''); } });
     // Where the last road, or the light, puts you down.
     if (story && arrive !== null || st.step.meadow === 0 && !PLAIN) {
       let { x, z, yaw } = START;

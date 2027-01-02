@@ -305,3 +305,9 @@ Dark. What each was keeping, and Flicker's line about it, are made up. **None of
 - Old Copper: a tiny darned sock. "All that, for one sock."
 
 All five kept something that belonged to a child. Nobody says so, and nobody explains it.
+
+### Built on request: charms
+
+Asked for: 24 small items that change how Wick plays. Nine are keepsakes already given by favours. The rest (a wet match, a long straw, red thread, a
+pressed nettle, a loud shell, a hot water bottle, a small anchor, the tail of a kite, a stopped watch, a pinch of dust, a bed spring, a snow globe, a paper
+boat, a glass eye, odd laces) and the lines said on finding them are made up. **None of it is canon until the author says so.** Nobody explains them.

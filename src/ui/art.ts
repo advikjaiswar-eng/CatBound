@@ -1,3 +1,4 @@
+import { CHARMS, type Charm, type CharmId } from '../data/charms';
 import type { RegionId } from '../data/world';
 import type { UpgradeId } from '../story/state';
 import type { Flame } from '../story/state';
@@ -74,6 +75,8 @@ export const UP_ART: Record<UpgradeId, string> = {
   song: I('<path d="M17 22c8-2 9 5 14 6s7 8 1 13-13 3-16-2-8-4-8-10 5-6 9-7Z" fill="#c9703c"/><path d="m22 31 18-25" stroke-width="5.500"/><path d="m22 31 18-25" stroke="#3a2a2c" stroke-width="2"/><path d="M39 3l5 4M27 36l4 3" stroke-width="3.500"/><path d="M11 5v11" /><circle cx="8.500" cy="16.500" r="3.200" fill="#a9d8c0"/><path d="M11 5c4 0 6 2 6 5"/>'),
 };
 /** What people gave Wick to keep. */
+/** What goes in a pocket. A keepsake looks like itself. */
+export const CHARM_ART = (id: CharmId): string => { const f: Charm['from'] = CHARMS[id].from; return 'favour' in f ? KEEP_ART[f.favour]! : POCKET[id as keyof typeof POCKET]; };
 /** What the five old things leave behind. */
 export const PRIZE_ART: Record<string, string> = {
   meadow: I('<path d="M7 19c0 16 7 24 17 24s17-8 17-24Z" fill="#8a5a44"/><circle cx="15" cy="17" r="7" fill="#4fc3f7"/><circle cx="32" cy="17" r="7" fill="#ff6f91"/><circle cx="24" cy="11" r="7" fill="#ffe066"/><path d="M5 20h38" stroke-width="4"/><path d="M12 14l2-2M21 8l2-2M29 14l2-2" stroke="#fff"/>'),
@@ -125,6 +128,23 @@ export const KEEP_ART: Record<string, string> = {
   chairs: I('<path d="M5 8h15v32H5Z" fill="#3f84d8"/><path d="M28 8h15v32H28Z" fill="#5f9fe8"/><path d="M20 10h8v28h-8Z" fill="#9aa6c4"/><path d="M20 19h8M20 29h8" stroke-width="2"/><path d="M12 15v.2M12 24v.2M12 33v.2M36 15v.2M36 24v.2M36 33v.2" stroke-width="4.500"/>'),
   dear: I('<path d="M5 6h32v36H5Z" fill="#fff4dc"/><path d="M10 14h12" stroke="#e0384a" stroke-width="3.500"/><path d="M10 21h21M10 27h21M10 33h10" stroke-width="1.800"/><path d="M24 36h13" stroke="#3f84d8" stroke-width="3.500"/><path d="m46 12-15 20-4 2 1-5L42 9Z" fill="#ffb52e"/>'),
   tight: I('<circle cx="21" cy="22" r="15" fill="#e0384a"/><circle cx="21" cy="22" r="9" fill="#ff6a7a"/><circle cx="21" cy="22" r="3.500" fill="#3a2a57"/><path d="M33 30c2 6 6 8 11 7l-3 4 2 4c-10 1-16-4-18-9Z" fill="#e0384a"/>'),
+};
+const POCKET = {
+  match: I('<path d="m9 41 24-28" stroke-width="7"/><path d="m9 41 24-28" stroke="#e8c88a" stroke-width="3"/><ellipse cx="35" cy="11" rx="5" ry="7" transform="rotate(40 35 11)" fill="#c9405c"/><path d="M14 9c4 5 4 9 0 9s-4-4 0-9ZM38 27c4 5 4 9 0 9s-4-4 0-9Z" fill="#8fc8f0" stroke-width="2"/>'),
+  straw: I('<path d="M5 43C15 27 25 15 43 5" stroke-width="7.500"/><path d="M5 43C15 27 25 15 43 5" stroke="#f0c84e" stroke-width="3.500"/><path d="m17 23 4 5M27 14l4 5" stroke-width="2"/><path d="M33 33l4 10M41 26l4 8" stroke="#fff4c8" stroke-width="2.500"/>'),
+  thread: I('<path d="M12 9h24v7H12ZM12 34h24v7H12Z" fill="#c98a52"/><path d="M15 16h18v18H15Z" fill="#e0384a"/><path d="M15 21h18M15 25.500h18M15 30h18" stroke="#8f1f34" stroke-width="2"/><path d="M33 28c8 0 4 9 11 10" stroke="#e0384a" stroke-width="3"/>'),
+  nettle: I('<path d="M24 45V13" stroke="#3f7a3a" stroke-width="3"/><path d="M24 4c4 4 5 9 0 14-5-5-4-10 0-14ZM23 22C13 24 8 20 6 13c8-1 14 2 17 9ZM25 22c10 2 15-2 17-9-8-1-14 2-17 9ZM23 35C14 37 9 34 7 27c8-1 13 2 16 8ZM25 35c9 2 14-1 16-8-8-1-13 2-16 8Z" fill="#6fbf55"/>'),
+  shell: I('<path d="M24 42C10 40 3 29 5 17c3-8 9-6 11-3 1-9 14-9 16 0 3-3 9-5 11 3 2 12-5 23-19 25Z" fill="#ffc9a8"/><path d="M24 41 12 17M24 41V12M24 41l12-24" stroke-width="2"/><path d="M17 41h14v4H17Z" fill="#e89a78"/>'),
+  bottle: I('<path d="M18 4h12v8l6 5v24c0 3-24 3-24 0V17l6-5Z" fill="#e0503f"/><path d="M17 4h14v5H17Z" fill="#7a3a34"/><path d="m18 21 12 18M30 21 18 39" stroke="#ffb8a8" stroke-width="2.200"/>'),
+  anchor: I('<circle cx="24" cy="9" r="5" fill="#9aa6c4"/><path d="M24 14v29M15 21h18" stroke-width="7"/><path d="M24 14v29M15 21h18" stroke="#9aa6c4" stroke-width="3"/><path d="M6 28c2 11 9 15 18 15s16-4 18-15" stroke-width="7"/><path d="M6 28c2 11 9 15 18 15s16-4 18-15" stroke="#9aa6c4" stroke-width="3"/>'),
+  tail: I('<path d="M6 5c16 3 2 16 16 19s4 14 20 19" stroke-width="2.600"/><path d="m9 15 10-5v9l-10 3ZM13 29l15-8-1 10-12 6ZM27 41l11-9 3 8-11 6Z" fill="#ff8a5c"/><path d="m14 12 1 9M20 25l2 9M33 36l2 7" stroke-width="2"/>'),
+  watch: I('<path d="M24 11V5M18 4h12" stroke-width="4"/><circle cx="24" cy="28" r="16" fill="#f0b84a"/><circle cx="24" cy="28" r="11" fill="#fff4dc" stroke-width="2"/><path d="M24 20v8h6" stroke-width="3"/><path d="m33 15 8 7" stroke="#fff" stroke-width="2"/>'),
+  dust: I('<path d="m6 19 18-8 18 8-5 24H11Z" fill="#fff4dc"/><path d="m6 19 18 9 18-9M24 28v15" stroke-width="2"/><path d="M15 4v.2M24 3v.2M33 5v.2M19 9v.2M29 9v.2M20 20v.2M27 21v.2" stroke="#a89bd8" stroke-width="5"/>'),
+  spring: I('<path d="M12 42h24M14 6h20" stroke-width="5"/><path d="M14 11c26-3 26 8 0 8 26-3 26 8 0 8 26-3 26 8 0 8 26-3 26 6 6 6" stroke-width="6.500"/><path d="M14 11c26-3 26 8 0 8 26-3 26 8 0 8 26-3 26 8 0 8 26-3 26 6 6 6" stroke="#b8c4da" stroke-width="2.800"/>'),
+  globe: I('<path d="M11 36h26l4 8H7Z" fill="#8a5238"/><circle cx="24" cy="21" r="16" fill="#bfe6ff"/><path d="M10 29c9-5 19-5 28 0-5 9-23 9-28 0Z" fill="#fff" stroke-width="2"/><path d="m24 13 6 13H18Z" fill="#5fae6a" stroke-width="2"/><path d="M14 15v.2M33 14v.2M18 9v.2M34 22v.2M13 22v.2" stroke="#fff" stroke-width="4"/>'),
+  boat: I('<path d="M24 6 11 29h26Z" fill="#fff"/><path d="M24 6v23" stroke-width="2"/><path d="M3 27h42l-9 13H12Z" fill="#f2ead8"/><path d="M3 44c5-3 8 3 14 0s8 3 14 0 9 3 14 0" stroke="#4f8fc8" stroke-width="3"/>'),
+  bead: I('<circle cx="24" cy="24" r="18" fill="#fff"/><circle cx="24" cy="25" r="10.500" fill="#4fa88a"/><circle cx="24" cy="25" r="5" fill="#24163a"/><path d="M18 18v.2" stroke="#fff" stroke-width="5"/>'),
+  laces: I('<path d="M5 9c18-2 30 10 12 15S9 42 27 43" stroke-width="6.500"/><path d="M5 9c18-2 30 10 12 15S9 42 27 43" stroke="#ff8a3c" stroke-width="3"/><path d="M43 7C31 9 24 17 33 23s8 15-2 17" stroke-width="6.500"/><path d="M43 7C31 9 24 17 33 23s8 15-2 17" stroke="#5f9fe0" stroke-width="3"/>'),
 };
 const P = (bg: string, d: string) => `<svg viewBox="0 0 48 48" stroke="#24163a" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="${bg}"/>${d}<circle cx="24" cy="24" r="22"/></svg>`;
 /** A badge for each place. */

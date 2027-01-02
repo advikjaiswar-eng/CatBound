@@ -45,7 +45,8 @@ export class Flicker {
 
   private use(c: Command) {
     const s = this.sim, p = s.player;
-    if (this.cooldown[c] > 0) { s.emit({ type: 'castFail', reason: 'cooldown' }); return; }
+    const full = COMMAND_INFO[c].cooldown * this.haste;
+    if (this.cooldown[c] > (s.worn.has('dust') ? full : 0)) { s.emit({ type: 'castFail', reason: 'cooldown' }); return; }
     if (c === 'veil') { this.veilT = FLICKER.veilFor; this.go(p.pos); s.emit({ type: 'veil', pos: { ...p.pos } }); }
     else {
       const t = s.lockEnemy ?? s.combat.inRadius(p.pos, FLICKER.reach).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
@@ -56,8 +57,11 @@ export class Flicker {
       s.emit({ type: c, pos: at, radius: r });
       for (const e of s.combat.inRadius(at, r)) if (c === 'dazzle') e.dazzle(e.def.elite ? (FLICKER.dazzleTime + s.perks.dazzle) * 0.7 : FLICKER.dazzleTime + s.perks.dazzle); else e.lift(FLICKER.liftTime + s.perks.lift);
     }
-    this.cooldown[c] = COMMAND_INFO[c].cooldown * this.haste;
+    this.cooldown[c] += full;
   }
+  /** How much of the wait is left before she can, out of 1. */ wait(c: Command) { const full = COMMAND_INFO[c].cooldown * this.haste, t = this.cooldown[c]; return Math.min(1, Math.max(0, this.sim.worn.has('dust') ? t - full : t) / full); }
+  /** A cat of dust, left without anybody asking her. */
+  leave(at: V3, yaw: number, time: number) { if (this.decoy) return; this.decoyT = time; this.decoyYaw = yaw; this.decoy = { pos: copy(v3(), at), vel: v3(), alive: true, state: 'move' }; this.sim.emit({ type: 'decoy', pos: { ...at }, yaw }); }
   /** Some of the wait, let off. */
   hurry(s: number) { for (const c of COMMANDS) this.cooldown[c] = Math.max(0, this.cooldown[c] - s); }
   private go(at: V3) { copy(this.errand, at); this.errandT = 0.8; }

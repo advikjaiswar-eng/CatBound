@@ -1,6 +1,7 @@
 import type { Answer, EnemyId } from '../data/enemies';
 import type { SpellId } from '../data/spells';
 import type { WeaponId } from '../data/weapons';
+import type { CharmId } from '../data/charms';
 import type { V3 } from './math';
 
 export type Element = 'fire' | 'ice' | 'bolt' | 'wind' | 'star';
@@ -40,6 +41,12 @@ export type SimEvent =
   | { type: 'shrug'; pos: V3; damage: number; held: number }
   | { type: 'fetch'; pos: V3; n: number }
   | { type: 'parked'; pos: V3 }
+  /** Somebody has been hit the way this weapon likes best. */
+  | { type: 'lesson'; weapon: WeaponId; n: number; pos: V3 }
+  /** Something in a pocket has done its one thing. */
+  | { type: 'charm'; id: CharmId; pos: V3 }
+  /** Cobbles coming loose, or a bolt told to wait: it goes on here for this long. */
+  | { type: 'ground'; what: 'cobbles' | 'hum'; pos: V3; radius: number; time: number }
   /** An elite, starting the thing only it does; the wool going tight, and on whom; a lid leaving and coming home; feet on marbles. */
   | { type: 'own'; move: string; pos: V3 }
   | { type: 'hooked'; wick: boolean; pos: V3 }

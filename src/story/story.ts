@@ -1,3 +1,7 @@
+import { CHARM_IDS, CHARMS, WORN, type CharmId } from '../data/charms';
+import { MASTERY } from '../data/mastery';
+import { WEAPON_IDS, WEAPONS, type WeaponId } from '../data/weapons';
+import { learned, lying, owns } from './pockets';
 import { RESTS, sit } from './rests';
 import { SIM } from '../data/tuning';
 import { BOSSES, EARS, placeOf, RAFTERS, type GateDef, type NpcSpot, type SpotDef } from '../data/regions';
@@ -43,6 +47,8 @@ export interface Hooks {
   bench?: (at: Bench, /** Fresh off it. */ made?: UpgradeId) => void;
   /** Something worth a banner. */
   title?: (big: string, small: string) => void;
+  /** Something for a pocket, that came from a favour or from doing something well. */
+  charm?: (got: readonly CharmId[]) => void;
   /** Something earned. All at once, if an old save has just been given credit for what it had done. */
   feat?: (got: readonly Feat[]) => void;
   /** Somebody already helped has more to say, somewhere Wick has been. */
@@ -173,7 +179,7 @@ export class Story {
       case 'talk': return at(this.npcs.filter((n) => q.npcs.includes(n.id) && !this.heard(n.id)));
       case 'camps': return at(CAMPS.filter((c) => q.camps.includes(c.id) && !this.campClear(c.id)));
       case 'listen': return at(EARS.filter((e) => !this.s.taken.includes(e.id)));
-      case 'take': return at(this.spots);
+      case 'take': return at(this.spots.filter((p) => q.spots.includes(p.id)));
       case 'chase': return this.thief ? [{ x: this.thief.x, z: this.thief.z }] : [];
       case 'task': return this.chore?.marks ?? [];
       case 'boss': case 'hold': case 'cross': return [{ x: q.x, z: q.z }];
@@ -198,7 +204,7 @@ export class Story {
     if (q.do === 'take') for (const i of q.spots) want.add(i);
     if (j && this.has(this.jobKey('ask')) && !this.has(this.jobKey('paid'))) for (const i of j.spots) want.add(i);
     if (this.flame === 'ember') want.add('m-cache');
-    return this.place.spots.filter((p) => want.has(p.id) && !this.s.taken.includes(p.id));
+    return [...this.place.spots.filter((p) => want.has(p.id) && !this.s.taken.includes(p.id)), ...(this.step.do === 'film' ? [] : this.charms)];
   }
 
   // --- conversation ---------------------------------------------------------
@@ -315,6 +321,8 @@ export class Story {
     const s = this.s, sim = this.sim, p = sim.player, f = this.flame;
     sim.power = powerOf(s); sim.flicker.haste = hasteOf(s);
     sim.flicker.known = this.friend ? (this.has('lift') ? 3 : this.has('veil') ? 2 : 1) : 0;
+    for (const w of WEAPON_IDS) for (const k of [0, 1] as const) sim.arts[w][k] = learned(s, w) > k ? s.styles[w][k] : 0;
+    sim.worn.clear(); for (const c of s.worn) if (owns(s, c)) sim.worn.add(c);
     Object.assign(sim.perks, perksOf(s)); p.mana = Math.min(p.mana, p.maxMana);
     const max = HERO.maxHp + 10 * s.upgrades.padding; if (max > p.maxHp) p.hp += max - p.maxHp; p.maxHp = max; p.hp = Math.min(p.hp, max);
     p.regenDelay = HERO.regenDelay - s.upgrades.moss;
@@ -569,7 +577,8 @@ export class Story {
   /** Once a second, when nothing else is going on: has anything been earned, and does anybody want a word? */
   private tallyT = 0;
   private reckon(dt: number) {
-    if ((this.tallyT -= dt) > 0) return; this.tallyT = 1; const got = review(this.s); if (got.length) { this.hooks.feat?.(got); this.hooks.save(); }
+    if ((this.tallyT -= dt) > 0) return; this.tallyT = 1; const pocket = CHARM_IDS.filter((c) => !this.s.tally[`h:${c}`] && owns(this.s, c)); if (pocket.length) { for (const c of pocket) this.note(`h:${c}`); this.fresh = true; this.hooks.charm?.(pocket); this.hooks.save(); }
+    const got = review(this.s); if (got.length) { this.hooks.feat?.(got); this.hooks.save(); }
     if (!this.idle || this.chore) return; const on = this.onRoad && !this.has(`road-${this.region}`) && this.place.gates.find((g) => !g.back);
     if (on) { this.s.flags[`road-${this.region}`] = true; this.hooks.save(); if (!this.s.step[on.to]) { this.hooks.title?.('The road is open', 'They hit harder out there. See Marrow first.'); return; } }
     for (const r of this.reached) for (const q of this.side.offers(r)) { const k = `word:${q.id}`; if (!q.from || this.s.tally[k]) continue; this.note(k); this.hooks.word?.(q); this.hooks.save(); return; }
@@ -586,6 +595,7 @@ export class Story {
     const s = this.s, sim = this.sim; this.keepCount(e);
     switch (e.type) {
       case 'own': this.lair.own(e.move); break;
+      case 'lesson': this.lesson(e.weapon); break;
       case 'campCleared': { const id = CAMPS[e.index]!.id; if (s.camps[this.region].includes(id)) break; s.camps[this.region].push(id); this.earn(6); this.hooks.save(); break; }
       case 'enemyDeath': {
         const foe = sim.enemies[e.enemy]!, moth = e.kind === 'dartmoth' || e.kind === 'silkblade';
@@ -619,6 +629,20 @@ export class Story {
   }
 
   private parries = 0;
+  /** One more thing learned, from using it properly. */
+  private lesson(w: WeaponId) {
+    const was = learned(this.s, w); this.note(`m:${w}`); if (learned(this.s, w) === was) return;
+    const row = MASTERY[w].rows[was]!; this.fresh = true; this.hooks.title?.(`${WEAPONS[w].name}: something new`, `${row.what}. Choose one of three, under Weapons.`); this.hooks.save();
+  }
+  /** Something has been learned or found, and not yet looked at. */ fresh = false;
+  get fighting() { return this.sim.inCombat; }
+  /** Take it up, or put it back. Not while somebody is swinging at him. */
+  choose(w: WeaponId, row: 0 | 1, n: number) { if (this.sim.inCombat || learned(this.s, w) <= row) return; this.s.styles[w][row] = this.s.styles[w][row] === n ? 0 : n; this.apply(); this.hooks.save(); }
+  wear(id: CharmId) { const a = this.s.worn; if (this.sim.inCombat || !owns(this.s, id)) return; if (a.includes(id)) a.splice(a.indexOf(id), 1); else { if (a.length >= WORN) a.shift(); a.push(id); } this.apply(); this.hooks.save(); }
+  private finds: ReturnType<typeof lying> | null = null;
+  /** Small things on the ground that nobody has missed. */
+  get charms() { return this.finds ??= lying(this.s, this.region).map((q) => ({ ...q, ...clearing(this.sim.terrain, q, 1.1) })); }
+
   private bark(id: string, gap: number) {
     const t = this.sim.time, last = this.said.get(id);
     if (last !== undefined && t - last < gap) return;
@@ -661,6 +685,8 @@ export class Story {
     }
     if (r.kind === 'thing') { const q = r.spot; this.meet(q, 1.1, () => this.open(q.beats, () => this.side.looked(q.id, q.q))); return; }
     if (r.kind === 'spot') {
+      const c = this.charms.find((o) => o.id === r.spot.id);
+      if (c) { this.meet(c, 1.1, () => this.open([{ show: { shot: 'thing', hero: 'kneel', secs: 1.3 } }, ['*', c.line, { shot: 'hero', hero: 'tilt' }]], () => { this.note(`c:${c.charm}`); this.note(`h:${c.charm}`); this.finds = null; this.fresh = true; this.hooks.title?.(CHARMS[c.charm].name, CHARMS[c.charm].does); this.hooks.save(); })); return; }
       const q = this.step, j = this.job, got = () => { if (!this.s.taken.includes(r.spot.id)) this.s.taken.push(r.spot.id); };
       // It stays where it is until it has been looked at. Leaving halfway leaves it there too.
       if (q.do === 'take' && q.scenes[r.spot.id]) { this.meet(r.spot, 1.1, () => this.open(q.scenes[r.spot.id]!(this.s), () => { got(); this.hooks.save(); })); return; }

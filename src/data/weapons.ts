@@ -24,7 +24,7 @@ export interface AttackMove {
   swing: { plane: 'flat' | 'over' | 'thrust'; from: number; to: number; tilt: number; spin: boolean };
 }
 
-export interface ShotDef { speed: number; range: number; radius: number; splash: number; pierce: boolean; homing: number }
+export interface ShotDef { speed: number; range: number; radius: number; splash: number; pierce: boolean; homing: number; /** The edge of a cut, and not a spark. */ blade?: boolean; /** Comes back when it has gone far enough. */ returns?: boolean; /** Stops there, and stays this long. */ waits?: number }
 
 export interface SlamMove {
   hang: number; fallSpeed: number; recover: number;

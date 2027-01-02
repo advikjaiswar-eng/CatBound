@@ -7,7 +7,10 @@ import { WEAPON_IDS, WEAPONS, type WeaponId } from '../data/weapons';
 import { SPELL_ICON, WEAPON_ICON } from './icons';
 import { Book, top, type Page } from './book';
 import type { PlayLog } from '../save/playlog';
-import { ICON, WICK } from './art';
+import { CHARM_IDS, CHARMS, WORN, type CharmId } from '../data/charms';
+import { MASTERY } from '../data/mastery';
+import { lessons, owns } from '../story/pockets';
+import { CHARM_ART, ICON, WICK } from './art';
 import type { Bench, Story } from '../story/story';
 import type { UpgradeId } from '../story/state';
 import { rebind, type Input } from '../input/input';
@@ -64,20 +67,35 @@ export class Menu {
     const box = this.root.querySelector<HTMLElement>('.title-box')!; if (this.woken) box.querySelector<HTMLElement>('#play')!.focus({ preventScroll: true }); else { this.root.classList.add('waiting'); box.inert = true; }
   }
 
+  /** Which half of the bag is open, and which charm was looked at last. */ private half = 0; private charm: CharmId | null = null;
+  /** What the weapon in hand has been taught, and what is in his pockets. */
+  private pockets(st: Story, w: WeaponId) {
+    const s = st.s, m = MASTERY[w], n = lessons(s, w), busy = st.fighting, off = busy ? 'disabled' : '', tap = this.input.device === 'touch' ? 'tap' : 'click', had = CHARM_IDS.filter((c) => owns(s, c)), c = this.charm ?? s.worn[0] ?? had[0] ?? CHARM_IDS[0]!, mine = owns(s, c);
+    return `<div class="roll rack pock"><section class="learn"><div class="arms">${WEAPON_IDS.map((o) => `<button class="${w === o ? 'on' : ''}" aria-pressed="${w === o}" aria-label="${WEAPONS[o].name}" data-w="${o}">${WEAPON_ICON[o]}<b>${o[0]!.toUpperCase() + o.slice(1)}</b></button>`).join('')}</div>
+      <p class="how"><b>A lesson:</b> ${m.well.toLowerCase()}. One from each creature, three from the big ones.</p>
+      ${m.rows.map((r, i) => { const open = n >= r.at; return `<h4>${r.what}<em>${open ? 'choose one, or none' : `${n} of ${r.at} lessons`}</em></h4>${open ? '' : `<div class="bar"><i style="width:${(100 * n) / r.at}%"></i></div>`}<div class="picks ${open ? '' : 'shut'}">${r.picks.map((p, k) => { const on = open && s.styles[w][i as 0 | 1] === k + 1; return `<button class="${on ? 'on' : ''}" aria-pressed="${on}" data-pick="${i}.${k + 1}" ${open ? off : 'disabled'}><b>${p.name}</b><small>${p.does}</small></button>`; }).join('')}</div>`; }).join('')}</section>
+      <section class="magic"><h3 class="title">Charms <em>${had.length} of ${CHARM_IDS.length} found</em></h3><div class="sockets">${Array.from({ length: WORN }, (_, i) => { const q = s.worn[i]; return q ? `<button class="full" aria-label="Take off ${CHARMS[q].name}" data-charm="${q}" ${off}>${CHARM_ART(q)}</button>` : '<span class="empty"></span>'; }).join('')}<p>${busy ? 'Not while somebody is swinging at you.' : `Wear three. ${tap[0]!.toUpperCase() + tap.slice(1)} one to put it on, and again to take it off.`}</p></div>
+      <div class="label charm">${mine ? CHARM_ART(c) : '<i>?</i>'}<div><b>${mine ? CHARMS[c].name : 'Not found yet'}</b><small>${mine ? CHARMS[c].does : `${CHARMS[c].hint}.`}</small></div></div>
+      <div class="charms">${CHARM_IDS.map((q) => { const got = owns(s, q), on = s.worn.includes(q); return `<button class="${on ? 'on' : ''} ${got ? '' : 'dark'} ${q === c ? 'held' : ''}" aria-pressed="${on}" aria-label="${got ? CHARMS[q].name : 'Not found yet'}" data-charm="${q}" ${got ? off : ''}>${CHARM_ART(q)}</button>`; }).join('')}</div></section></div>`;
+  }
   /** Pick a slot, then a spell. A spell already equipped elsewhere swaps places. */
   loadout(focus = '#resume') {
+    if (this.story()?.fresh) { this.half = 1; this.story()!.fresh = false; }
     const was = this.screen === 'loadout' ? this.root.querySelector('.roll')?.scrollTop ?? 0 : 0;
     this.screen = 'loadout'; this.root.className = 'on pause';
     const g = this.save.gear, key = (i: number) => (this.input.device === 'touch' ? String(i + 1) : keyName(this.save.bindings, `spell${i + 1}` as Action, this.input.device));
     const w = g.weapon, q = g.spells[this.slot]!, touch = this.input.device === 'touch', st = this.story(), max = (k: 0 | 1 | 2 | 3) => Math.max(...WEAPON_IDS.map((o) => FEEL[o][k])), bar = (name: string, k: 0 | 1 | 2 | 3) => `<div class="feel"><small>${name}</small><span>${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round((FEEL[w][k] / max(k)) * 10) ? 'on' : ''}"></i>`).join('')}</span></div>`;
-    this.root.innerHTML = `<div class="panel loadout kit" data-page="bag" role="dialog" aria-label="Weapons and spells">${st ? top('bag', this.save, touch, st.s.petals, st.affordable) : `<header class="top"><h2>Weapons and spells</h2><div class="ends"><button class="main" id="resume">${ICON.shut}<b>Close</b></button></div></header>`}
-      <div class="roll rack"><section class="stand"><div class="wick"><img src="${WICK[w]}" alt="" draggable="false"><div class="plinth"></div></div><div class="arm"><small>${w[0]!.toUpperCase() + w.slice(1)}</small><h3>${WEAPONS[w].name}</h3><p class="why">${WEAPONS[w].blurb}</p>${bar('Damage', 0)}${bar('Speed', 1)}${bar('Reach', 2)}${bar('Knocks over', 3)}</div>
+    this.root.innerHTML = `<div class="panel loadout kit" data-page="bag" role="dialog" aria-label="Weapons and spells">${st ? top('bag', this.save, touch, st.s.petals, st.affordable, st.fresh) : `<header class="top"><h2>Weapons and spells</h2><div class="ends"><button class="main" id="resume">${ICON.shut}<b>Close</b></button></div></header>`}
+      ${st ? `<div class="halves">${['Weapons and spells', 'Moves and charms'].map((t, i) => `<button class="${i === this.half ? 'on' : ''}" aria-pressed="${i === this.half}" data-half="${i}">${t}</button>`).join('')}</div>` : ''}${st && this.half ? this.pockets(st, w) : `<div class="roll rack"><section class="stand"><div class="wick"><img src="${WICK[w]}" alt="" draggable="false"><div class="plinth"></div></div><div class="arm"><small>${w[0]!.toUpperCase() + w.slice(1)}</small><h3>${WEAPONS[w].name}</h3><p class="why">${WEAPONS[w].blurb}</p>${bar('Damage', 0)}${bar('Speed', 1)}${bar('Reach', 2)}${bar('Knocks over', 3)}</div>
       <div class="arms">${WEAPON_IDS.map((o) => `<button class="${w === o ? 'on' : ''}" aria-pressed="${w === o}" aria-label="${WEAPONS[o].name}" data-w="${o}">${WEAPON_ICON[o]}<b>${o[0]!.toUpperCase() + o.slice(1)}</b></button>`).join('')}</div></section>
       <section class="magic"><h3 class="title">Spells <em>${touch ? 'tap' : 'click'} a slot, then a spell</em></h3><div class="sockets">${g.spells.map((o, i) => `<button class="${i === this.slot ? 'on' : ''}" aria-pressed="${i === this.slot}" aria-label="Slot ${i + 1}: ${SPELLS[o].name}" data-s="${i}" style="--c:#${SPELLS[o].color.toString(16).padStart(6, '0')}">${SPELL_ICON[o]}<kbd>${key(i)}</kbd></button>`).join('')}</div>
       <div class="spells">${SPELL_IDS.map((o) => `<button class="${q === o ? 'on' : ''}" aria-pressed="${q === o}" data-q="${o}" style="--c:#${SPELLS[o].color.toString(16).padStart(6, '0')}">${SPELL_ICON[o]}<b>${SPELLS[o].name}</b>${g.spells.includes(o) ? `<i>${g.spells.indexOf(o) + 1}</i>` : ''}</button>`).join('')}</div>
-      <div class="label spell" style="--c:#${SPELLS[q].color.toString(16).padStart(6, '0')}">${SPELL_ICON[q]}<div><b>${SPELLS[q].name}</b><small>${SPELLS[q].blurb}</small></div><dl><dt>Mana</dt><dd>${SPELLS[q].mana}</dd><dt>Wait</dt><dd>${SPELLS[q].cooldown} s</dd></dl></div></section></div></div>`;
+      <div class="label spell" style="--c:#${SPELLS[q].color.toString(16).padStart(6, '0')}">${SPELL_ICON[q]}<div><b>${SPELLS[q].name}</b><small>${SPELLS[q].blurb}</small></div><dl><dt>Mana</dt><dd>${SPELLS[q].mana}</dd><dt>Wait</dt><dd>${SPELLS[q].cooldown} s</dd></dl></div></section></div>`}</div>`;
     this.on('resume', () => this.onPlay()); this.root.querySelectorAll<HTMLButtonElement>('[data-page]').forEach((b) => { b.onclick = () => { this.onSound(); if (b.dataset.page !== 'bag') this.book(b.dataset.page as Page); }; });
     const each = (sel: string, f: (b: HTMLButtonElement) => string) => this.root.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => { b.onclick = () => { this.onSound(); const at = f(b); this.onGear(); this.loadout(at); }; });
+    each('[data-half]', (b) => { this.half = Number(b.dataset.half); return `[data-half="${this.half}"]`; });
+    each('[data-pick]', (b) => { const [r, n] = b.dataset.pick!.split('.').map(Number) as [0 | 1, number]; st!.choose(w, r, n); return `[data-pick="${r}.${n}"]`; });
+    each('[data-charm]', (b) => { const c = b.dataset.charm as CharmId; this.charm = c; if (owns(st!.s, c)) st!.wear(c); return `[data-charm="${c}"]`; });
     each('[data-w]', (b) => { g.weapon = b.dataset.w as WeaponId; return `[data-w="${g.weapon}"]`; });
     each('[data-s]', (b) => { this.slot = Number(b.dataset.s); return `[data-s="${this.slot}"]`; });
     each('[data-q]', (b) => {

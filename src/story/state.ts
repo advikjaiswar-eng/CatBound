@@ -1,9 +1,12 @@
 import type { Perks } from '../combat/perks';
+import { CHARMS, WORN, type CharmId } from '../data/charms';
+import { plainStyles, type Styles } from '../data/mastery';
+import { WEAPON_IDS } from '../data/weapons';
 import { REGION_IDS, type RegionId } from '../data/world';
 
 export type Flame = 'blaze' | 'ember';
 export type Branch = 'blade' | 'coat' | 'magic' | 'dust' | 'paws' | 'pantry' | 'charms';
-export const BRANCHES: Record<Branch, { name: string }> = { blade: { name: 'Blade' }, coat: { name: 'Coat' }, magic: { name: 'Magic' }, dust: { name: 'Flicker' }, paws: { name: 'Paws' }, pantry: { name: 'Pantry' }, charms: { name: 'Charms' } };
+export const BRANCHES: Record<Branch, { name: string }> = { blade: { name: 'Blade' }, coat: { name: 'Coat' }, magic: { name: 'Magic' }, dust: { name: 'Flicker' }, paws: { name: 'Paws' }, pantry: { name: 'Pantry' }, charms: { name: 'Odds and ends' } };
 /** Everybody who can make Wick something, in the order they live along the road. The first three turn up everywhere. */
 export const MAKERS = {
   marrow: { does: 'Blade and coat', where: 'the anvil', home: null }, hob: { does: 'Boots and bags', where: 'the cart', home: null }, moss: { does: 'Magic and dust', where: 'the mortar', home: null },
@@ -111,6 +114,7 @@ export interface StoryState {
   /** Which life this is, less one. Everything is a little harder in each. */ life: number;
   /** Favours finished in lives before this one. Their keepsakes came too. */ kept: string[];
   /** Advancements earned. They are never taken back. */ feats: string[]; /** How often things have happened that nothing else writes down. */ tally: Record<string, number>;
+  /** What each weapon has been taught to do differently, and what is in the three pockets that count. */ styles: Styles; worn: CharmId[];
   /** Best times, and the best wave in the ring. */ best: Record<string, number>;
   /** The favour being followed, and the place being walked to. */
   track: string | null; going: RegionId | null;
@@ -122,7 +126,7 @@ export const cellAt = (x: number, z: number) => { const k = (v: number) => Math.
 const each = <T>(f: () => T) => Object.fromEntries(REGION_IDS.map((r) => [r, f()])) as Record<RegionId, T>;
 export const freshStory = (): StoryState => ({
   v: 4, region: 'meadow', step: each(() => 0), camps: each(() => []), taken: [], lanterns: {}, flags: {}, petals: 0,
-  upgrades: Object.fromEntries(UPGRADE_IDS.map((u) => [u, 0])) as Record<UpgradeId, number>, moths: 0, quests: {}, bits: {}, life: 0, kept: [], feats: [], tally: {}, best: {}, track: null, going: null, trod: each(() => []),
+  upgrades: Object.fromEntries(UPGRADE_IDS.map((u) => [u, 0])) as Record<UpgradeId, number>, moths: 0, quests: {}, bits: {}, life: 0, kept: [], feats: [], tally: {}, styles: plainStyles(), worn: [], best: {}, track: null, going: null, trod: each(() => []),
 });
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -145,6 +149,8 @@ export function parseStory(v: unknown): StoryState {
   for (const [k, a] of Object.entries(obj(d.bits))) if (k.length < 40 && Array.isArray(a) && a.length < 4 && a.every((n) => Number.isInteger(n) && Math.abs(n) < 65536)) s.bits[k] = [...a] as number[];
   s.life = count(d.life, 8); s.kept = words(d.kept); s.feats = words(d.feats);
   for (const [k, n] of Object.entries(obj(d.tally))) if (k.length < 24) { const v = count(n, 999999); if (v) s.tally[k] = v; }
+  for (const w of WEAPON_IDS) { const a = obj(d.styles)[w]; if (Array.isArray(a)) s.styles[w] = [count(a[0], 3), count(a[1], 3)]; }
+  s.worn = words(d.worn).filter((c): c is CharmId => Object.hasOwn(CHARMS, c)).slice(0, WORN);
   for (const [k, n] of Object.entries(obj(d.best))) if (k.length < 24 && typeof n === 'number' && Number.isFinite(n) && n > 0) s.best[k] = Math.min(n, 9999);
   if (typeof d.track === 'string' && d.track in s.quests) s.track = d.track;
   if (REGION_IDS.includes(d.going as RegionId)) s.going = d.going as RegionId;
@@ -154,7 +160,7 @@ export function parseStory(v: unknown): StoryState {
 }
 
 /** Wake in the lantern again. What the paws have learned stays learned, and so does what people gave you. */
-export const another = (s: StoryState, done: readonly string[]): StoryState => ({ ...freshStory(), life: Math.min(8, s.life + 1), petals: s.petals, upgrades: { ...s.upgrades }, kept: [...new Set([...s.kept, ...done])], best: { ...s.best }, moths: s.moths, feats: [...s.feats], tally: { ...s.tally } });
+export const another = (s: StoryState, done: readonly string[]): StoryState => ({ ...freshStory(), life: Math.min(8, s.life + 1), petals: s.petals, upgrades: { ...s.upgrades }, kept: [...new Set([...s.kept, ...done])], best: { ...s.best }, moths: s.moths, feats: [...s.feats], tally: { ...s.tally }, styles: structuredClone(s.styles), worn: [...s.worn] });
 /** How much more there is to everything this time round. */
 export const LIVES = ['', 'Second life', 'Third life', 'Fourth life', 'Fifth life', 'Sixth life', 'Seventh life', 'Eighth life', 'Ninth life'] as const;
 

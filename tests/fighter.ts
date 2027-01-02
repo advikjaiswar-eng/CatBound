@@ -9,12 +9,13 @@ import { idleIntent } from '../src/player/player';
 import type { Answer, EnemyId } from '../src/data/enemies';
 
 /** Who is playing. `late` seconds to see a warning, `wobble` either side of the right moment, `miss` is how often they do nothing at all. */
-export interface Style { late: number; wobble: number; miss: number; answers: boolean; mash?: boolean; heals?: boolean; parryMash?: boolean; flees?: boolean; /** Plays the weapon in hand the way it wants to be played. */ way?: boolean }
+export interface Style { late: number; wobble: number; miss: number; answers: boolean; mash?: boolean; heals?: boolean; parryMash?: boolean; flees?: boolean; /** Plays the weapon in hand the way it wants to be played. */ way?: boolean; /** Winds up whenever there are two in reach. */ charges?: boolean }
 export const STYLES = {
   ordinary: { late: 0.25, wobble: 0.07, miss: 0.2, answers: true, heals: true },
   slow: { late: 0.35, wobble: 0.1, miss: 0.35, answers: true, heals: true },
   sharp: { late: 0.2, wobble: 0.03, miss: 0.04, answers: true, heals: true },
   knows: { late: 0.25, wobble: 0.07, miss: 0.2, answers: true, heals: true, way: true },
+  charger: { late: 0.25, wobble: 0.07, miss: 0.2, answers: true, heals: true, way: true, charges: true },
   masher: { late: 0.25, wobble: 0, miss: 1, answers: false, mash: true },
   parryMasher: { late: 0.25, wobble: 0, miss: 1, answers: false, parryMash: true },
 } satisfies Record<string, Style>;
@@ -49,7 +50,7 @@ export function bout(seed: number, style: Style, opts: { in?: RegionId; camp?: s
       else if (arm === 'staff' && !soon && d > 4.5 && d < 13) { if (hold > 0) { hold--; i.attackHeld = hold > 0; } else if (p.held[0] >= 4) { hold = 44; i.attackPressed = i.attackHeld = true; } else if (tick % 14 === 0) i.attackPressed = true; }
       else if (arm === 'staff' && !soon && d <= 4.5) { i.moveX = -dx * 0.8 + dz * 0.6; i.moveZ = -dz * 0.8 - dx * 0.6; if (tick % 14 === 0) i.attackPressed = true; }
       else if (d > near.def.radius + 1.5 && !soon) { i.moveX = dx; i.moveZ = dz; hold = 0; }
-      else if (!soon || style.mash || arm === 'hammer') { if (hold > 0) { hold--; i.attackHeld = hold > 0; } else if (near.shielded && !style.mash && Math.abs(angleDelta(near.yaw, yawOf(-dx, -dz))) < 1.2) { hold = 44; i.attackPressed = i.attackHeld = true; } else if (tick % 14 === 0) i.attackPressed = true; }
+      else if (!soon || style.mash || arm === 'hammer') { if (hold > 0) { hold--; i.attackHeld = hold > 0; } else if (style.charges && foes.filter((e) => distXZ(e.pos, p.pos) < 5).length > 1) { hold = 44; i.attackPressed = i.attackHeld = true; } else if (near.shielded && !style.mash && Math.abs(angleDelta(near.yaw, yawOf(-dx, -dz))) < 1.2) { hold = 44; i.attackPressed = i.attackHeld = true; } else if (tick % 14 === 0) i.attackPressed = true; }
     }
     sim.tick(i); opts.each?.(sim);
     log.most = Math.max(log.most, sim.director.busy);

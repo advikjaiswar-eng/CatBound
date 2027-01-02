@@ -9,10 +9,11 @@ export interface Vortex { active: boolean; readonly pos: ReturnType<typeof v3>; 
 export class Magic {
   readonly cooldown: Record<SpellId, number> = { flame: 0, frost: 0, thunder: 0, purr: 0, gale: 0, star: 0 };
   readonly vortex: Vortex = { active: false, pos: v3(), t: 0, time: 0, tickT: 0, fire: false };
+  /** Said once more, presently. */ private readonly again: { id: SpellId; t: number }[] = [];
   readonly star = { active: false, pos: v3(), t: 0 };
   constructor(private readonly sim: Sim) {}
 
-  reset() { this.vortex.active = false; this.star.active = false; for (const k of Object.keys(this.cooldown) as SpellId[]) this.cooldown[k] = 0; }
+  reset() { this.vortex.active = false; this.star.active = false; this.again.length = 0; for (const k of Object.keys(this.cooldown) as SpellId[]) this.cooldown[k] = 0; }
 
   /** Lock-on first, then whatever the hero is roughly facing. */
   target(range: number, yaw: number, deg = 75): Enemy | null {
@@ -21,9 +22,10 @@ export class Magic {
     return this.sim.combat.steerTarget(this.sim.player.pos, yaw, range, deg);
   }
 
-  release(id: SpellId) {
-    const sim = this.sim, p = sim.player, c = sim.combat;
-    this.cooldown[id] = SPELLS[id].cooldown * this.sim.perks.cool;
+  release(id: SpellId, echo = false) {
+    const sim = this.sim, p = sim.player, c = sim.combat, twice = sim.worn.has('shell');
+    if (!echo) { this.cooldown[id] = SPELLS[id].cooldown * this.sim.perks.cool * (twice ? 2 : 1); if (twice && id !== 'purr') this.again.push({ id, t: id === 'star' ? MAGIC.star.fall + 0.2 : 0.9 }); }
+    else if (id === 'thunder') { const t = this.target(MAGIC.thunder.range, p.yaw, 180); if (t) this.thunderHit(t); return; }
     sim.emit({ type: 'spell', spell: id, pos: { ...p.pos }, yaw: p.yaw });
     switch (id) {
       case 'flame': {
@@ -81,6 +83,7 @@ export class Magic {
   }
 
   tick() {
+    for (let i = this.again.length; i--;) { const q = this.again[i]!; if ((q.t -= SIM_DT) <= 0) { this.again.splice(i, 1); if (this.sim.player.alive) { this.sim.emit({ type: 'charm', id: 'shell', pos: { ...this.sim.player.pos } }); this.release(q.id, true); } } }
     for (const k of Object.keys(this.cooldown) as SpellId[]) this.cooldown[k] = Math.max(0, this.cooldown[k] - SIM_DT);
     const { combat: c } = this.sim, v = this.vortex, s = this.star;
     if (v.active) {
