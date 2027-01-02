@@ -46,7 +46,7 @@ export class Sim {
   /** Kinds that will not start a fight here. Set by Ember lanterns. */
   readonly calm = new Set<EnemyId>();
   /** Blaze lanterns keep cleared camps empty. */
-  quiet = false; /** Which life this is, less one. */ tough = 0;
+  quiet = false; /** Which life this is, less one. */ tough = 0; /** Lanterns lit before coming here. */ lamps = 0;
   /** Everything that raises weapon and spell damage: Blaze lanterns and Marrow's forge. */
   power = 1;
   /** Everything else that can be bought. */
@@ -62,8 +62,8 @@ export class Sim {
   /** The host loop installs this; hit-stop is a real-time effect outside the fixed step. */
   onHitStop: (seconds: number) => void = () => {};
 
-  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[]; told?: boolean; quiet?: boolean; tough?: number } = {}) {
-    this.tough = opts.tough ?? 0;
+  constructor(opts: { seed?: number; lit?: boolean; empty?: boolean; cleared?: readonly string[]; told?: boolean; quiet?: boolean; tough?: number; lamps?: number } = {}) {
+    this.tough = opts.tough ?? 0; this.lamps = opts.lamps ?? 0;
     this.told = opts.told ?? false;
     this.rng = new Rng(opts.seed ?? 1);
     this.player = new Player(this);
@@ -71,7 +71,7 @@ export class Sim {
     this.tickSea(0); copy(this.dry, this.player.pos);
     if (opts.lit) { this.objective = 'lit'; }
     this.quiet = opts.quiet ?? false;
-    if (opts.empty) return;
+    if (opts.empty) { if (opts.lit) this.campDone.fill(true); return; }
     // A Blaze lantern keeps its camps clear, so there is nothing to put back.
     if (opts.lit && this.quiet) { this.campDone.fill(true); return; }
     CAMPS.forEach((c, i) => { if (!opts.lit && opts.cleared?.includes(c.id)) this.campDone[i] = true; else this.spawnCamp(i); });
@@ -212,14 +212,17 @@ export class Sim {
 
   private updateObjective(intent: Intent, dt: number) {
     CAMPS.forEach((c, i) => {
-      if (this.enemies.some((e) => e.targetable && e.camp === i)) { this.campTimer[i] = 0; return; }
+      // Moths who mean no harm do not count as a nest.
+      let some = false, foes = false; for (const e of this.enemies) if (e.targetable && e.camp === i) { some = true; if (!this.calm.has(e.def.id) || e.engaged) foes = true; }
+      if (foes) { this.campTimer[i] = 0; return; }
       if (!this.campDone[i]) {
         this.campDone[i] = true;
-        if (this.objective === 'camps') {
+        if (this.objective === 'camps' || this.told && this.objective === 'lit') {
           this.emit({ type: 'campCleared', index: i });
           if (this.campsLeft === 0 && !this.told) { this.objective = 'kindle'; this.emit({ type: 'lanternReady' }); }
         }
       }
+      if (some) { this.campTimer[i] = 0; return; }
       if (this.objective !== 'lit' || this.quiet) return;
       this.campTimer[i]! += dt;
       if (this.campTimer[i]! > WORLD.campRespawn && distXZ(this.player.pos, c) > WORLD.campRespawnDistance) this.spawnCamp(i);

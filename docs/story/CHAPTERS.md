@@ -278,3 +278,15 @@ Asked for: Marrow makes upgrades at a bench, in chapters 1 to 5, while Wick sits
 - Eighteen people make things now, each at their own bench and each in their own way: Hazel dyes and ties ribbon, Burdock smokes a hive,
   Mabel rolls pastry, Glim blows glass, Peg stretches a drum skin, and so on. Burdock, Teasel, Glim, Daub and Peg are new.
 - Moss grinds dust at a mortar. Hob stitches beside the cart.
+
+### Built on request: no hurrying
+
+Asked for by the author: the next area is not mentioned until most of an area's quests and fights are done, and enemies get harder
+the further Wick has come.
+
+- "Most" is 60% of an area's favours and 60% of its nests (`src/story/pace.ts`). Until then the goal counts people helped, the gate
+  says "Not yet", and Hob's cart does not offer the next place. An area that has been left once never shuts again.
+- Every lantern lit gives ordinary enemies 25% more health and 25% harder hits (`FURTHER` in `src/data/enemies.ts`). Their warnings
+  stay as long as before. The Snuffer's fight is not touched.
+- Two farewell lines changed so that they do not send Wick off at once. Marrow: "East road, past the cliff. When you're done helping
+  here." Bristle: "Shore road, when you're done here. I'll be there before you."

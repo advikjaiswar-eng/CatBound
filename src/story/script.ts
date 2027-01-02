@@ -111,7 +111,7 @@ const MEADOW: Step[] = [
     ['marrow', 'There\'s a second lantern, past my village. Dead as this was. And something in our rafters, nights. Taking the jam.', { shot: 'over', do: 'point' }],
     ['pip', 'It took ELEVEN JARS!', { shot: 'close', do: 'hop', put: { pip: [1.5, -0.2] } }],
     ['marrow', 'It took eleven jars.', { shot: 'close', do: 'sad' }],
-    ['marrow', 'East road, past the cliff. Bring that gate you call a sword.', { shot: 'two', do: 'point', hero: 'nod' }]] } },
+    ['marrow', 'East road, past the cliff. When you\'re done helping here.', { shot: 'two', do: 'point', hero: 'nod' }]] } },
   { id: 'free', goal: 'Take the road to Amberwood', do: 'free' },
 ];
 
@@ -371,7 +371,7 @@ const LOWTIDE: Step[] = [
     ['bristle', 'Well, I\'ll be a haddock. They KNOW it.', { shot: 'close', do: 'startle' }],
     ['flicker', 'We\'ve got the same one. At home. It\'s a lullaby.', { shot: 'moth', do: 'sad' }],
     ['bristle', 'Is it, now? It\'s what I sing to the engine.', { shot: 'close', do: 'down' }],
-    ['bristle', 'Shore road. Go on. I\'ll be there before you. I know a wet way round.', { shot: 'two', do: 'wave', hero: 'nod' }]) },
+    ['bristle', 'Shore road, when you\'re done here. I\'ll be there before you.', { shot: 'two', do: 'wave', hero: 'nod' }]) },
   { id: 'free', goal: 'Take the shore road to the harbour', do: 'free' },
 ];
 

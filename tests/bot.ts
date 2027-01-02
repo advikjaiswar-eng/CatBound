@@ -11,6 +11,7 @@ import { BLOW, type Climb } from '../src/story/climb';
 import { MOOR, type Crossing } from '../src/story/crossing';
 import type { Option } from '../src/story/script';
 import { freshStory, type Flame, type StoryState } from '../src/story/state';
+import { leftIn, lampsOf } from '../src/story/pace';
 import { route } from '../src/world/route';
 export { route };
 
@@ -36,7 +37,7 @@ export function climber(c: Climb): Partial<Intent> {
   return { moveX: c.state === 'stand' && up > 0 && !side ? 0 : side * (c.state === 'climb' && Math.abs(dy) > 0.6 ? Math.min(1, Math.abs(dx)) : 1), moveZ: up || (c.state === 'climb' ? 1 : 0) };
 }
 
-export interface Policy { flame: (r: RegionId) => Flame; choose?: (o: Option[]) => number | undefined; jobs?: boolean; /** Does favours, rides the cart and spends petals. */ quests?: boolean; until?: (s: StoryState) => boolean; minutes?: number }
+export interface Policy { flame: (r: RegionId) => Flame; choose?: (o: Option[]) => number | undefined; jobs?: boolean; /** Does favours, rides the cart and spends petals. */ quests?: boolean; /** Spends petals as they come. */ shop?: boolean; until?: (s: StoryState) => boolean; minutes?: number }
 export interface Log { region: RegionId; step: string; secs: number; deaths: number }
 
 /** A mediocre player who reads the goal, walks to the marker and presses the buttons a person would. */
@@ -45,7 +46,7 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
   let total = 0, sim!: Sim, story!: Story, went: RegionId | null = null, how = 'start' as Arrive, saves = 0, rides = 0; const favours: Record<string, number> = {}, used: Record<string, number> = {};
   const enter = (r: RegionId) => {
     sim?.dispose(); s.region = r; setMap(mapOf(r));
-    sim = new Sim({ seed, told: true, lit: Story.litIn(s, r), cleared: s.camps[r], quiet: s.lanterns[r]?.now === 'blaze' });
+    sim = new Sim({ seed, told: true, tough: s.life, lamps: lampsOf(s), lit: Story.litIn(s, r), cleared: s.camps[r], quiet: s.lanterns[r]?.now === 'blaze' });
     story = new Story(s, sim, { save: () => { saves++; }, travel: (to, a) => { went = to; how = a; }, bark: (_, t) => barks.push(t) });
   };
   enter(s.region);
@@ -58,14 +59,14 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     const here = `${s.region}/${story.step.id}`;
     if (here !== step) { if (step) log.push({ region: step.split('/')[0] as RegionId, step: step.split('/')[1]!, secs: Math.round(since / 60), deaths }); step = here; since = 0; deaths = 0; }
     since++;
-    if (since > 3600 * (policy.quests ? 90 : 8)) throw new Error(`stuck at ${here}: ${story.goal}, hero ${sim.player.pos.x.toFixed(1)},${sim.player.pos.z.toFixed(1)} marks ${JSON.stringify(story.marks)} foes ${sim.enemies.filter((e) => e.targetable && e.engaged).map((e) => `${e.def.name}@${e.pos.x.toFixed(0)},${e.pos.z.toFixed(0)}`)}`);
+    if (since > 3600 * (policy.quests || story.step.do === 'free' ? 90 : 8)) throw new Error(`stuck at ${here}: ${story.goal}, hero ${sim.player.pos.x.toFixed(1)},${sim.player.pos.z.toFixed(1)} marks ${JSON.stringify(story.marks)} foes ${sim.enemies.filter((e) => e.targetable && e.engaged).map((e) => `${e.def.name}@${e.pos.x.toFixed(0)},${e.pos.z.toFixed(0)}`)}`);
     if (story.film) { story.endFilm(); continue; }
     if (story.talk) {
       const t = story.talk; t.age += 1 / 60;
       if (t.age > 0.3) {
         if (t.options) {
           const q = t.options, f = q.findIndex((o) => o.act === policy.flame(s.region)), leave = q.findIndex((o) => o.act === 'none');
-          const find = (a: string) => q.findIndex((o) => o.act?.startsWith(a)), quest = policy.quests ? find('quest:') : -1, ride = to ? Math.max(find('rides'), find(`ride:${to}`)) : -1;
+          const find = (a: string) => q.findIndex((o) => o.act?.startsWith(a)), quest = policy.quests || !story.onRoad ? find('quest:') : -1, ride = to ? Math.max(find('rides'), find(`ride:${to}`)) : -1;
           const c = policy.choose?.(q) ?? (f >= 0 ? f : quest >= 0 ? quest : ride >= 0 ? ride : leave >= 0 ? leave : 0);
           lines.push(`> ${q[c]!.label}`); story.advance(false, 0, c);
         } else { lines.push(`${t.who}: ${t.text}`); story.advance(true); }
@@ -76,15 +77,15 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     if (story.ride) { to = null; story.tick(idleIntent()); continue; }
     if (story.cross) { story.tick({ ...idleIntent(), ...rower(story.cross) }); continue; }
     if (story.climb) { story.tick({ ...idleIntent(), ...climber(story.climb) }); continue; }
-    const p = sim.player, i: Intent = idleIntent(), act = story.step.do;
+    const p = sim.player, i: Intent = idleIntent(), act = story.step.do, held = act === 'free' && !story.onRoad, left = held ? leftIn(s, s.region) : null, hunt = !!left && left.kind[0] >= left.kind[1];
     let e = null, best = act === 'listen' || act === 'chase' ? 12 : 20;
-    for (const q of sim.enemies) if (q.targetable && (q.engaged || q.camp < 0 || act === 'camps' && !sim.calm.has(q.def.id)) && !(sim.calm.has(q.def.id) && !q.engaged) && distXZ(q.pos, p.pos) < best) { best = distXZ(q.pos, p.pos); e = q; }
+    for (const q of sim.enemies) if (q.targetable && (q.engaged || q.camp < 0 || (act === 'camps' || hunt) && !sim.calm.has(q.def.id)) && !(sim.calm.has(q.def.id) && !q.engaged) && distXZ(q.pos, p.pos) < best) { best = distXZ(q.pos, p.pos); e = q; }
     const near = (l: { x: number; z: number }[]) => l.reduce((a, b) => (distXZ(b, p.pos) < distXZ(a, p.pos) ? b : a), l[0]!);
     const job = story.job, done = !job || s.flags[`paid:${s.region}:${story.flame}`], gate = story.place.gates.find((g) => !g.back);
     // Favours, once the place has settled down: what is promised here, then whoever asks, then the cart.
     let errand: { x: number; z: number } | null = null; to = null;
-    if (policy.quests && act === 'free') {
-      if (k % 120 === 0 && s.petals) for (const u of [...UPGRADE_IDS].sort((a, b) => s.upgrades[a] - s.upgrades[b])) story.buy(u);
+    if ((policy.quests || held && !hunt) && act === 'free') {
+      if ((policy.quests || policy.shop) && k % 120 === 0 && s.petals) for (const u of [...UPGRADE_IDS].sort((a, b) => s.upgrades[a] - s.upgrades[b])) story.buy(u);
       const side = story.side, mine = side.open.find((q) => side.whereIs(q) === s.region);
       if (mine) { s.track = mine.id; const id = `${mine.id}.${s.quests[mine.id]}`; favours[id] = (favours[id] ?? 0) + 1; if (favours[id]! > 3600 * 6) throw new Error(`stuck on ${id}: ${side.goal?.text} at ${p0(story)}`); if (!side.work) errand = near(side.marks) ?? null; if (side.work && !(used[id])) used[id] = 1; }
       else {
@@ -95,7 +96,7 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     if (act === 'free' && !gate && done && !errand && !story.mission && !(policy.quests && story.side.open.some((q) => story.side.whereIs(q) === s.region))) break;
     if (act === 'free' && policy.quests && done && !errand && !story.mission && gate && s.step[gate.to] > 0 && !story.side.open.length) break;
     let goal: { x: number; z: number } = near(story.marks.length ? story.marks : [LANTERN]);
-    if (act === 'free' && policy.jobs && !done) goal = s.flags[`ask:${s.region}:${story.flame}`] ? goal : story.npcs.find((n) => n.id === job!.npc)!; else if (act === 'free' && gate) goal = gate;
+    if (act === 'free' && policy.jobs && !done) goal = s.flags[`ask:${s.region}:${story.flame}`] ? goal : story.npcs.find((n) => n.id === job!.npc)!; else if (act === 'free' && gate && !held) goal = gate;
     if (errand && (done || !policy.jobs)) goal = errand;
     const sea = MAP?.sea, wet = sea && sea.high > sea.low && (goal.z > 14 || p.pos.z > 14) && !e;
     if (wet && p.pos.z < 14 && !(sim.sea < sea!.low + 0.05 && sim.tideIn > 30)) goal = { x: 2, z: 6 };
@@ -122,8 +123,9 @@ export function playStory(seed: number, policy: Policy, s = freshStory()) {
     if (e && d < 6 && k % 70 === 0) i.castSlot = Math.floor(k / 70) % 4;
     i.interactPressed = k % 20 === 0 && (sim.canKindle || story.reach?.kind === 'task' && !!helm && distXZ(helm, p.pos) < 1.7 || !!story.reach && story.reach.kind !== 'task' && story.reach.kind !== 'rest' && !(story.reach.kind === 'npc' && distXZ(goal, story.reach.npc) > 3) && !e && !(story.reach.kind === 'lantern' && act !== 'choose') && !(story.reach.kind === 'gate' && !(act === 'free' && !story.reach.gate.back)) && !(story.reach.kind === 'npc' && !(act === 'talk' ? story.marks.some((m) => distXZ(m, story.reach!.kind === 'npc' ? story.reach!.npc : m) < 0.1) : act === 'free' && policy.jobs && !done)));
     if (errand && story.reach?.kind === 'npc' && distXZ(goal, story.reach.npc) < 0.2 || errand && story.reach?.kind === 'thing') i.interactPressed ||= k % 20 === 0; if (task && 'due' in task) i.interactPressed = !!task.due && story.reach?.kind === 'task'; if (task instanceof Race) i.gallopHeld = true;
+    if (sim.inCombat) tally.fighting = (tally.fighting ?? 0) + 1;
     sim.tick(i);
-    for (const v of sim.events) { tally[v.type] = (tally[v.type] ?? 0) + 1; if (v.type === 'death') deaths++; story.handle(v); }
+    for (const v of sim.events) { tally[v.type] = (tally[v.type] ?? 0) + 1; if (v.type === 'death') deaths++; if (v.type === 'hurt') tally.damage = (tally.damage ?? 0) + v.damage; story.handle(v); }
     sim.events.length = 0;
     story.tick(i);
   }

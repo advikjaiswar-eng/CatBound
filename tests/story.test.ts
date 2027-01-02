@@ -70,7 +70,7 @@ it('saves from before the story still load', () => {
 
 it('an old save with the lantern lit is asked about the shutters and can go on', () => {
   const s = freshStory(); s.step.meadow = STEPS.meadow.findIndex((q) => q.do === 'choose');
-  const r = playStory(7, { flame: () => 'ember', until: (q) => q.region === 'amberwood', minutes: 8 }, s);
+  const r = playStory(7, { flame: () => 'ember', until: (q) => q.region === 'amberwood', minutes: 40 }, s);
   expect(r.s.region).toBe('amberwood'); expect(r.s.lanterns.meadow).toEqual({ now: 'ember', first: 'ember' });
 });
 

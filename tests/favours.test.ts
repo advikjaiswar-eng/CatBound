@@ -8,6 +8,7 @@ import { finished, keepsakes, QUEST, QUESTS, type Part } from '../src/story/ques
 import type { Beat } from '../src/story/script';
 import { Story } from '../src/story/story';
 import { another, barredBy, freshStory, parseStory, perksOf, UPGRADE_IDS, UPGRADES, type Flame, type StoryState } from '../src/story/state';
+import { lampsOf } from '../src/story/pace';
 import { ringWaves } from '../src/story/errands';
 import { route } from '../src/world/route';
 import { initPhysics } from '../src/world/physics';
@@ -15,7 +16,7 @@ beforeAll(() => initPhysics());
 
 const done = (f: Flame = 'blaze'): StoryState => { const s = freshStory(); for (const r of REGION_IDS) { s.step[r] = 99; s.lanterns[r] = { now: f, first: f }; s.flags[`seen-${r}`] = true; } for (const k of ['joined', 'veil', 'lift']) s.flags[k] = true; return s; };
 const open = (r: RegionId, s: StoryState, seed = 5) => {
-  s.region = r; setMap(mapOf(r)); const sim = new Sim({ seed, told: true, tough: s.life, lit: Story.litIn(s, r), cleared: CAMPS.map((c) => c.id), quiet: true }); let went: RegionId | null = null;
+  s.region = r; setMap(mapOf(r)); const sim = new Sim({ seed, told: true, tough: s.life, lamps: lampsOf(s), lit: Story.litIn(s, r), cleared: CAMPS.map((c) => c.id), quiet: true }); let went: RegionId | null = null;
   const story = new Story(s, sim, { save: () => {}, travel: (to) => { went = to; }, bark: () => {} }); return { sim, story, went: () => went, run: (t: number, until?: () => boolean) => { for (let k = 0; k < t * 60 && !until?.(); k++) { const i = idleIntent(); sim.tick(i); story.tick(i); for (const e of sim.events) story.handle(e); sim.events.length = 0; } } };
 };
 const said = (b: readonly Beat[], out: [string, string][] = []) => { for (const q of b) if (Array.isArray(q)) out.push([q[0], q[1]]); else if ('ask' in q) for (const o of q.ask) { out.push(['>', o.label]); said(o.then ?? [], out); } return out; };

@@ -17,6 +17,7 @@ import { keepsakes, QUEST, type Look, type Quest } from './quests';
 import { cartWay, gateTowards, Ride, stopOf } from './ride';
 import { clock, Side } from './side';
 import { review, type Feat } from './feats';
+import { leftIn, settled } from './pace';
 import { begin, type Mission } from './missions';
 import { isSmith, station, working, type Making, type Smith, type Station } from './bench';
 import { AFTER, BARKS, beside, CHOOSE, CHOSEN, FRIENDS, IDLE, JOBS, RESCUE, STEPS, type Beat, type Cue, type Option, type Step, type Who } from './script';
@@ -136,18 +137,23 @@ export class Story {
       case 'free': {
         const j = this.job;
         if (j && this.has(this.jobKey('ask')) && !this.has(this.jobKey('paid'))) { const k = j.spots.filter((i) => this.s.taken.includes(i)).length; return k < j.spots.length ? `${j.goal}: ${k} of ${j.spots.length}` : 'Take them back'; }
+        if (!this.onRoad) return this.leftHere;
         return q.goal;
       }
       case 'task': return this.chore ? `${q.goal}: ${this.chore.tally}` : q.goal;
       default: return this.sim.objective === 'ambush' ? 'Defend the lantern!' : q.goal;
     }
   }
+  /** The way on. Nobody mentions it until most of what is here has been done. */
+  get onRoad() { return this.step.do === 'free' && settled(this.s, this.region); }
+  private get leftHere() { const { kind: [a, b], nests: [c, d] } = leftIn(this.s, this.region), n = this.place.name.replace(/^The /, 'the '); return a < b ? `Help people in ${n}: ${a} of ${b}` : `Clear the nests: ${c} of ${d}`; }
+  private get shortBy() { const { kind: [a, b], nests: [c, d] } = leftIn(this.s, this.region), k = a < b ? b - a : d - c; return a < b ? `Help ${k} more ${k === 1 ? 'person' : 'people'} here` : `Clear ${k} more ${k === 1 ? 'nest' : 'nests'} here`; }
   /** What has been promised to somebody, under the main thing. */
   get favour() { return this.cross || this.climb || this.ride ? null : this.side.goal; }
   /** Pins for that, in a colour of their own. */
   get sideMarks() { if (this.cross || this.climb || this.ride || this.chore) return []; const n = this.seek && !this.side.work ? this.npcs.find((q) => q.id === this.seek) : null; return n ? [{ x: n.x, z: n.z }, ...this.side.marks] : this.side.marks; }
   /** Walking somewhere on purpose: the next gate on the way, if it is open. */
-  get wayMarks(): { x: number; z: number }[] { const to = this.s.going; if (!to || to === this.region) return []; const g = gateTowards(this.region, to); return g.back || this.step.do === 'free' ? [{ x: g.x, z: g.z }] : []; }
+  get wayMarks(): { x: number; z: number }[] { const to = this.s.going; if (!to || to === this.region) return []; const g = gateTowards(this.region, to); return g.back || this.onRoad ? [{ x: g.x, z: g.z }] : []; }
   /** People with something on their mind. */
   get wanting(): Set<string> { const w = new Set<string>(); if (this.scene || !this.idle) return w; for (const q of this.side.offers()) w.add(q.by); for (const n of this.people) if (this.side.wordFor(n.id)) w.add(n.id); return w; }
   /** Nothing in the main story needs both paws. */
@@ -167,6 +173,7 @@ export class Story {
       case 'free': {
         const j = this.job; if (!j) return [];
         if (this.has(this.jobKey('ask')) && !this.has(this.jobKey('paid'))) { const s = this.spots.filter((p) => j.spots.includes(p.id)); return s.length ? at(s) : at(this.npcs.filter((n) => n.id === j.npc)); }
+        if (!this.onRoad) { const l = leftIn(this.s, this.region), who = new Set<string>(this.side.offers().map((o) => o.by)); if (!this.has(this.jobKey('ask'))) who.add(j.npc); return l.kind[0] < l.kind[1] ? at(this.npcs.filter((n) => who.has(n.id))) : at(CAMPS.filter((c) => !this.campClear(c.id))); }
         return at(this.place.gates.filter((g) => !g.back));
       }
       default: return [];
@@ -340,7 +347,7 @@ export class Story {
   /** Everywhere Wick has walked to already. Nowhere is known before the lantern on the road to it is lit. */
   get reached(): RegionId[] { return REGION_IDS.filter((r, i) => r === this.region || this.s.step[r] > 0 || !!this.s.lanterns[r] || this.has(`seen-${r}`) && (!i || !!this.s.lanterns[REGION_IDS[i - 1]!])); }
   /** The one place further on that is not on the map yet, once the road to it is open. */
-  get onward(): RegionId | null { const k = REGION_IDS.findIndex((r) => !this.reached.includes(r)), last = REGION_IDS[k - 1]; if (k < 1 || !last) return null; const q = STEPS[last]; return q[Math.min(this.s.step[last], q.length - 1)]!.do === 'free' ? REGION_IDS[k]! : null; }
+  get onward(): RegionId | null { const k = REGION_IDS.findIndex((r) => !this.reached.includes(r)), last = REGION_IDS[k - 1]; if (k < 1 || !last) return null; const q = STEPS[last]; return q[Math.min(this.s.step[last], q.length - 1)]!.do === 'free' && settled(this.s, last) ? REGION_IDS[k]! : null; }
   /** Where the cart goes: the next place first, then back the way Wick came. */
   get stops(): RegionId[] { const on = this.onward; return [...(on ? [on] : []), ...this.reached.filter((r) => r !== this.region)]; }
   private rides(): Beat[] {
@@ -549,13 +556,15 @@ export class Story {
   private tallyT = 0;
   private reckon(dt: number) {
     if ((this.tallyT -= dt) > 0) return; this.tallyT = 1; const got = review(this.s); if (got.length) { this.hooks.feat?.(got); this.hooks.save(); }
-    if (!this.idle || this.chore) return; for (const r of this.reached) for (const q of this.side.offers(r)) { const k = `word:${q.id}`; if (!q.from || this.s.tally[k]) continue; this.note(k); this.hooks.word?.(q); this.hooks.save(); return; }
+    if (!this.idle || this.chore) return; const on = this.onRoad && !this.has(`road-${this.region}`) && this.place.gates.find((g) => !g.back);
+    if (on) { this.s.flags[`road-${this.region}`] = true; this.hooks.save(); if (!this.s.step[on.to]) { this.hooks.title?.('The road is open', `On to ${on.name}. They hit harder there. See Marrow first.`); return; } }
+    for (const r of this.reached) for (const q of this.side.offers(r)) { const k = `word:${q.id}`; if (!q.from || this.s.tally[k]) continue; this.note(k); this.hooks.word?.(q); this.hooks.save(); return; }
   }
   /** Everything the simulation reports passes through here, once. */
   handle(e: SimEvent) {
     const s = this.s, sim = this.sim; this.keepCount(e);
     switch (e.type) {
-      case 'campCleared': { const id = CAMPS[e.index]!.id; if (!s.camps[this.region].includes(id)) s.camps[this.region].push(id); this.earn(6); this.hooks.save(); break; }
+      case 'campCleared': { const id = CAMPS[e.index]!.id; if (s.camps[this.region].includes(id)) break; s.camps[this.region].push(id); this.earn(6); this.hooks.save(); break; }
       case 'enemyDeath': {
         const foe = sim.enemies[e.enemy]!, moth = e.kind === 'dartmoth' || e.kind === 'silkblade';
         if (moth) { s.moths++; if (this.friend) this.bark(this.said.has('first-moth') ? 'more-moths' : 'first-moth', 45); }
@@ -600,7 +609,7 @@ export class Story {
     for (const spot of this.spots) { const q = distXZ(spot, p); if (q < Math.min(d, 2.4)) { d = q; best = { kind: 'spot', spot }; } }
     for (const spot of this.side.spots) { const q = distXZ(spot, p); if (q < Math.min(d, 2.4)) { d = q; best = { kind: 'thing', spot }; } }
     if (best) return best;
-    for (const gate of this.place.gates) if (distXZ(gate, p) < 5) return { kind: 'gate', gate, open: !!gate.back || this.step.do === 'free' };
+    for (const gate of this.place.gates) if (distXZ(gate, p) < 5) return { kind: 'gate', gate, open: !!gate.back || this.onRoad };
     if (this.flame && distXZ(LANTERN, p) < LANTERN.interactRange) return { kind: 'lantern' };
     if (distXZ(RESTS[this.region], p) < 2.2) return { kind: 'rest' };
     return null;
@@ -611,7 +620,7 @@ export class Story {
     return r.kind === 'boat' ? 'Take the oars' : r.kind === 'task' ? this.mission?.prompt ?? '' : r.kind === 'npc' ? 'Talk' : r.kind === 'spot' || r.kind === 'thing' ? r.spot.label : r.kind === 'lantern' ? 'Tend the lantern' : r.kind === 'rest' ? 'Sit for a while' : r.open ? `Take the road to ${r.gate.name}` : '';
   }
   /** Shown instead of a prompt when a road is not open yet. */
-  get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? 'Not yet. You have things to do here' : ''; }
+  get refusal(): string { const r = this.reach; return r?.kind === 'gate' && !r.open ? this.step.do === 'free' ? `Not yet. ${this.shortBy}` : 'Not yet. You have things to do here' : ''; }
 
   private use(r: Reach) {
     if (r.kind === 'task') { this.mission?.use(); return; }

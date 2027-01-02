@@ -80,7 +80,7 @@ export class Enemy {
     this.yaw = this.prevYaw = this.sim.rng.range(0, TAU);
     this.hp = this.def.hp; this.poise = this.def.poise;
     this.camp = camp;
-    this.shielded = this.def.shieldDeg > 0; if (this.sim.tough) this.become(this.def);
+    this.shielded = this.def.shieldDeg > 0; if (this.sim.tough || this.sim.lamps) this.become(this.def);
     this.ticket = false; this.waitT = this.sim.rng.next(); this.cooldown = 0.6;
     this.flinch = 0; this.sinceHit = 10; this.buried = this.frozen = false; this.timeScale = 1; this.step = 0;
     this.burnT = this.chillT = this.freezeIn = this.evadeCd = this.aloft = 0; this.marker = null; this.yielded = false;
@@ -125,7 +125,7 @@ export class Enemy {
   }
 
   /** Turned into something that is not in the bestiary, such as a boss. */
-  become(raw: EnemyDef) { const def = this.sim.tough ? harder(raw, this.sim.tough) : raw; this.def = def; this.hp = def.hp; this.poise = def.poise; this.shielded = def.shieldDeg > 0; }
+  become(raw: EnemyDef) { const def = this.sim.tough || this.sim.lamps ? harder(raw, this.sim.tough, this.sim.lamps) : raw; this.def = def; this.hp = def.hp; this.poise = def.poise; this.shielded = def.shieldDeg > 0; }
 
   /** Flicker's dust in the eyes: stops an attack before it lands. */
   dazzle(time: number) { if (this.targetable && !this.yielded) { this.staggerNow(time); this.noticeHero(); } }

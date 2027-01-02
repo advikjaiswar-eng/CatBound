@@ -30,6 +30,7 @@ import { NAMES, STEPS } from './story/script';
 import { face as portrait, ICON } from './ui/art';
 import { artOf } from './ui/book';
 import { nameOf } from './ui/sheet';
+import { lampsOf } from './story/pace';
 import { another, freshStory, type StoryState, type UpgradeId } from './story/state';
 import { keepsakes } from './story/quests';
 import { Journey } from './road/journey';
@@ -74,7 +75,7 @@ async function boot() {
     const st = save.story, region = PLAIN ? 'meadow' : st.region;
     setMap(mapOf(region));
     const sim = PLAIN ? new Sim({ seed: (Date.now() & 0xffff) + 1, lit: save.progress.lanternLit, cleared: save.progress.camps })
-      : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, tough: st.life, lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
+      : new Sim({ seed: (Date.now() & 0xffff) + 1, told: true, tough: st.life, lamps: lampsOf(st), lit: Story.litIn(st, region), cleared: st.camps[region], quiet: st.lanterns[region]?.now === 'blaze' });
     sim.player.setWeapon(save.gear.weapon); sim.player.loadout = [...save.gear.spells];
     const loop = new FixedLoop(() => { if (arrival.on) { if (arrival.wick && arrival.walk) sim.tick(Object.assign(idleIntent(), { moveX: Math.sin(sim.player.yaw) * 0.4, moveZ: Math.cos(sim.player.yaw) * 0.4, camYaw: sim.player.yaw })); return; } if (story?.talk || story?.film) return; if (story?.cross || story?.climb || story?.summit || story?.ride) { if (story.climb) input.intent.moveX *= -1; story.tick(input.intent); if (story.climb) input.intent.moveX *= -1; input.consumeEdges(); return; } sim.tick(input.intent); story?.tick(input.intent); input.consumeEdges(); });
     sim.onHitStop = (s) => loop.hitStop(s);
